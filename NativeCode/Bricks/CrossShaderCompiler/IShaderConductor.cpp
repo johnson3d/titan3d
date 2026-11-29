@@ -567,9 +567,17 @@ IShaderConductor* IShaderConductor::GetInstance()
 //	}
 //}
 
-bool IShaderConductor::CompileShader(NxRHI::FShaderCompiler* compiler, NxRHI::FShaderDesc* desc, const char* shader, const char* entry, NxRHI::EShaderType type, const char* sm,
-			const NxRHI::IShaderDefinitions* defines, bool bDebugShader, NxRHI::EShaderLanguage sl, const char* extHlslVersion, const char* dxcArgs, IBlobObject* output, bool asModule)
+bool IShaderConductor::CompileShader(NxRHI::FShaderCompiler* compiler, NxRHI::FShaderDesc* desc, const char* shader, const NxRHI::IShaderDefinitions* defines, const NxRHI::FShaderCompileOptions* options, IBlobObject* output)
 {
+	if (options == nullptr)
+		return false;
+	// 编译参数全部来自 options, 这里展开成局部变量, 下面分支保持原逻辑
+	const char* entry = options->Entry.c_str();
+	const NxRHI::EShaderType type = options->Type;
+	const char* sm = options->ShaderModel.c_str();
+	const NxRHI::EShaderLanguage sl = options->Language;
+	const bool enableDebugInfo = options->bEnableDebugInfo;
+
 	if (sl == NxRHI::EShaderLanguage::SL_DXBC)
 	{
 #if defined(PLATFORM_WIN)
@@ -615,7 +623,7 @@ bool IShaderConductor::CompileShader(NxRHI::FShaderCompiler* compiler, NxRHI::FS
 
 		DWORD dwShaderFlags = D3DCOMPILE_ENABLE_STRICTNESS;
 
-		if (bDebugShader)
+		if (enableDebugInfo)
 		{
 			dwShaderFlags |= D3DCOMPILE_DEBUG;
 		}
@@ -648,7 +656,7 @@ bool IShaderConductor::CompileShader(NxRHI::FShaderCompiler* compiler, NxRHI::FS
 		sl == NxRHI::EShaderLanguage::SL_GLSL ||
 		sl == NxRHI::EShaderLanguage::SL_METAL)
 	{
-		auto ret = CompileHLSL(compiler, desc, shader, entry, type, sm, defines, sl, bDebugShader, extHlslVersion, dxcArgs, output, asModule);
+		auto ret = CompileHLSL(compiler, desc, shader, defines, options, output);
 		if (sl == NxRHI::EShaderLanguage::SL_DXIL)
 			return ret;
 		//Spirv is not ready for all shaders
@@ -660,10 +668,19 @@ bool IShaderConductor::CompileShader(NxRHI::FShaderCompiler* compiler, NxRHI::FS
 	return true;
 }
 
-bool IShaderConductor::CompileHLSL(NxRHI::FShaderCompiler* compiler, NxRHI::FShaderDesc* desc, const char* hlsl, const char* entry, NxRHI::EShaderType type, std::string sm,
-	const NxRHI::IShaderDefinitions* defines, NxRHI::EShaderLanguage sl, bool debugShader, const char* extHlslVersion, const char* dxcArgs, IBlobObject* output, bool asModule)
+bool IShaderConductor::CompileHLSL(NxRHI::FShaderCompiler* compiler, NxRHI::FShaderDesc* desc, const char* hlsl, const NxRHI::IShaderDefinitions* defines, const NxRHI::FShaderCompileOptions* options, IBlobObject* output)
 {
+	if (options == nullptr)
+		return false;
 #if defined(PLATFORM_WIN)
+	const char* entry = options->Entry.c_str();
+	const NxRHI::EShaderType type = options->Type;
+	const std::string sm = options->ShaderModel.c_str();
+	const NxRHI::EShaderLanguage sl = options->Language;
+	const bool enableDebugInfo = options->bEnableDebugInfo;
+	const bool asModule = options->AsModule;
+	const char* extHlslVersion = options->ExtHlslVersion.IsValidString() ? options->ExtHlslVersion.c_str() : nullptr;
+	const char* dxcArgs = options->DxcArgs.IsValidString() ? options->DxcArgs.c_str() : nullptr;
 	auto ar = compiler->GetShaderCodeStream(hlsl, hlsl);
 	std::string codeText((const char*)ar->GetSourceCode(), (size_t)ar->GetSize());
 	
@@ -786,8 +803,30 @@ bool IShaderConductor::CompileHLSL(NxRHI::FShaderCompiler* compiler, NxRHI::FSha
 	}
 
 	ShaderConductor::Compiler::Options opt;
-	opt.enableDebugInfo = debugShader;
-	opt.disableOptimizations = debugShader;
+	opt.enableDebugInfo = enableDebugInfo;
+	// 优化级别只看 options->Optimize: SOT_DisableOptimizations => -Od, SOT_O0..O3 => -O0..O3;
+	// SOT_Inherit 表示调用方没特殊要求(全局 Debug/Release 配置已由 TtHLSLCompiler 展开成具体模式), 走 DXC 默认.
+	// 6.10 的 dx::linalg 在 -Od 下会把 Matrix 留在 alloca 里, preview core 的后端拒绝这种形态,
+	// 表现为 CreateComputePipelineState 回 E_OUTOFMEMORY, 所以那种 shader 要自己写 OPT=O3.
+	opt.disableOptimizations = false;
+	if (options != nullptr)
+	{
+		switch (options->Optimize)
+		{
+		case NxRHI::EShaderOptimizeMode::SOT_DisableOptimizations:
+			opt.disableOptimizations = true;
+			break;
+		case NxRHI::EShaderOptimizeMode::SOT_O0:
+		case NxRHI::EShaderOptimizeMode::SOT_O1:
+		case NxRHI::EShaderOptimizeMode::SOT_O2:
+		case NxRHI::EShaderOptimizeMode::SOT_O3:
+			opt.disableOptimizations = false;
+			opt.optimizationLevel = (int)options->Optimize - (int)NxRHI::EShaderOptimizeMode::SOT_O0;
+			break;
+		default:
+			break;	// SOT_Inherit
+		}
+	}
 	opt.packMatricesInRowMajor = false;
 	opt.enable16bitTypes = true;
 	auto _pos = sm.find_first_of('_');
@@ -813,7 +852,7 @@ bool IShaderConductor::CompileHLSL(NxRHI::FShaderCompiler* compiler, NxRHI::FSha
 
 	tmp.asModule = asModule;
 	
-	if (debugShader)
+	if (enableDebugInfo)
 	{
 		add_DxcArgs(finalDxcArgs, "-Qembed_debug");
 	}
@@ -823,6 +862,8 @@ bool IShaderConductor::CompileHLSL(NxRHI::FShaderCompiler* compiler, NxRHI::FSha
 		case NxRHI::EShaderLanguage::SL_DXBC:
 			break;
 		case NxRHI::EShaderLanguage::SL_DXIL:
+			// target profile 由 ShaderConductor 自己拼(本地分支已改成十进制拼装, cs_6_10 现在是合法 profile),
+			// 不再需要把 minor 压到 9 再用 -T 覆盖.
 			tmp.version = sm.c_str();// "6_2";
 			tmp.language = ShaderConductor::ShadingLanguage::Dxil;
 			dest.push_back(tmp);
@@ -1053,7 +1094,7 @@ bool IShaderConductor::CompileHLSL(NxRHI::FShaderCompiler* compiler, NxRHI::FSha
 		addArg(extHlslVersion);
 	}
 	addArg("-enable-16bit-types");
-	if (debugShader)
+	if (enableDebugInfo)
 	{
 		addArg("-Zi");
 		addArg("-Qembed_debug");

@@ -396,6 +396,9 @@ namespace EngineNS.Editor.ShaderCompiler
             NxRHI.TtShaderDefinitions defines, TtHLSLInclude incProvider, string sm = null, bool bDebugShader = true, string extHlslVersion = null, bool asModule = false)
         {
             var code_text = IO.TtFileManager.ReadAllText(shader);
+            // Meta 里的 OPT= 指定优化模式, 缺省(null)时把全局 bDebugShader 展开成具体级别,
+            // 显式指定时覆盖全局配置, 见下方填充 NxRHI.FShaderCompileOptions.
+            string optLevel = null;
             var metaIndex = code_text.IndexOf($"/**Meta Begin:({entry})");
             if (metaIndex >= 0)
             {
@@ -421,6 +424,9 @@ namespace EngineNS.Editor.ShaderCompiler
                                     extHlslVersion = pairs[1];
                                     if (extHlslVersion == "none")
                                         extHlslVersion = null;
+                                    break;
+                                case "OPT":
+                                    optLevel = pairs[1].Trim();
                                     break;
                             }
                         }
@@ -548,6 +554,47 @@ namespace EngineNS.Editor.ShaderCompiler
 
                 defPtr.MergeDefinitions(TtEngine.Instance.GfxDevice.RenderContext.GlobalEnvDefines);
 
+                // 编译参数: C# new 出来是全零, 先 SetDefault 拿原生缺省值(空 name / SL_DXIL / 带调试信息),
+                // 再按 Meta 与当前 RHI 配置覆盖; 以后加编译参数只改这个结构体.
+                var compileOptions = new NxRHI.FShaderCompileOptions();
+                compileOptions.SetDefault();
+                compileOptions.Entry = VNameString.FromString(entry);
+                compileOptions.Type = type;
+                compileOptions.bEnableDebugInfo = bDebugShader;
+                compileOptions.AsModule = asModule;
+                // 优化级别只由 Optimize 一个字段决定: Meta 的 OPT= 优先, 没写就把全局 Debug 配置展开成 -Od,
+                // Release 保持 SOT_Inherit(走 DXC 默认优化).
+                switch (optLevel?.ToLower())
+                {
+                    case null:
+                    case "":
+                    case "default":
+                    case "inherit":
+                        if (bDebugShader)
+                            compileOptions.Optimize = NxRHI.EShaderOptimizeMode.SOT_DisableOptimizations;
+                        break;  // 全局 Release: SOT_Inherit
+                    case "debug":
+                    case "od":
+                        compileOptions.Optimize = NxRHI.EShaderOptimizeMode.SOT_DisableOptimizations;
+                        break;
+                    case "o0":
+                        compileOptions.Optimize = NxRHI.EShaderOptimizeMode.SOT_O0;
+                        break;
+                    case "o1":
+                        compileOptions.Optimize = NxRHI.EShaderOptimizeMode.SOT_O1;
+                        break;
+                    case "o2":
+                        compileOptions.Optimize = NxRHI.EShaderOptimizeMode.SOT_O2;
+                        break;
+                    case "o3":
+                        compileOptions.Optimize = NxRHI.EShaderOptimizeMode.SOT_O3;
+                        break;
+                    default:
+                        Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning,
+                            $"{shader}({entry}) Meta OPT={optLevel} 无法识别, 已忽略(可选 Default/Debug/O0/O1/O2/O3)");
+                        break;
+                }
+
                 var cfg = TtEngine.Instance.Config;
                 int CP_SM_major = cfg.ShaderModelMajor;
                 int CP_SM_minor = cfg.ShaderModelMinor;
@@ -563,6 +610,11 @@ namespace EngineNS.Editor.ShaderCompiler
                 var compile_sm = $"{CP_SM_major}_{CP_SM_minor}";
 
                 var shaderLang = cfg.ShaderLanguage;
+                // DXIL/SPIRV/GLSL/METAL 分支原本会兜底 2021(空值会让 DX12 走 legacy D3DCompile 路径), DXBC 不兜底
+                if (shaderLang != NxRHI.EShaderLanguage.SL_DXBC && string.IsNullOrEmpty(extHlslVersion))
+                    extHlslVersion = "2021";
+                if (string.IsNullOrEmpty(extHlslVersion) == false)
+                    compileOptions.ExtHlslVersion = VNameString.FromString(extHlslVersion);
                 bool compiled = false;
                 if (shaderLang == NxRHI.EShaderLanguage.SL_DXBC)
                 {
@@ -571,7 +623,9 @@ namespace EngineNS.Editor.ShaderCompiler
                     defPtr.AddDefine("RHI_TYPE", "RHI_DX11");
                     defPtr.AddDefine("CP_SM_major", "5");
                     defPtr.AddDefine("CP_SM_minor", "0");
-                    compiled = mShaderCompiler.CompileShader(this, desc, shader, entry, type, "5_0", defPtr, NxRHI.EShaderLanguage.SL_DXBC, bDebugShader, extHlslVersion, null, asModule);
+                    compileOptions.ShaderModel = VNameString.FromString("5_0");
+                    compileOptions.Language = NxRHI.EShaderLanguage.SL_DXBC;
+                    compiled = mShaderCompiler.CompileShader(this, desc, shader, defPtr, in compileOptions);
                 }
                 else if (shaderLang == NxRHI.EShaderLanguage.SL_DXIL)
                 {
@@ -581,7 +635,9 @@ namespace EngineNS.Editor.ShaderCompiler
                     defPtr.AddDefine("CP_SM_major", CP_SM_major.ToString());
                     defPtr.AddDefine("CP_SM_minor", CP_SM_minor.ToString());
                     defPtr.AddDefine("HLSL_VERSION", extHlslVersion);
-                    compiled = mShaderCompiler.CompileShader(this, desc, shader, entry, type, compile_sm, defPtr, NxRHI.EShaderLanguage.SL_DXIL, bDebugShader, extHlslVersion, null, asModule);
+                    compileOptions.ShaderModel = VNameString.FromString(compile_sm);
+                    compileOptions.Language = NxRHI.EShaderLanguage.SL_DXIL;
+                    compiled = mShaderCompiler.CompileShader(this, desc, shader, defPtr, in compileOptions);
                 }
                 else if (shaderLang == NxRHI.EShaderLanguage.SL_SPIRV)
                 {
@@ -591,7 +647,9 @@ namespace EngineNS.Editor.ShaderCompiler
                     defPtr.AddDefine("CP_SM_major", CP_SM_major.ToString());
                     defPtr.AddDefine("CP_SM_minor", CP_SM_minor.ToString());
                     defPtr.AddDefine("HLSL_VERSION", extHlslVersion);
-                    compiled = mShaderCompiler.CompileShader(this, desc, shader, entry, type, compile_sm, defPtr, NxRHI.EShaderLanguage.SL_SPIRV, bDebugShader, extHlslVersion, null, asModule);
+                    compileOptions.ShaderModel = VNameString.FromString(compile_sm);
+                    compileOptions.Language = NxRHI.EShaderLanguage.SL_SPIRV;
+                    compiled = mShaderCompiler.CompileShader(this, desc, shader, defPtr, in compileOptions);
                 }
                 else if (shaderLang == NxRHI.EShaderLanguage.SL_GLSL)
                 {
@@ -601,7 +659,9 @@ namespace EngineNS.Editor.ShaderCompiler
                     defPtr.AddDefine("CP_SM_major", CP_SM_major.ToString());
                     defPtr.AddDefine("CP_SM_minor", CP_SM_minor.ToString());
                     defPtr.AddDefine("HLSL_VERSION", extHlslVersion);
-                    compiled = mShaderCompiler.CompileShader(this, desc, shader, entry, type, compile_sm, defPtr, NxRHI.EShaderLanguage.SL_GLSL, bDebugShader, extHlslVersion, null, asModule);
+                    compileOptions.ShaderModel = VNameString.FromString(compile_sm);
+                    compileOptions.Language = NxRHI.EShaderLanguage.SL_GLSL;
+                    compiled = mShaderCompiler.CompileShader(this, desc, shader, defPtr, in compileOptions);
                 }
                 else if (shaderLang == NxRHI.EShaderLanguage.SL_METAL)
                 {
@@ -611,7 +671,9 @@ namespace EngineNS.Editor.ShaderCompiler
                     defPtr.AddDefine("CP_SM_major", CP_SM_major.ToString());
                     defPtr.AddDefine("CP_SM_minor", CP_SM_minor.ToString());
                     defPtr.AddDefine("HLSL_VERSION", extHlslVersion);
-                    compiled = mShaderCompiler.CompileShader(this, desc, shader, entry, type, compile_sm, defPtr, NxRHI.EShaderLanguage.SL_METAL, bDebugShader, extHlslVersion, null, asModule);
+                    compileOptions.ShaderModel = VNameString.FromString(compile_sm);
+                    compileOptions.Language = NxRHI.EShaderLanguage.SL_METAL;
+                    compiled = mShaderCompiler.CompileShader(this, desc, shader, defPtr, in compileOptions);
                 }
 
                 if (!compiled)

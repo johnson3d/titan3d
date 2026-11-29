@@ -1,3 +1,4 @@
+#include "DX12LinAlg.h"
 #include "DX12GpuDevice.h"
 #include "DX12CommandList.h"
 #include "DX12Shader.h"
@@ -50,6 +51,21 @@ namespace NxRHI
 	bool DX12GpuSystem::InitGpuSystem(ERhiType type, const FGpuSystemDesc* desc)
 	{
 		Desc = *desc;
+
+		// 必须在创建任何 device 之前完成：preview core 的绑定是进程级、一次性、不可回退的。
+		// 任一步不满足(开发者模式/core 缺失/版本过旧)就直接让 GpuSystem 创建失败，不做降级。
+		if (desc->EnableLinearAlgebra)
+		{
+			const auto& status = NxApplyDx12SdkRedirect(desc->SDKVersion, desc->SDKPath.c_str());
+			if (status.Result != LA_REDIRECT_OK)
+			{
+				VFX_LTRACE(ELTT_Error, "[DX12] GpuSystem creation aborted: LinearAlgebra requested but core binding failed: "
+					"%s (devmode=%d, requested=%u, core=%u)\r\n",
+					status.GetResultText(), status.DevModeEnabled ? 1 : 0,
+					status.RequestedVersion, status.CoreVersion);
+				return false;
+			}
+		}
 		//SafeCreateDXGIFactory(mDXGIFactory.GetAddressOf(), 0);
 		UINT dxgiFlags = 0;
 		if (desc->CreateDebugLayer)
@@ -108,7 +124,12 @@ namespace NxRHI
 	IGpuDevice* DX12GpuSystem::CreateDevice(const FGpuDeviceDesc* desc)
 	{
 		auto result = new DX12GpuDevice();
-		result->InitDevice(this, desc);
+		if (result->InitDevice(this, desc) == false)
+		{
+			// 半初始化对象直接释放(析构对未创建的队列有判空)
+			result->Release();
+			return nullptr;
+		}
 		result->Desc.RhiType = ERhiType::RHI_D3D12;
 		return result;
 	}
@@ -378,6 +399,14 @@ namespace NxRHI
 		
 		QueryDevice();
 
+		// 请求了 Linear Algebra 但硬件/驱动给不出 tier：按要求让 device 创建失败，不静默降级。
+		if (pGpuSystem->Desc.EnableLinearAlgebra && mCaps.IsSupportLinearAlgebra == false)
+		{
+			VFX_LTRACE(ELTT_Error, "[DX12] LinearAlgebra requested but tier = NOT_SUPPORTED on adapter \"%s\"\r\n",
+				Desc.GetName());
+			return false;
+		}
+
 		FFenceDesc fcDesc{};
 		mFrameFence = MakeWeakRef(this->CreateFence(&fcDesc, "Dx12 Frame Fence", __FILE__, __LINE__));
 
@@ -640,6 +669,29 @@ namespace NxRHI
 			if (features.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_3)
 			{
 				mCaps.IsSuppprtBindless = true;
+			}
+		}
+		{
+			TT_LINEAR_ALGEBRA_SUPPORT_DATA laData{};
+			auto hr = mDevice->CheckFeatureSupport(TT_D3D12_FEATURE_LINEAR_ALGEBRA_SUPPORT, &laData, sizeof(laData));
+			if (SUCCEEDED(hr))
+			{
+				mCaps.LinearAlgebraTier = (UINT)laData.LinearAlgebraTier;
+				mCaps.IsSupportLinearAlgebra = (laData.LinearAlgebraTier != TT_LINEAR_ALGEBRA_TIER_NOT_SUPPORTED);
+			}
+			else
+			{
+				// E_INVALIDARG：当前绑定的 D3D12Core 早于 feature 77(没做重定向就是这个结果)
+				mCaps.LinearAlgebraTier = (UINT)TT_LINEAR_ALGEBRA_TIER_NOT_SUPPORTED;
+				mCaps.IsSupportLinearAlgebra = false;
+			}
+
+			auto gpuSystem = mGpuSystem.GetPtr();
+			if (gpuSystem != nullptr && gpuSystem->Desc.EnableLinearAlgebra)
+			{
+				VFX_LTRACE(SUCCEEDED(hr) ? ELTT_Warning : ELTT_Error,
+					"[DX12] LinearAlgebra(feature 77): hr=0x%08X tier=0x%X\r\n",
+					(UINT)hr, mCaps.LinearAlgebraTier);
 			}
 		}
 		//ASSERT(op4.Native16BitShaderOpsSupported);

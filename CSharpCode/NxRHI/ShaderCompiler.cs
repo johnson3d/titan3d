@@ -120,15 +120,15 @@ namespace EngineNS.NxRHI
             mCoreObject.SetCallback(fn);
         }
 
-        public unsafe bool CompileShader(Editor.ShaderCompiler.TtHLSLCompiler hlslCompiler, TtShaderDesc shaderDesc, string shader, string entry, EShaderType type, string sm, TtShaderDefinitions defines, EShaderLanguage sl, bool bDebugShader, string extHlslVersion, string dxcArgs, bool asModule)
+        public unsafe bool CompileShader(Editor.ShaderCompiler.TtHLSLCompiler hlslCompiler, TtShaderDesc shaderDesc, string shader, TtShaderDefinitions defines, in FShaderCompileOptions options)
         {
             using (var blob = new Support.TtBlobObject())
             {
-                var ret = mCoreObject.CompileShader(shaderDesc.mCoreObject, shader, entry, type, sm, defines.mCoreObject, sl, bDebugShader, extHlslVersion, dxcArgs, blob.mCoreObject, asModule);
+                var ret = mCoreObject.CompileShader(shaderDesc.mCoreObject, shader, defines.mCoreObject, options, blob.mCoreObject);
                 if (ret == false)
                 {
                     //System.Diagnostics.Debugger.Break();
-                    Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning, $"{shader}({entry}) compile failed");
+                    Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning, $"{shader}({options.Entry.Text}) compile failed");
                 }
                 if (blob.Size > 0)
                 {

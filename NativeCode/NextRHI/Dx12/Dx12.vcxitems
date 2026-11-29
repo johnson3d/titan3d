@@ -25,6 +25,7 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)DX12GpuDevice.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)DX12GpuState.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)DX12InputAssembly.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)DX12LinAlg.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)DX12PreHead.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)DX12Shader.cpp" />
   </ItemGroup>
@@ -40,6 +41,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)DX12GpuDevice.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)DX12GpuState.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)DX12InputAssembly.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)DX12LinAlg.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)DX12PreHead.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)DX12Shader.h" />
   </ItemGroup>

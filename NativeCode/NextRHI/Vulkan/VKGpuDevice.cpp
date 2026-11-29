@@ -125,6 +125,13 @@ namespace NxRHI
 
 	bool VKGpuSystem::InitGpuSystem(ERhiType type, const FGpuSystemDesc* desc)
 	{
+		// TODO: 换成 VK_NV_cooperative_vector 探测(1.4.309+ 头 + VkPhysicalDeviceCooperativeVectorPropertiesNV)。
+		// 在此之前显式失败，不静默降级，避免上层以为拿到了 linear algebra。
+		if (desc != nullptr && desc->EnableLinearAlgebra)
+		{
+			VFX_LTRACE(ELTT_Error, "[VK] LinearAlgebra is not implemented for Vulkan yet\r\n");
+			return false;
+		}
 #if defined(PLATFORM_MAC)
 		BindBundledVulkanICD();
 #endif

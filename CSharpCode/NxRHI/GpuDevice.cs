@@ -22,7 +22,9 @@ namespace EngineNS.NxRHI
         public TtGpuDevice CreateGpuDevice(in FGpuDeviceDesc desc)
         {
             var result = new TtGpuDevice();
-            result.mCoreObject = mCoreObject.CreateDevice(in desc);
+            result.mCoreObject = mCoreObject.CreateDevice(in desc); 
+            if (result.mCoreObject.IsValidPointer == false)
+                return null;
             result.mGpuQueue = new TtGpuQueue(result, result.mCoreObject.GetCmdQueue());
             var ptr = result.mCoreObject.GetDescriptorPoolManager();
             if (ptr.IsValidPointer)
@@ -127,6 +129,10 @@ namespace EngineNS.NxRHI
             GlobalEnvDefines.AddDefine("USE_INVERSE_Z", graphicsConfig.IsReverseZ ? "1" : "0");
             
             var caps = DeviceCaps;
+            if (caps.IsSupportLinearAlgebra)
+            {
+                GlobalEnvDefines.AddDefine("TT_LINALG", "1");
+            }
             if (caps.IsSupportSSBO_VS)
             {
                 GlobalEnvDefines.AddDefine("HW_VS_STRUCTUREBUFFER", "1");

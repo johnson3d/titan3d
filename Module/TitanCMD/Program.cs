@@ -91,16 +91,31 @@ namespace ProjectCooker
             }
         }
 
+        /// <summary>
+        /// 从当前工作目录往上找仓库根（含 cache/config/engine.jscfg 或 content/config），
+        /// 兼容 cwd=binaries 与 cwd=binaries\net10.0 两种启动方式。
+        /// </summary>
+        static string ResolveEngineRoot(string binDir)
+        {
+            var dir = new System.IO.DirectoryInfo(System.IO.Path.GetFullPath(binDir));
+            for (int i = 0; i < 3 && dir != null; i++, dir = dir.Parent)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "cache/config/engine.jscfg")) ||
+                    System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "content/config")))
+                {
+                    return dir.FullName;
+                }
+            }
+            return System.IO.Path.GetFullPath(binDir + "/..");
+        }
+
         static int Run(string[] args)
         {
             IsRun = true;
             var mBin = System.IO.Directory.GetCurrentDirectory();
-            var requestedNativeConfig = TtCookCommand.FindArgument(args, "NativeDLL=");
-            var nativeConfig = TtCommandExecutionPolicy.ResolveNativeConfiguration(requestedNativeConfig, null);
-            Console.WriteLine($"NativeDLL={nativeConfig}");
-            EngineNS.TtNativeWindow.SetDllDirectoryA($"{mBin}/{nativeConfig}");
+            var engineRoot = ResolveEngineRoot(mBin);
 
-            var jsCode = EngineNS.IO.TtFileManager.ReadAllText(mBin + "/../cache/config/engine.jscfg");
+            var jsCode = EngineNS.IO.TtFileManager.ReadAllText(engineRoot + "/cache/config/engine.jscfg");
             EngineNS.TtEngineConfig Config = null;
             if (jsCode != null)
             {
@@ -108,15 +123,18 @@ namespace ProjectCooker
             }
             else
             {
-                EngineNS.IO.TtFileManager.WriteAllText(mBin + "/../cache/config/engine.jscfg", "{\"NativeDll\": \"release\"}");
+                EngineNS.IO.TtFileManager.WriteAllText(engineRoot + "/cache/config/engine.jscfg", "{\"NativeDll\": \"release\"}");
             }
+
+            // native 集只认 jscfg（cache/config/engine.jscfg 覆盖 > content/config/engineconfig_windows_dx12.jscfg），
+            // 与构建侧 TitanNativeDll.props 同源；命令行里的 NativeDLL= 一律忽略，
+            // 否则会出现「编到 release、却从 debug 加载」。
+            var nativeConfig = EngineNS.TtEngine.ResolveNativeDllName(engineRoot);
+            Console.WriteLine($"NativeDLL={nativeConfig}");
+            EngineNS.TtNativeWindow.SetDllDirectoryA(engineRoot + "/binaries/" + nativeConfig);
 
             if (Config!=null)
             {
-                nativeConfig = TtCommandExecutionPolicy.ResolveNativeConfiguration(requestedNativeConfig, Config.NativeDll);
-                Console.WriteLine($"NativeDLL={nativeConfig}");
-                EngineNS.TtNativeWindow.SetDllDirectoryA($"{mBin}/{nativeConfig}");
-
                 for (int i = 0; i < args.Length; i++)
                 {
                     if (args[i].StartsWith("AssetType="))

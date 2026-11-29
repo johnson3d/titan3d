@@ -23,8 +23,95 @@
   <PropertyGroup>
     <!-- 锁文件放在已被 .gitignore 忽略的 intermediate 下，与 Core.Window 的 tlog 同盘同层。 -->
     <_TitanNativeBuildLockPath>$(_TitanNativeCoreRepoRoot)intermediate\cpp\.native-build.lock</_TitanNativeBuildLockPath>
-    <_TitanNativeBuildLockScript>$(_TitanNativeCoreRepoRoot)BuildScript\msbuild\TitanNativeBuildLock.ps1</_TitanNativeBuildLockScript>
   </PropertyGroup>
+
+  <!--
+    native 嵌套构建的串行化锁。原先用 Exec 启动 TitanNativeBuildLock.ps1，实测一次 Acquire 3.9 秒、
+    Release 2.8 秒：本机 powershell.exe 空启动就要 1.9 秒，脚本里两次 Get-CimInstance 再各加 1 秒多，
+    合计 6.7 秒，占了无改动生成的 51%。改成内联任务后整段降为毫秒级。
+
+    语义与原脚本一致：FileMode.CreateNew 原子独占创建；文件首行记持有者进程 PID（即当前 MSBuild 节点）；
+    持有者已退出则清理僵尸锁重试；等不到就按 100 毫秒轮询，超时后接管并告警。
+  -->
+  <UsingTask TaskName="TitanNativeBuildLock"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Action ParameterType="System.String" Required="true" />
+      <LockPath ParameterType="System.String" Required="true" />
+      <TimeoutSeconds ParameterType="System.Int32" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Diagnostics" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (string.Equals(Action, "Release", StringComparison.OrdinalIgnoreCase))
+        {
+            try { File.Delete(LockPath); } catch { }
+            return true;
+        }
+
+        var dir = System.IO.Path.GetDirectoryName(LockPath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+        int wait = TimeoutSeconds > 0 ? TimeoutSeconds : 1800;
+        var deadline = DateTime.UtcNow.AddSeconds(wait);
+        bool announced = false;
+        while (true)
+        {
+            try
+            {
+                using (var stream = new FileStream(LockPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(Process.GetCurrentProcess().Id + "\n" + DateTime.UtcNow.ToString("o") + "\n");
+                    stream.Write(bytes, 0, bytes.Length);
+                }
+                return true;
+            }
+            catch (IOException)
+            {
+                int holder = 0;
+                try
+                {
+                    var lines = File.ReadAllLines(LockPath);
+                    if (lines.Length > 0) int.TryParse(lines[0].Trim(), out holder);
+                }
+                catch { }
+
+                bool alive = false;
+                if (holder > 0)
+                {
+                    try { alive = !Process.GetProcessById(holder).HasExited; } catch { alive = false; }
+                }
+
+                if (!alive)
+                {
+                    try { File.Delete(LockPath); } catch { }
+                    continue;
+                }
+
+                if (!announced)
+                {
+                    Log.LogMessage(Microsoft.Build.Framework.MessageImportance.High,
+                        "NativeBuildLock: another MSBuild node ({0}) is building Core.Window, waiting...", holder);
+                    announced = true;
+                }
+
+                if (DateTime.UtcNow > deadline)
+                {
+                    Log.LogWarning("NativeBuildLock: gave up waiting after {0} s (holder node {1}), taking over '{2}'", wait, holder, LockPath);
+                    try { File.Delete(LockPath); } catch { }
+                    deadline = DateTime.UtcNow.AddSeconds(wait);
+                    continue;
+                }
+
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
 
   <Target Name="TitanBuildNativeCoreForVS"
           BeforeTargets="PrepareForBuild"
@@ -35,8 +122,7 @@
       VS 多节点下同一个 vcxproj 可能被请求两次（顶层 Engine.Window + 作为 MainEditor 的 ProjectReference），
       并发写同一份 CL.*.tlog 会报 MSB6008/MSB6003。用锁文件把嵌套构建串行化，后到的节点等前一个完成后走增量。
     -->
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(_TitanNativeBuildLockScript)&quot; -Action Acquire -Path &quot;$(_TitanNativeBuildLockPath)&quot;"
-          WorkingDirectory="$(_TitanNativeCoreRepoRoot)" LogStandardErrorAsError="true" />
+    <TitanNativeBuildLock Action="Acquire" LockPath="$(_TitanNativeBuildLockPath)" />
     <Message Importance="high"
              Condition="'$(_TitanNativeDllFromCache)' != ''"
              Text="TitanNativeCore: cache/config/engine.jscfg 覆盖 NativeDll=$(TitanNativeDll) → 构建 Core.Window ($(TitanNativeConfiguration)|x64) 到 binaries\$(TitanNativeOutputDirName)\" />
@@ -51,14 +137,12 @@
              Targets="Build"
              BuildInParallel="false"
              Properties="Configuration=$(TitanNativeConfiguration);Platform=x64;SolutionDir=$(_TitanNativeCoreRepoRoot);PreferredToolArchitecture=x64" />
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(_TitanNativeBuildLockScript)&quot; -Action Release -Path &quot;$(_TitanNativeBuildLockPath)&quot;"
-          WorkingDirectory="$(_TitanNativeCoreRepoRoot)" ContinueOnError="true" />
+    <TitanNativeBuildLock Action="Release" LockPath="$(_TitanNativeBuildLockPath)" />
     <!-- 构建失败时也要释放锁，否则后续构建会一直等待锁文件。 -->
     <OnError ExecuteTargets="_TitanReleaseNativeBuildLock" />
   </Target>
 
   <Target Name="_TitanReleaseNativeBuildLock">
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(_TitanNativeBuildLockScript)&quot; -Action Release -Path &quot;$(_TitanNativeBuildLockPath)&quot;"
-          WorkingDirectory="$(_TitanNativeCoreRepoRoot)" ContinueOnError="true" />
+    <TitanNativeBuildLock Action="Release" LockPath="$(_TitanNativeBuildLockPath)" ContinueOnError="true" />
   </Target>
 </Project>

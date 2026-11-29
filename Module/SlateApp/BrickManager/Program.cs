@@ -6,9 +6,8 @@ class Program
     static void Main(string[] args)
     {
         var root = EngineNS.TtEngine.FindArgument(args, "EngineRoot=");
-        var nativeDllName = EngineNS.TtEngine.FindArgument(args, "NativeDLL=");
-        if (string.IsNullOrWhiteSpace(nativeDllName))
-            nativeDllName = "release";
+        // native 集只认 cache/config/engine.jscfg（与构建侧同源），命令行的 NativeDLL= 一律忽略
+        var nativeDllName = EngineNS.TtEngine.ResolveNativeDllName(root);
         var NativeDLL = EngineNS.IO.TtFileManager.CombinePath(root, "binaries/" + nativeDllName);
         if (!EngineNS.IO.TtFileManager.FileExists(NativeDLL + "/Core.Window.dll"))
         {

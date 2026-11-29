@@ -11,7 +11,7 @@ namespace NxRHI
 	class DX11Shader : public IShader
 	{
 	public:
-		static bool CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const char* entry, EShaderType type, const char* sm, const IShaderDefinitions* defines, EShaderLanguage sl, bool bDebugShader, IBlobObject* output);
+		static bool CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const IShaderDefinitions* defines, const FShaderCompileOptions* options, IBlobObject* output);
 
 		DX11Shader();
 		~DX11Shader();

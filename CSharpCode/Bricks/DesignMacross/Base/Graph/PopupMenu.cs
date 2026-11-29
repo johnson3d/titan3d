@@ -71,7 +71,8 @@ namespace EngineNS.DesignMacross.Base.Graph
                     if(popupMenu.bHasSearchBox)
                     {
                         EGui.UIProxy.SearchBarProxy.OnDraw(ref mCanvasMenuFilterFocused, in drawList, "search item", ref popupMenu.CanvasMenuFilterStr, width);
-                        Vector2 wsize = new Vector2(200, 400);
+                        // 菜单宽度: 硬编码 200 太窄, 长菜单项会被裁掉, 给一个能容纳两层缩进的下限宽度.
+                        Vector2 wsize = new Vector2(width < 320.0f ? 320.0f : (float)width, 400);
                         var id = ImGuiAPI.GetID(popupMenu.StringId);
                         if (ImGuiAPI.BeginChild(id, wsize, ImGuiChildFlags_.ImGuiChildFlags_None,
                             ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar |
@@ -112,7 +113,8 @@ namespace EngineNS.DesignMacross.Base.Graph
                     if (popupMenu.bHasSearchBox)
                     {
                         EGui.UIProxy.SearchBarProxy.OnDraw(ref mCanvasMenuFilterFocused, in drawList, "search item", ref popupMenu.CanvasMenuFilterStr, width);
-                        Vector2 wsize = new Vector2(200, 400);
+                        // 菜单宽度: 硬编码 200 太窄, 长菜单项会被裁掉, 给一个能容纳两层缩进的下限宽度.
+                        Vector2 wsize = new Vector2(width < 320.0f ? 320.0f : (float)width, 400);
                         var id = ImGuiAPI.GetID(popupMenu.StringId);
                         if (ImGuiAPI.BeginChild(id, wsize, ImGuiChildFlags_.ImGuiChildFlags_None,
                             ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar |

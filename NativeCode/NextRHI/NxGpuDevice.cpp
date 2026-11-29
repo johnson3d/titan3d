@@ -75,7 +75,11 @@ namespace NxRHI
 #if defined(HasModule_Dx11)
 				auto result = new DX11GpuSystem();
 				result->Type = type;
-				result->InitGpuSystem(type, desc);
+				if (result->InitGpuSystem(type, desc) == false)
+				{
+					result->Release();
+					return nullptr;
+				}
 				return result;
 #else
 				return nullptr;
@@ -86,7 +90,11 @@ namespace NxRHI
 #if defined(HasModule_Dx12)
 				auto result = new DX12GpuSystem();
 				result->Type = type;
-				result->InitGpuSystem(type, desc);
+				if (result->InitGpuSystem(type, desc) == false)
+				{
+					result->Release();
+					return nullptr;
+				}
 				return result;
 #else
 				ASSERT(false);
@@ -98,7 +106,11 @@ namespace NxRHI
 #if defined(HasModule_Vulkan)
 				auto result = new VKGpuSystem();
 				result->Type = type;
-				result->InitGpuSystem(type, desc);
+				if (result->InitGpuSystem(type, desc) == false)
+				{
+					result->Release();
+					return nullptr;
+				}
 				return result;
 #else
 				ASSERT(false);
@@ -112,7 +124,11 @@ namespace NxRHI
 #if defined(HasModule_NullDevice)
 				auto result = new NullGpuSystem();
 				result->Type = type;
-				result->InitGpuSystem(type, desc);
+				if (result->InitGpuSystem(type, desc) == false)
+				{
+					result->Release();
+					return nullptr;
+				}
 				return result;
 #else
 				ASSERT(false);

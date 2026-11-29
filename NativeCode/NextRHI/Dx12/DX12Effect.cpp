@@ -606,7 +606,18 @@ namespace NxRHI
 		};
 		pipeDesc.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
 		auto hr = device->mDevice->CreateComputePipelineState(&pipeDesc, IID_PPV_ARGS(mPipelineState.GetAddressOf()));
-		ASSERT(hr == S_OK);
+		if (hr != S_OK)
+		{
+			VFX_LTRACE(ELTT_Error, "[DX12] CreateComputePipelineState failed: hr=0x%08X shader=%s(%s) bytes=%u\r\n",
+				(UINT)hr, mComputeShader->Desc->DebugName.c_str(), mComputeShader->Desc->FunctionName.c_str(), (UINT)mComputeShader->Desc->RhiData.size());
+			if (hr == E_OUTOFMEMORY)
+			{
+				// 6.10 的 dx::linalg 在 -Od 下会把 Matrix 留在 alloca 里, preview core 的后端拒绝这种形态
+				// 并回 E_OUTOFMEMORY(并不是真的显存不够). 去对应 shader 的 Meta 块里显式写 OPT=O3.
+				VFX_LTRACE(ELTT_Error, "[DX12] E_OUTOFMEMORY 通常不是显存不足: 6.10+ 的 dx::linalg 若用 -Od 编译会被后端拒绝, 请在该 shader 的 Meta 里写 OPT=O3\r\n");
+			}
+			ASSERT(hr == S_OK);
+		}
 	}
 	
 	void DX12ComputeEffect::Commit(ICommandList* cmdlist)

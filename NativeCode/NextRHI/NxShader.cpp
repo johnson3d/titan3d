@@ -329,30 +329,58 @@ namespace NxRHI
 			return nullptr;
 		return GetShaderCodeStreamPtr(name, oriName);
 	}
-	bool FShaderCompiler::CompileShader(FShaderDesc* desc, const char* shader, const char* entry, EShaderType type, const char* sm, const IShaderDefinitions* defines, EShaderLanguage sl, bool bDebugShader, const char* extHlslVersion, const char* dxcArgs, IBlobObject* output, bool asModule)
+	void FShaderCompileOptions::SetDefault()
 	{
-		if (sl == EShaderLanguage::SL_DXBC)
+		// C# 侧 new 出来的结构体是"全零", 和原生缺省值不一致(VNameString 的 Index 会变成 0 而不是 -1,
+		// bool 会变成 false), 所以缺省值必须由这里给出, C# 先调它再覆盖需要的字段.
+		Entry = VNameString();			// 必填, 由调用方设置
+		ShaderModel = VNameString();	// 必填
+		ExtHlslVersion = VNameString();	// 空 = 走后端默认
+		DxcArgs = VNameString();		// 空 = 不追加参数
+		Type = EShaderType::SDT_Unknown;	// 必填
+		Language = EShaderLanguage::SL_DXIL;
+		Optimize = EShaderOptimizeMode::SOT_Inherit;	// 未指定: 由调用方展开全局配置
+		bEnableDebugInfo = true;
+		AsModule = false;
+	}
+	bool FShaderCompiler::CompileShader(FShaderDesc* desc, const char* shader, const IShaderDefinitions* defines, const FShaderCompileOptions* options, IBlobObject* output)
+	{
+		FShaderCompileOptions defaultOptions;
+		defaultOptions.SetDefault();
+		if (options == nullptr)
+		{
+			options = &defaultOptions;
+		}
+		// C# 送下来的结构体如果没跑过 SetDefault, 这里会是"全零": Language==0 不是任何合法语言,
+		// 继续编下去只会得到一份全零参数的产物, 直接拒更安全.
+		if (options->Language == 0 || options->Type == EShaderType::SDT_Unknown)
+		{
+			VFX_LTRACE(ELTT_Error, "[ShaderCompiler] %s 的 FShaderCompileOptions 未初始化(Language/Type 全零), 先调 SetDefault()\r\n", shader);
+			ASSERT(false);
+			return false;
+		}
+		if (options->Language == EShaderLanguage::SL_DXBC)
 		{
 #if defined(HasModule_Dx11)
-			return DX11Shader::CompileShader(this, desc, shader, entry, type, sm, defines, sl, bDebugShader, output);
+			return DX11Shader::CompileShader(this, desc, shader, defines, options, output);
 #else
 			// 无后端平台（如 Mac 仅编入 NullDevice）按“虚拟编译”返回空产物；NullDevice 不消费字节码。
 			// 真实 RHI 平台必编入对应后端，不会走到这里。
 			return true;
 #endif
 		}
-		if (sl == EShaderLanguage::SL_DXIL)
+		if (options->Language == EShaderLanguage::SL_DXIL)
 		{
 #if defined(HasModule_Dx12)
-			return DX12Shader::CompileShader(this, desc, shader, entry, type, sm, defines, sl, bDebugShader, extHlslVersion, dxcArgs, output, asModule);
+			return DX12Shader::CompileShader(this, desc, shader, defines, options, output);
 #else
 			return true;
 #endif
 		}
-		if (sl == EShaderLanguage::SL_SPIRV)
+		if (options->Language == EShaderLanguage::SL_SPIRV)
 		{
 #if defined(HasModule_Vulkan)
-			return VKShader::CompileShader(this, desc, shader, entry, type, sm, defines, sl, bDebugShader, extHlslVersion, dxcArgs, output, asModule);
+			return VKShader::CompileShader(this, desc, shader, defines, options, output);
 #else
 			return true;
 #endif

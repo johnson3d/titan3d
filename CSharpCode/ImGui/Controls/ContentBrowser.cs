@@ -999,9 +999,11 @@ namespace EngineNS.EGui.Controls
             if (CreateNewAssets && ImGuiAPI.BeginPopupContextWindow("##ContentFilesMenuWindow", ImGuiPopupFlags_.ImGuiPopupFlags_MouseButtonRight))
             {
                 var drawList = ImGuiAPI.GetWindowDrawList();
-                var popMenuWidth = ImGuiAPI.GetWindowContentRegionWidth();
+                // 菜单宽度: 之前硬编码 200 太窄, RenderPolicy/MaterialInstance 这类长菜单项会被裁掉,
+                // 这里给一个能完整显示两层缩进的固定宽度, 超出高度的部分由 child 自己的滚动条处理.
+                var popMenuWidth = Math.Max(ImGuiAPI.GetWindowContentRegionWidth(), 320.0f);
                 EGui.UIProxy.SearchBarProxy.OnDraw(ref mContextMenuFilterFocused, in drawList, "search items", ref mContextMenuFilterStr, popMenuWidth);
-                var wsize = new Vector2(200, 400);
+                var wsize = new Vector2(popMenuWidth, 400);
                 ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_ChildBg, UIProxy.StyleConfig.Instance.PopupColor);
                 if (ImGuiAPI.BeginChild("GraphContextMenu", in wsize, ImGuiChildFlags_.ImGuiChildFlags_Borders, ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_.ImGuiWindowFlags_NoSavedSettings))
                 {

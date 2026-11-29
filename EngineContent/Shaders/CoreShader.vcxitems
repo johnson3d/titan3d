@@ -120,6 +120,7 @@
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Mobile\MobileTranslucent.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\AdditiveShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\FsrShading.compute" />
+    <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\LinalgProbe.compute" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\GaussShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\GaussAdditiveShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\HemisphereMapping\HemisphereMapping.cginc" />
@@ -195,7 +196,11 @@
     <FxCompile Include="$(MSBuildThisFileDirectory)ShadingEnv\RayTracing\Raytracing.hlsl" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Inc\dx\linalg.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\FSR1\ffx_a.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\FSR1\ffx_fsr1.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="$(MSBuildThisFileDirectory)Inc\dx\LICENSE.txt" />
   </ItemGroup>
 </Project>

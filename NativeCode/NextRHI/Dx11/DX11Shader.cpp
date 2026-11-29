@@ -75,9 +75,9 @@ namespace NxRHI
 		}
 	};
 
-	bool DX11Shader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const char* entry, EShaderType type, const char* sm, const IShaderDefinitions* defines, EShaderLanguage sl, bool bDebugShader, IBlobObject* output)
+	bool DX11Shader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const IShaderDefinitions* defines, const FShaderCompileOptions* options, IBlobObject* output)
 	{
-		desc->FunctionName = entry;
+		desc->FunctionName = options->Entry;
 		AutoRef<FShaderCode> ar = compiler->GetShaderCodeStream(shader, shader);
 		if (ar == nullptr)
 			return false;
@@ -102,7 +102,7 @@ namespace NxRHI
 			pMacros = &d11macros[0];
 
 		std::string shaderTarget;
-		switch (type)
+		switch (options->Type)
 		{
 		case SDT_VertexShader:
 			shaderTarget = "vs_";
@@ -116,14 +116,33 @@ namespace NxRHI
 		default:
 			break;
 		}
-		shaderTarget += sm;
+		shaderTarget += options->ShaderModel.c_str();
 
 		DWORD dwShaderFlags = D3DCOMPILE_ENABLE_STRICTNESS;
 
-		if (bDebugShader)
+		if (options->bEnableDebugInfo)
 		{
 			dwShaderFlags |= D3DCOMPILE_DEBUG;
-			dwShaderFlags |= D3DCOMPILE_SKIP_OPTIMIZATION;			
+		}
+		switch (options->Optimize)
+		{
+		case EShaderOptimizeMode::SOT_DisableOptimizations:
+			dwShaderFlags |= D3DCOMPILE_SKIP_OPTIMIZATION;
+			break;
+		case EShaderOptimizeMode::SOT_O0:
+			dwShaderFlags |= D3DCOMPILE_OPTIMIZATION_LEVEL0;
+			break;
+		case EShaderOptimizeMode::SOT_O1:
+			dwShaderFlags |= D3DCOMPILE_OPTIMIZATION_LEVEL1;
+			break;
+		case EShaderOptimizeMode::SOT_O2:
+			dwShaderFlags |= D3DCOMPILE_OPTIMIZATION_LEVEL2;
+			break;
+		case EShaderOptimizeMode::SOT_O3:
+			dwShaderFlags |= D3DCOMPILE_OPTIMIZATION_LEVEL3;
+			break;
+		default:
+			break;	// SOT_Inherit: 调用方没展开, 用 D3DCompile 默认
 		}
 
 		ID3DBlob* pBlob;
@@ -131,7 +150,7 @@ namespace NxRHI
 		auto engineInc = AutoPtr(new UEngineInclude());
 		engineInc->Compiler = compiler;
 		engineInc->Data2FileMap.insert(std::make_pair(nullptr, UEngineInclude::GetPath(shader)));
-		auto hr = D3DCompile(ar->GetSourceCode(), ar->GetSize(), shader, pMacros, engineInc, entry, shaderTarget.c_str(), dwShaderFlags, 0, &pBlob, &pError);
+		auto hr = D3DCompile(ar->GetSourceCode(), ar->GetSize(), shader, pMacros, engineInc, options->Entry.c_str(), shaderTarget.c_str(), dwShaderFlags, 0, &pBlob, &pError);
 		if (pError != NULL)
 		{
 			std::string pErrorStr = (char*)pError->GetBufferPointer();

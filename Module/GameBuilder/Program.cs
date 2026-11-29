@@ -8,18 +8,17 @@ using System.Xml.Linq;
 try
 {
     var mBin = System.IO.Directory.GetCurrentDirectory();
-    EngineNS.TtNativeWindow.SetDllDirectoryA($"{mBin}/debug");
+    var enginesln = args[0];
+    // native 集只认 jscfg（cache/config/engine.jscfg 覆盖 > content/config/engineconfig_windows_dx12.jscfg），
+    // 与构建侧 TitanNativeDll.props 同源；不再按 debug→release 探测，避免加载到另一套陈旧产物。
+    var nativeDllName = EngineNS.TtEngine.ResolveNativeDllName(enginesln);
+    EngineNS.TtNativeWindow.SetDllDirectoryA($"{mBin}/{nativeDllName}");
     if (IntPtr.Zero == EngineNS.TtNativeWindow.LoadLibraryA("Core.Window.dll"))
     {
-        EngineNS.TtNativeWindow.SetDllDirectoryA($"{mBin}/release");
-        if (IntPtr.Zero == EngineNS.TtNativeWindow.LoadLibraryA("Core.Window.dll"))
-        {
-            EngineNS.TtNativeWindow.MessageBoxA(IntPtr.Zero, "Core.Window.dll load failed", "InitEngine", 0);
-            return;
-        }
+        EngineNS.TtNativeWindow.MessageBoxA(IntPtr.Zero, $"{mBin}/{nativeDllName}: Core.Window.dll load failed (check jscfg NativeDll)", "InitEngine", 0);
+        return;
     }
 
-    var enginesln = args[0];
     var projectFile = args[1];
     var csFilesPath = args[2];
     var dotnet_ver = args[3];

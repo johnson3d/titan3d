@@ -22,4 +22,12 @@
     <Error Text="_TitanTargetFramework 为空：无法从 $(_TitanDepsJsonPath) 解析 dotnetSdk.targetFramework（该字段是全库 TFM 单一事实源，缺失或改名都会在此 fail-fast）" />
   </Target>
 
+  <!--
+    PackageAssets 守卫挂在这里而不是 TitanManagedEngine/Project.props：本文件是仓库根、Plugins、
+    Module/AloneGame.Maui 三份 Directory.Build.props 共同 Import 的唯一公共入口，覆盖面最广。
+    挂在 Engine/Project.props 上时，Plugin 里那些两个都不 Import 的工程（BlenderImporter.Window、
+    VisualStudioPlugin.Window 等，直接写 <Project Sdk="Microsoft.NET.Sdk">）会完全绕过守卫，
+    VS 隐式还原退化后整批报 CS0246（典型是 Assimp）。
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)TitanPackageAssetsGuard.targets" Condition="Exists('$(MSBuildThisFileDirectory)TitanPackageAssetsGuard.targets')" />
 </Project>

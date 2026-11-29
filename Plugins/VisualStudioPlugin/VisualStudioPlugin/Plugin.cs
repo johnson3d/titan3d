@@ -1,5 +1,4 @@
-﻿using Assimp;
-using EnvDTE;
+﻿using EnvDTE;
 using EnvDTE100;
 using Microsoft.CodeAnalysis;
 using System;

@@ -1,4 +1,5 @@
 {
   "IsReverseZ": true,
-  "UseOctahedronNormal": true
+  "UseOctahedronNormal": true,
+  "EnableLinearAlgebra": false
 }

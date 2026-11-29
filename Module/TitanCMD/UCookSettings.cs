@@ -28,12 +28,6 @@ namespace ProjectCooker
             }
         }
 
-        public static string ResolveNativeConfiguration(string requested, string cached)
-        {
-            var value = string.IsNullOrEmpty(requested) ? cached : requested;
-            return string.Equals(value, "debug", StringComparison.OrdinalIgnoreCase) ? "debug" : "release";
-        }
-
         public static bool IsEngineConfigurationAvailable(string configurationPath)
         {
             return string.IsNullOrEmpty(configurationPath) || System.IO.File.Exists(configurationPath);

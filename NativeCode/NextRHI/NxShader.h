@@ -170,6 +170,39 @@ namespace NxRHI
 		SL_SPIRV = (1 << 3),
 		SL_METAL = (1 << 4)
 	};
+
+	// 优化模式, 由 shader 源码 Meta 块的 OPT= 指定;
+	// SOT_Inherit 表示没指定, 由调用方把全局配置展开成具体模式(见 TtHLSLCompiler::CompileShader).
+	enum TR_ENUM(SV_EnumNoFlags)
+		EShaderOptimizeMode
+	{
+		SOT_Inherit = 0,
+		SOT_DisableOptimizations = 1,	// -Od
+		SOT_O0 = 2,
+		SOT_O1 = 3,
+		SOT_O2 = 4,
+		SOT_O3 = 5,
+	};
+
+	// shader 编译参数: 除源文件名和 defines 外, 所有编译期参数都收在这里,
+	// 以后新增参数只改这个结构体, 不再动 CompileShader 的全链路签名.
+	// C# 侧 new 出来的结构体是"全零", 和原生缺省值不一致(比如 Language==0, bool 全 false),
+	// 所以必须先用 SetDefault() 拿缺省值, 再覆盖需要的字段.
+	struct TR_CLASS(SV_LayoutStruct = 8)
+		FShaderCompileOptions
+	{
+		void SetDefault();
+
+		VNameString			Entry;			// 入口函数名, 必填
+		VNameString			ShaderModel;	// "6_0"/"6_10" 等, 必填
+		VNameString			ExtHlslVersion;	// 扩展 HLSL 版本("2021" 等), 空 = 走后端默认
+		VNameString			DxcArgs;		// 追加给 DXC 的参数, 空 = 不追加
+		EShaderType			Type = EShaderType::SDT_Unknown;
+		EShaderLanguage		Language = EShaderLanguage::SL_DXIL;
+		EShaderOptimizeMode	Optimize = EShaderOptimizeMode::SOT_Inherit;	// 唯一决定是否 -Od / -O0..O3
+		bool				bEnableDebugInfo = true;	// 只控制调试信息(-Zi / -Qembed_debug / D3DCOMPILE_DEBUG), 与优化无关
+		bool				AsModule = false;
+	};
 	struct TR_CLASS()
 		FShaderDesc : public IWeakRefObject
 	{
@@ -318,7 +351,7 @@ namespace NxRHI
 			GetShaderCodeStreamPtr = fn;
 		}
 		FShaderCode* GetShaderCodeStream(const char* name, const char* oriName);
-		bool CompileShader(FShaderDesc* desc, const char* shader, const char* entry, EShaderType type, const char* sm, const IShaderDefinitions* defines, EShaderLanguage sl, bool bDebugShader, const char* extHlslVersion, const char* dxcArgs, IBlobObject* output, bool asModule);
+		bool CompileShader(FShaderDesc* desc, const char* shader, const IShaderDefinitions* defines, const FShaderCompileOptions* options, IBlobObject* output);
 	};
 }
 

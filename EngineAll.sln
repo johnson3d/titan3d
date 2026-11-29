@@ -569,6 +569,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Architecture", "Architectur
 	ProjectSection(SolutionItems) = preProject
 		Documents\Architecture\AtlasGI.md = Documents\Architecture\AtlasGI.md
 		Documents\Architecture\GpuDriven.md = Documents\Architecture\GpuDriven.md
+		Documents\Architecture\LinearAlgebra.md = Documents\Architecture\LinearAlgebra.md
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "BuildScript", "BuildScript", "{655071C1-7C02-45CB-ABF9-B291A4A153F2}"

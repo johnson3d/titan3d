@@ -1052,7 +1052,9 @@ namespace EngineNS.Bricks.NodeGraph
                                 }
 
                                 EGui.UIProxy.SearchBarProxy.OnDraw(ref mCanvasMenuFilterFocused, in drawList, "search item", ref CanvasMenuFilterStr, width);
-                                Vector2 wsize = new Vector2(200, 400);
+                                // 菜单宽度: 硬编码 200 太窄, "Deferred"/"ClearMF" 这类分类名会被裁掉,
+                                // 给一个能容纳两层缩进的下限宽度, 超高度的部分由 child 自己滚动.
+                                Vector2 wsize = new Vector2(width < 320.0f ? 320.0f : (float)width, 400);
                                 var id = ImGuiAPI.GetID("GraphContextMenu");
                                 if(ImGuiAPI.BeginChild(id, wsize, ImGuiChildFlags_.ImGuiChildFlags_None, 
                                     ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar | 

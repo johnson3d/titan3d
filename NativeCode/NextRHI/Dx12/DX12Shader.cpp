@@ -168,19 +168,19 @@ namespace NxRHI
 		return true;
 	}
 
-	bool DX12Shader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const char* entry, EShaderType type, const char* sm, const IShaderDefinitions* defines, EShaderLanguage sl, bool bDebugShader, const char* extHlslVersion, const char* dxcArgs, IBlobObject* output, bool asModule)
+	bool DX12Shader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const IShaderDefinitions* defines, const FShaderCompileOptions* options, IBlobObject* output)
 	{
-		desc->FunctionName = entry;
-		if (extHlslVersion == nullptr)
+		desc->FunctionName = options->Entry;
+		if (options->ExtHlslVersion.IsValidString() == false)
 		{
 			//temp for renderdoc debug
 			((IShaderDefinitions*)defines)->AddDefine("CP_SM_major", "5");
 			((IShaderDefinitions*)defines)->AddDefine("CP_SM_minor", "0");
-			return DX12Shader_CompileShader2(compiler, desc, shader, entry, type, "5_0", defines, sl, bDebugShader, output);
+			return DX12Shader_CompileShader2(compiler, desc, shader, options->Entry.c_str(), options->Type, "5_0", defines, options->Language, options->bEnableDebugInfo, output);
 		}
 		else
 		{
-			return IShaderConductor::GetInstance()->CompileShader(compiler, desc, shader, entry, type, sm, defines, bDebugShader, sl, extHlslVersion, dxcArgs, output, asModule);
+			return IShaderConductor::GetInstance()->CompileShader(compiler, desc, shader, defines, options, output);
 		}
 	}
 	

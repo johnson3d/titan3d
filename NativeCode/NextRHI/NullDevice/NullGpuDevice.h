@@ -11,6 +11,15 @@ namespace NxRHI
 	class NullGpuSystem : public IGpuSystem
 	{
 	public:
+		virtual bool InitGpuSystem(ERhiType type, const FGpuSystemDesc* desc) override
+		{
+			if (desc != nullptr && desc->EnableLinearAlgebra)
+			{
+				VFX_LTRACE(ELTT_Error, "[Null] LinearAlgebra is not implemented for the virtual device\r\n");
+				return false;
+			}
+			return true;
+		}
 		virtual IGpuDevice* CreateDevice(const FGpuDeviceDesc* desc) override;
 	};
 

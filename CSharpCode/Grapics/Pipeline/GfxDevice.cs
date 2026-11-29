@@ -65,6 +65,30 @@ namespace EngineNS.Graphics.Pipeline
         [Rtti.Meta("")]
         [System.ComponentModel.Category("TextureStreaming")]
         public int TextureStreamingDemandThrottleFrames { get; set; } = 0;
+
+        /// <summary>
+        /// 请求 Linear Algebra(SM6.10) / 矩阵单元能力。开启后 DX12 会用
+        /// ID3D12SDKConfiguration::SetSDKVersion 把本进程绑到 LinearAlgebraSdkPath 下的 Agility SDK preview core。
+        /// 任何一步不满足(非 DX12 / 未开开发者模式 / core 缺失或过旧 / 硬件 tier 不支持)都会让
+        /// GpuSystem 或 GpuDevice 创建直接失败，不做隐式降级。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("LinearAlgebra")]
+        public bool EnableLinearAlgebra { get; set; } = false;
+        /// <summary>
+        /// 期望的 Agility SDK 版本号(例如 722)，必须与 LinearAlgebraSdkPath 下 D3D12Core.dll 自己导出的
+        /// D3D12SDKVersion 一致或更小。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("LinearAlgebra")]
+        public int LinearAlgebraSdkVersion { get; set; } = 722;
+        /// <summary>
+        /// preview core 所在目录，可写相对 exe 的路径或绝对路径；初始化时会统一转成 exe 相对形式，
+        /// 因为 SetSDKVersion 只按 process exe 解析路径(绝对路径会假成功后炸在 CreateDevice)。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("LinearAlgebra")]
+        public string LinearAlgebraSdkPath { get; set; } = "3rd\\native\\dx12sdk\\";
     }
     public partial class TtGfxDevice : TtModule<TtEngine>
     {
@@ -283,6 +307,29 @@ namespace EngineNS.Graphics.Pipeline
 #endif
             return engine.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource) + "3rd/native/renderdoc/bin/renderdoc.dll";
         }
+        /// <summary>
+        /// SetSDKVersion 的 SDKPath 只按 process exe 目录解析(实测传绝对路径会返回 S_OK，但随后
+        /// D3D12CreateDevice 永久失败且不回退 inbox core)，所以配置进来的路径一律先转成 exe 相对形式。
+        /// 目录不存在或跨盘(无法用相对路径表达)时返回 null，由调用方判失败。
+        /// </summary>
+        static string ToExeRelativeSdkPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+            var full = System.IO.Path.IsPathRooted(path)
+                ? path
+                : System.IO.Path.Combine(AppContext.BaseDirectory, path);
+            full = System.IO.Path.GetFullPath(full);
+            if (!System.IO.Directory.Exists(full))
+                return null;
+            var exeDir = System.IO.Path.GetFullPath(AppContext.BaseDirectory);
+            var rel = System.IO.Path.GetRelativePath(exeDir, full);
+            if (System.IO.Path.IsPathRooted(rel))
+                return null;
+            if (!rel.EndsWith("\\"))
+                rel += "\\";
+            return rel;
+        }
         protected async System.Threading.Tasks.Task<bool> InitGPU(TtEngine engine, int Adapter, NxRHI.ERhiType rhi, IntPtr window, bool bDebugLayer, bool useRenderDoc)
         {
             if (TtEngine.Instance.PlayMode != EPlayMode.Game)
@@ -302,6 +349,19 @@ namespace EngineNS.Graphics.Pipeline
                 gpuDesc.GpuBaseValidation = engine.Config.IsGpuBaseValidation ? 1 : 0;
                 gpuDesc.WindowHandle = window.ToPointer();
                 gpuDesc.RenderDocPath = VNameString.FromString(GetRenderDocPath(engine));
+                if (Config.EnableLinearAlgebra)
+                {
+                    var sdkPath = ToExeRelativeSdkPath(Config.LinearAlgebraSdkPath);
+                    if (sdkPath == null)
+                    {
+                        Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Error,
+                            $"LinearAlgebra: SDK path \"{Config.LinearAlgebraSdkPath}\" cannot be expressed relative to the exe directory");
+                        return false;
+                    }
+                    gpuDesc.EnableLinearAlgebra = 1;
+                    gpuDesc.SDKVersion = (uint)Config.LinearAlgebraSdkVersion;
+                    gpuDesc.SDKPath = VNameString.FromString(sdkPath);
+                }
                 RenderSystem = NxRHI.TtGpuSystem.CreateGpuSystem(rhi, in gpuDesc);
                 if (RenderSystem == null)
                     return false;

@@ -39,27 +39,6 @@ namespace MainEditor
             }
         }
 
-        static string TryReadNativeDllName(string configPath)
-        {
-            if (string.IsNullOrWhiteSpace(configPath) || !System.IO.File.Exists(configPath))
-                return null;
-
-            try
-            {
-                using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(configPath));
-                if (doc.RootElement.TryGetProperty("NativeDll", out var value) &&
-                    value.ValueKind == System.Text.Json.JsonValueKind.String)
-                {
-                    return value.GetString();
-                }
-            }
-            catch
-            {
-            }
-
-            return null;
-        }
-
         static string EnsureDirectorySeparator(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -225,30 +204,14 @@ namespace MainEditor
             var engineRoot = ResolveEngineRoot(FindArgument(args, "EngineRoot="), mBin);
             args = SetArgument(args, "EngineRoot=", engineRoot);
             var configArg = ResolveConfigPath(FindArgument(args, "config="), mBin, engineRoot);
-            string bootstrapNativeDll;
-            EngineNS.TtEngineConfig Config = GetOverrideConfig(mBin);
-            if (Config != null && Config.NativeDll == "auto")
-            {
-                var nativeDllArg = FindArgument(args, "NativeDLL=");
-                bootstrapNativeDll = nativeDllArg;
-                //if (string.IsNullOrWhiteSpace(bootstrapNativeDll))
-                //{
-                //    var cacheConfig = System.IO.Path.Combine(engineRoot, "cache", "config", "engine.jscfg");
-                //    bootstrapNativeDll = TryReadNativeDllName(cacheConfig);
-                //    if (string.IsNullOrWhiteSpace(bootstrapNativeDll))
-                //        bootstrapNativeDll = TryReadNativeDllName(configArg);
-                //}
-            }
-            else
-            {
-                SetArgument(args, "NativeDLL=", Config.NativeDll);
-                bootstrapNativeDll = Config.NativeDll;
-            }
-            if (string.IsNullOrWhiteSpace(bootstrapNativeDll))
-                bootstrapNativeDll = "release";
+            // native 集只认 jscfg（cache/config/engine.jscfg 覆盖 > content/config/engineconfig_windows_dx12.jscfg），
+            // 与构建侧 TitanNativeDll.props 同一套解析；命令行/launchSettings 里的 NativeDLL= 一律忽略。
+            // 两处各认一个来源时会出现“编到 release、却从 debug 加载”，表现为 C++ 改了没效果、断点错位。
+            GetOverrideConfig(mBin); // 文件缺失时按默认值落一份，引擎启动后接着用
+            var nativeDllName = EngineNS.TtEngine.ResolveNativeDllName(engineRoot);
 
-            Console.WriteLine($"NativeDLL={bootstrapNativeDll}");
-            var dllDir = ResolveNativeDllDirectory(mBin, engineRoot, bootstrapNativeDll);
+            Console.WriteLine($"NativeDLL={nativeDllName}");
+            var dllDir = ResolveNativeDllDirectory(mBin, engineRoot, nativeDllName);
 
             if (!TtFileManager.FileExists(dllDir + "/" + EngineNS.CoreSDK.CoreModule))
             {

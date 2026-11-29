@@ -58,10 +58,10 @@
 NS_BEGIN
 namespace NxRHI
 {
-	bool VKShader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const char* entry, EShaderType type, const char* sm, const IShaderDefinitions* defines, EShaderLanguage sl, bool bDebugShader, const char* extHlslVersion, const char* dxcArgs, IBlobObject* output, bool asModule)
+	bool VKShader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const IShaderDefinitions* defines, const FShaderCompileOptions* options, IBlobObject* output)
 	{
-		desc->FunctionName = entry;
-		return IShaderConductor::GetInstance()->CompileShader(compiler, desc, shader, entry, type, sm, defines, bDebugShader, sl, extHlslVersion, dxcArgs, output, asModule);
+		desc->FunctionName = options->Entry;
+		return IShaderConductor::GetInstance()->CompileShader(compiler, desc, shader, defines, options, output);
 	}
 
 	VKShader::VKShader()

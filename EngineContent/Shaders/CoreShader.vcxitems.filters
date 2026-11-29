@@ -139,6 +139,9 @@
     <Filter Include="Bricks\GpuDriven\Quark">
       <UniqueIdentifier>{d27c1903-bfa1-417a-9506-ec1f8bc44da2}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Inc\dx">
+      <UniqueIdentifier>{a638c594-a7a5-4098-adf8-a1646053a67f}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)Material\TestMaterial.mtl">
@@ -534,6 +537,9 @@
     <None Include="$(MSBuildThisFileDirectory)Bricks\GpuDriven\QuarkResolve_deprecated.cginc">
       <Filter>Bricks\GpuDriven\Quark</Filter>
     </None>
+    <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\LinalgProbe.compute">
+      <Filter>ShadingEnv\Post</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="$(MSBuildThisFileDirectory)Compute\calcrate.compute">
@@ -676,5 +682,13 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\FSR1\ffx_fsr1.h">
       <Filter>ShadingEnv\Post\FSR1</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Inc\dx\linalg.h">
+      <Filter>Inc\dx</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="$(MSBuildThisFileDirectory)Inc\dx\LICENSE.txt">
+      <Filter>Inc\dx</Filter>
+    </Text>
   </ItemGroup>
 </Project>

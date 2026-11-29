@@ -210,6 +210,56 @@ function Copy-NativeRuntimeDependencies {
     Copy-Item -LiteralPath $openMpRuntime.FullName -Destination $nativeOut -Force
 }
 
+# Linear Algebra 用的是预览版 D3D12 core：ID3D12SDKConfiguration::SetSDKVersion 的路径参数只按
+# process exe 目录解析（绝对路径会被静默接受，然后让 D3D12CreateDevice 永久失败），
+# 所以 core 必须落到 <exeDir>\3rd\native\dx12sdk\。
+# 该常量与 CSharpCode\Grapics\Pipeline\GfxDevice.cs 的 LinearAlgebraSdkVersion 默认值同源：
+# 部署的 core 比请求值旧时 SetSDKVersion 会在运行期失败，这里提前告警。
+$linearAlgebraRequestedSdkVersion = 722
+
+function Copy-Dx12SdkDependencies {
+    param([Parameter(Mandatory = $true)][int]$RequestedSdkVersion)
+
+    $sdkSource = Join-Path $repoRoot '3rd\native\dx12sdk'
+    if (-not (Test-Path -LiteralPath $sdkSource)) {
+        Write-Host "  LinearAlgebra: '$sdkSource' not found, D3D12 preview core not deployed (enabling LinearAlgebra will fail)."
+        return
+    }
+
+    $sdkDestination = Join-Path $repoRoot ('binaries\' + (Get-TitanTargetFramework) + '\3rd\native\dx12sdk')
+    if (-not (Test-Path -LiteralPath $sdkDestination)) {
+        New-Item -ItemType Directory -Force -Path $sdkDestination | Out-Null
+    }
+
+    foreach ($coreFile in (Get-ChildItem -LiteralPath $sdkSource -Filter '*.dll' -File)) {
+        $deployed = Join-Path $sdkDestination $coreFile.Name
+        # 幂等：长度与时间戳都未变就不重写，避免每次构建都刷新产物时间。
+        if (Test-Path -LiteralPath $deployed) {
+            $deployedInfo = Get-Item -LiteralPath $deployed
+            if ($deployedInfo.Length -eq $coreFile.Length -and
+                $deployedInfo.LastWriteTimeUtc -ge $coreFile.LastWriteTimeUtc) {
+                continue
+            }
+        }
+        Copy-Item -LiteralPath $coreFile.FullName -Destination $sdkDestination -Force
+    }
+
+    # Agility SDK 包版本形如 1.722.1.0.<date>，次版本号即 D3D12SDKVersion。
+    $corePath = Join-Path $sdkDestination 'D3D12Core.dll'
+    $coreVersion = $null
+    if (Test-Path -LiteralPath $corePath) {
+        $fileVersion = (Get-Item -LiteralPath $corePath).VersionInfo.FileVersion
+        if ($fileVersion -match '^\d+\.(?<sdk>\d+)\.') { $coreVersion = [int]$Matches['sdk'] }
+        Write-Host "  LinearAlgebra: D3D12 core $fileVersion -> $sdkDestination"
+    }
+    if ($null -eq $coreVersion) {
+        Write-Warning "LinearAlgebra: cannot read D3D12SDKVersion from '$corePath', verify it matches the configured LinearAlgebraSdkVersion."
+    }
+    elseif ($coreVersion -lt $RequestedSdkVersion) {
+        Write-Warning "LinearAlgebra: deployed D3D12 core exports SDK version $coreVersion but the engine requests $RequestedSdkVersion; enabling LinearAlgebra will fail."
+    }
+}
+
 Write-Host "Titan Windows build"
 Write-Host "  Repo:          $repoRoot"
 Write-Host "  MSBuild:       $msbuild"
@@ -338,6 +388,10 @@ foreach ($config in $configs) {
         }
     }
 }
+
+Write-Host ''
+Write-Host '== Deploy D3D12 preview core (Linear Algebra) =='
+Copy-Dx12SdkDependencies $linearAlgebraRequestedSdkVersion
 
 Write-Host ''
 Write-Host 'Windows build completed.'

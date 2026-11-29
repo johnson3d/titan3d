@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Bricks.RenderPolicyEditor.TtRenderPolicyAssetAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="5c177ab8b4f0364a6fca62d6c2115e3d9019eccd4d6ee85f2a370f5750c1b000" />
+      <Path Type="System.String@Unknown" Value="coopvect.rpolicy" />
+    </e_0>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="25a2880e-8332-447c-9ca4-3069a67e6247" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/coop_vector/coopvect.rpolicy,25a2880e-8332-447c-9ca4-3069a67e6247" />
+  <Description Type="System.String@Unknown" Value="This is a EngineNS.Bricks.RenderPolicyEditor.TtRenderPolicyAsset&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="0" />
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Bricks.RenderPolicyEditor.TtRenderPolicyAsset@EngineCore" />
+</Root>

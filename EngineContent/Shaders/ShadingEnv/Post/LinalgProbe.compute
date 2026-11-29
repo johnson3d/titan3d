@@ -1,0 +1,109 @@
+// Linear Algebra (SM6.10, 原 Cooperative Vector) 探针: 走真正的 cooperative matrix,
+// 由整个 wave 协作完成一次矩阵乘, 落到硬件的矩阵单元(Tensor Core / XMX / matrix core).
+//
+// 完整数据通路:
+//   ByteAddressBuffer(A/B) --Matrix::Load--> Matrix --Multiply--> Matrix(Accumulator) --Store--> RWByteAddressBuffer(C)
+// C# 端(EngineNS.Graphics.Pipeline.Common.Post.TtLinalgProbeNode)会把 C 读回来和 CPU 结果逐元素比对,
+// 所以这个 shader 除了画出结果, 还是一份可判定的正确性测试.
+//
+// 作用域怎么选:
+//   MatrixScope::Thread —— 每线程一份矩阵, 只能做矩阵-向量乘(MultiplyAdd), 走的是普通 ALU;
+//   MatrixScope::Wave   —— 整个 wave 协作持有一个 tile, 才能做 A*B 矩阵乘, 才吃 Tensor Core.
+//   这里用 Wave + 16x16x16 F16, 正好命中 D3D12 feature 78 在 NVIDIA 上报告的
+//   "wave 16x16x16 matmul" 算子; F32 变体在消费级 NVIDIA 上是 NOT_SUPPORTED(没有 TF32 通路).
+//
+// 布局: A/B/C 都是 16x16, F16, row-major, 每行 16 个 half = 32 字节.
+//       RowMajor 的载入/写回由 DXC 插入布局转换; 若改用 MulOptimal, CPU 端必须按硬件布局预排数据,
+//       这里故意不用, 保持 buffer 内容可以直接和 CPU 矩阵比对.
+//
+// 注意: wave 作用域的矩阵操作要求整个 wave 的控制流一致, 任何基于像素坐标的提前 return
+//       都必须放在 matmul 之后.
+#ifndef __LINALG_PROBE_H__
+#define __LINALG_PROBE_H__
+
+#include "../../Inc/GlobalDefine.cginc"
+#include "../../Inc/dx/linalg.h"
+
+static const uint kProbeM = 16;
+static const uint kProbeN = 16;
+static const uint kProbeK = 16;
+static const uint kProbeStride = kProbeK * 2;             // descriptor 的 Stride 单位是字节: 一行 16 个 half = 32 字节
+// groupshared 版的 Load/Store 走 __builtin_LinAlg_Matrix*ToMemory, 它的 StartIdx/Stride 单位是
+// 数组元素个数(不是字节)。两套 API 只有这一点不一致, 传错了不会编译报错, 只会让每行落到 64 字节的间距上,
+// 中间 16 个 half 保持未初始化(groupshared 不保证清零), 读回来就是一排垃圾值。
+static const uint kProbeTileStride = kProbeN;            // groupshared: 一行 16 个 half 元素
+static const uint kProbeElementCount = kProbeM * kProbeN;  // 256
+static const uint kProbeUintCount = kProbeElementCount / 2; // 每段 128 个 uint
+
+ByteAddressBuffer MatrixA;   // t0 16x16 F16 row-major
+ByteAddressBuffer MatrixB;   // t1 同上
+RWByteAddressBuffer MatrixC; // u0 [0,512) = matmul 直接写回; [512,1024) = 从 groupshared 再写一遍(校验布局)
+VK_IMAGE(rgba8_unorm)
+RWTexture2D<float4> OutputTexture; // u1 把 C 平铺出来
+
+// Wave 算出的 C 落到 groupshared, 之后每个线程按自己的下标取一个元素画像素.
+// (wave 作用域的矩阵不能按线程下标读: Matrix::Get 的下标要求 wave 内一致)
+groupshared half gProbeTile[kProbeElementCount];
+
+// 优化模式: dx::linalg 在 -Od(未优化)下会把 Matrix 留在 alloca 里, preview core 的 6.10 后端
+// 拒绝这种 DXIL, CreateComputePipelineState 会回 E_OUTOFMEMORY. 所以这里显式要 O3;
+// 不写 OPT= 时跟随全局配置(bDebugShader 决定是否 -Od).
+/**Meta Begin:(CS_LinalgProbeMain)
+SM=6_10
+OPT=O3
+Meta End:(CS_LinalgProbeMain)**/
+[numthreads(DispatchX, DispatchY, DispatchZ)]
+void CS_LinalgProbeMain(uint3 Dtid : SV_DispatchThreadID, uint Lane : SV_GroupIndex)
+{
+    using namespace dx::linalg;
+
+    // ---- 1. 每个 wave 协作算一次 C = A * B ----
+    Matrix<ComponentType::F16, kProbeM, kProbeK, MatrixUse::A, MatrixScope::Wave> matA =
+        Matrix<ComponentType::F16, kProbeM, kProbeK, MatrixUse::A, MatrixScope::Wave>
+            ::Load(MatrixA, 0, kProbeStride, MatrixLayout::RowMajor);
+    Matrix<ComponentType::F16, kProbeK, kProbeN, MatrixUse::B, MatrixScope::Wave> matB =
+        Matrix<ComponentType::F16, kProbeK, kProbeN, MatrixUse::B, MatrixScope::Wave>
+            ::Load(MatrixB, 0, kProbeStride, MatrixLayout::RowMajor);
+    Matrix<ComponentType::F16, kProbeM, kProbeN, MatrixUse::Accumulator, MatrixScope::Wave> matC =
+        Multiply<ComponentType::F16, ComponentType::F16, ComponentType::F16, kProbeM, kProbeN, kProbeK>(matA, matB);
+
+    // ---- 2. 写回 buffer ----
+    // 每个组会各自算一份相同的结果(探针不做组间通信), 让所有组都写同一块 buffer 是纯冗余,
+    // 所以只让 (0,0) 组写. 这个条件按组一致, 不会破坏 wave 的 uniform 要求.
+    bool bWriterGroup = Dtid.x < DispatchX && Dtid.y < DispatchY;
+    if (bWriterGroup)
+    {
+        matC.Store(MatrixC, 0, kProbeStride, MatrixLayout::RowMajor);
+    }
+
+    // ---- 3. C 落到 groupshared, 供可视化和第二段校验用 ----
+    matC.Store(gProbeTile, 0, kProbeTileStride, MatrixLayout::RowMajor);
+    GroupMemoryBarrierWithGroupSync();
+
+    // 第二段: 按线程下标记 groupshared 里的 C 再写一遍, 写到 buffer 的后半段(kProbeElementCount*2 字节起).
+    // C# 端两段都会比对: 第一段证明 matmul 通路, 第二段证明 groupshared 的 stride/layout 理解正确.
+    if (bWriterGroup)
+    {
+        for (uint u = Lane; u < kProbeUintCount; u += DispatchX)
+        {
+            uint lo = f32tof16((float)gProbeTile[u * 2 + 0]);
+            uint hi = f32tof16((float)gProbeTile[u * 2 + 1]);
+            MatrixC.Store(kProbeElementCount * 2 + u * 4, lo | (hi << 16));
+        }
+    }
+
+    // ---- 4. 可视化: 把 C 平铺到输出纹理, 每个像素取矩阵里对应位置的元素 ----
+    uint width, height;
+    OutputTexture.GetDimensions(width, height);
+    if (Dtid.x >= width || Dtid.y >= height)
+        return;
+
+    // 取 C 的元素着色: 正值为橙、负值为蓝, 亮度按 |v|/80 归一化(C 的值域正好是 ±80 内的小整数倍)。
+    // 每一行在数学上是常数, 所以正确的输出应该是一排排的颜色横条; 有错位/串行会立刻看出条纹。
+    half v = gProbeTile[(Dtid.y & (kProbeN - 1)) * kProbeN + (Dtid.x & (kProbeM - 1))];
+    float t = saturate(abs((float)v) * (1.0f / 80.0f));
+    float3 color = v >= 0.0f ? float3(t, t * 0.35f, 0.0f) : float3(0.0f, t * 0.35f, t);
+    OutputTexture[Dtid.xy] = float4(color, 1.0f);
+}
+
+#endif

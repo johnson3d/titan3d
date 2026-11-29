@@ -299,6 +299,40 @@ namespace EngineNS
             }
             return null;
         }
+        /// <summary>
+        /// native 集(Core.Window.dll 所在子目录名)的唯一来源，取值顺序与构建侧
+        /// BuildScript\msbuild\TitanNativeDll.props 完全一致：
+        /// cache/config/engine.jscfg 覆盖 &gt; content/config/engineconfig_windows_dx12.jscfg &gt; release。
+        /// 命令行与 launchSettings 里的 NativeDLL= 不参与决策，否则会出现「编到 release、却从 debug 加载」，
+        /// 表现为改了 C++ 没效果、断点错位。
+        /// </summary>
+        public static string ResolveNativeDllName(string engineRoot)
+        {
+            if (string.IsNullOrWhiteSpace(engineRoot))
+                return "release";
+
+            var name = ReadNativeDllFromJscfg(IO.TtFileManager.CombinePath(engineRoot, "cache/config/engine.jscfg"));
+            if (string.IsNullOrWhiteSpace(name))
+                name = ReadNativeDllFromJscfg(IO.TtFileManager.CombinePath(engineRoot, "content/config/engineconfig_windows_dx12.jscfg"));
+
+            // props 侧只有 debug 才编 Debug，其余(auto/空/拼错)一律按 Release 处理，这里保持同一规则
+            return string.Equals(name?.Trim(), "debug", StringComparison.OrdinalIgnoreCase) ? "debug" : "release";
+        }
+        static string ReadNativeDllFromJscfg(string path)
+        {
+            var jsCode = IO.TtFileManager.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(jsCode))
+                return null;
+
+            try
+            {
+                return IO.TtFileManager.LoadObjectFromJson<TtEngineConfig>(jsCode)?.NativeDll;
+            }
+            catch
+            {
+                return null;
+            }
+        }
         public TtEngine(string[] args)
         {
             mFileManager = new IO.TtFileManager(args);
@@ -566,7 +600,8 @@ namespace EngineNS
 
             var ModuleStart = Support.TtTime.HighPrecision_GetTickCount();
             GatherModules();
-            await base.InitializeModules();
+            if (false == await base.InitializeModules())
+                return false;
             var ModuleEnd = Support.TtTime.HighPrecision_GetTickCount();
             Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Info, $"InitModule:{(ModuleEnd - ModuleStart) / 1000} ms");
 

@@ -20,6 +20,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Common\Post\SSRNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Common\Post\HemisphereCaptureNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Common\Post\FsrNode.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Common\Post\LinalgProbeNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Common\GpuScene_Instance.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Common\GpuScene_Light.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Common\AntiAliasingNode.cs" />

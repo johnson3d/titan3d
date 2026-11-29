@@ -1002,7 +1002,7 @@ namespace EngineNS.Editor
             var startInfo = new ProcessStartInfo();
             var dir = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
             startInfo.FileName = IO.TtFileManager.CombinePath(dir, $"Binaries/Tracer/debug/{TtEngine.DotNetVersion}/Tracer.exe");
-            startInfo.Arguments = $"EngineRoot={dir} config={dir}content\\config\\engineconfig_windows_tracer.jscfg NativeDLL={TtEngine.Instance.Config.NativeDll}";
+            startInfo.Arguments = $"EngineRoot={dir} config={dir}content\\config\\engineconfig_windows_tracer.jscfg";
             startInfo.UseShellExecute = false;
             startInfo.RedirectStandardOutput = true;
             // 必须接住 stdout/stderr: 子进程崩在启动阶段(比如缺原生 DLL)或原生层时,

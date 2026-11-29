@@ -124,6 +124,39 @@
     </ItemGroup>
   </Target>
 
-  <!-- 校验 PackageReference 与 project.assets.json 是否一致，不一致时用 MSBuild 还原路径自愈。 -->
-  <Import Project="$(MSBuildThisFileDirectory)TitanPackageAssetsGuard.targets" />
+  <!--
+    TitanNativeCore.props 为触发 native 重编，显式登记了 UpToDateCheckInput（两份 jscfg）。VS 的快速最新检查
+    一旦看到显式输入清单，就只按这份清单判定，不再自动纳入 Compile 项；结果是改了 C# 源码，VS 仍判“最新”
+    并跳过构建，binaries 里留着旧 dll，表现为“改了没效果、断点不命中”。这里把源码无条件补回清单
+    （不加 BuildingInsideVisualStudio 条件，避免设计时/命令行两条求值路径拿到不同的项集）。
+  -->
+  <ItemGroup>
+    <UpToDateCheckInput Include="@(Compile)" Condition="'@(Compile)' != ''" />
+  </ItemGroup>
+
+  <!--
+    把 NuGet 生成的 obj\<工程>.nuget.g.props/.targets 从 $(MSBuildAllProjects) 里剔掉。
+    起因：VS(CPS) 的隐式还原会把 project.assets.json 写成“一个包都没有”的退化形态（实测 15:01 的 dgspec 里
+    Engine.Window 的 frameworks 节点连 dependencies/centralPackageVersions 都没有，而同一次还原里被引用的
+    LeanClrGenerator 却是完整的），于是 TitanPackageAssetsGuard 每次构建都要重新还原一次把 assets 修好；还原同时
+    重写 nuget.g.props/.targets，而它们属于 CoreCompile 的输入（$(MSBuildAllProjects)），时间戳一变就让整个
+    1321 个 .cs 重编一遍（实测 23 秒，占无改动构建总耗时的 70%）。
+    为什么放在 target 里、并绕一道 item：g.targets 由 SDK targets 晚于工.props 导入后才出现在清单里，props
+    里改属性剔不到；而属性函数（$([System.String]::Copy(...).Replace(...))）的返回值会把分号转义，直接赋回
+    $(MSBuildAllProjects) 会让 CoreCompile 把整串当成一个不存在的输入文件，反而每次全量重编。
+    剔除后不会漏判：包版本变化会改变 @(ReferencePathWithRefAssemblies)，包引入的宏/常量变化会改变
+    <工程>.CoreCompileInputs.cache 里的哈希，两者都是 CoreCompile 自己的输入。
+  -->
+  <Target Name="_TitanStripNuGetGeneratedImportsFromAllProjects" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_TitanAllProjectsRaw Include="$(MSBuildAllProjects)" />
+      <_TitanAllProjectsKept Include="@(_TitanAllProjectsRaw)" Condition="!$([System.String]::Copy('%(Filename)%(Extension)').EndsWith('.nuget.g.props')) And !$([System.String]::Copy('%(Filename)%(Extension)').EndsWith('.nuget.g.targets'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <MSBuildAllProjects>@(_TitanAllProjectsKept)</MSBuildAllProjects>
+    </PropertyGroup>
+  </Target>
+
+  <!-- 校验 PackageReference 与 project.assets.json 是否一致，不一致时用 MSBuild 还原路径自愈。
+       守卫本体已统一由 TitanFramework.props 引入（本工程必经该入口），这里不再重复 Import。 -->
 </Project>

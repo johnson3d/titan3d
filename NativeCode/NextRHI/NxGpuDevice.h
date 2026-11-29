@@ -92,8 +92,19 @@ namespace NxRHI
 		vBOOL		UseRenderDoc = TRUE;
 		vBOOL		CreateDebugLayer = FALSE;
 		vBOOL		GpuBaseValidation = FALSE;
+        vBOOL       EnableLinearAlgebra = FALSE;//启动期一次性请求：本进程是否需要 Linear Algebra(SM6.10) 矩阵单元能力
+        UINT        SDKVersion = 0;//for rhi api: Special SDK Version，0 表示不做任何重定向
+        VNameString SDKPath;//for rhi api: core 所在目录，必须是相对 process exe 的路径且以 '\\' 结尾
 		void*		WindowHandle = nullptr;
 		VNameString	RenderDocPath;
+        // DX12: 版本+目录都合法时，RHI 会在创建首个 device 之前用 ID3D12SDKConfiguration::SetSDKVersion
+        // 把本进程绑到该 core；任何一步不满足(开发者模式/core 缺失/版本过旧)都让 GpuSystem 创建失败。
+        void SetEnableLinearAlgebra(UINT version = 722, const char* path = "3rd/native/dx12sdk/")
+        {
+            EnableLinearAlgebra = TRUE;
+            SDKVersion = version;
+            SDKPath = path;
+        }
 	};
 
 	enum TR_ENUM(SV_EnumNoFlags)
@@ -1157,6 +1168,8 @@ namespace NxRHI
 		bool	IsSupportRayTracing = false;
 		bool	IsSuppprtBindless = false;
 		bool	IsSupportCSInRenderPass = true;
+        bool	IsSupportLinearAlgebra = false;
+        UINT		    LinearAlgebraTier = 0;//TT_LINEAR_ALGEBRA_TIER，0 = not supported
 		UINT			MaxViewInstanceCount = 0;
 		UINT			NumOfSwapchainFormats = 0;
 		EPixelFormat	SwapchainFormats[16] = {};

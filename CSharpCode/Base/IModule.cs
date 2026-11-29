@@ -1,5 +1,8 @@
-﻿using System;
+﻿using EngineNS.ECS;
+using EngineNS.Support;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
 
 namespace EngineNS
@@ -27,7 +30,7 @@ namespace EngineNS
             }
             mModules.Sort((x, y) => x.GetOrder().CompareTo(y.GetOrder()));
         }
-        protected async Thread.Async.TtTask InitializeModules()
+        protected async Thread.Async.TtTask<bool> InitializeModules()
         {
             var host = GetHost();
             foreach (var i in mModules)
@@ -39,6 +42,8 @@ namespace EngineNS
                 if (false == await i.Initialize(host))
                 {
                     Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Error, $"Module {i.GetType()} init failed");
+                    Debug.Assert(false);
+                    return false;
                 }
                 var t2 = Support.TtTime.HighPrecision_GetTickCount();
 
@@ -54,11 +59,13 @@ namespace EngineNS
                 if (false == await i.PostInitialize(host))
                 {
                     Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Error, $"Module {i.GetType()} PostInit failed");
+                    return false;
                 }
                 var t2 = Support.TtTime.HighPrecision_GetTickCount();
 
                 Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Info, $"PostInitializeModules {i.GetType().FullName}:{(t2 - t1) / 1000} ms");
             }
+            return true;
         }
         protected void TickModules()
         {

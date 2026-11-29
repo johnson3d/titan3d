@@ -48,6 +48,9 @@ namespace EngineNS.Graphics.Pipeline.Common
         public NxRHI.TtSrView ImageSrv;
         [Rtti.Meta("")]
         [System.ComponentModel.Category("Option")]
+        // setter 走 value.GetAsset<TtSrView>(), 只认 SrView 资产, 所以选择器按 .srv 过滤,
+        // 否则 Details 里能把任何资产(场景/材质/rpolicy)选进来, 加载后 ImageSrv 为 null.
+        [RName.PGRName(FilterExts = NxRHI.TtSrView.AssetExt)]
         public RName ImageName
         {
             get

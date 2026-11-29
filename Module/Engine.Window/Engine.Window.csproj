@@ -2,6 +2,30 @@
   <PropertyGroup>
     <TitanEnginePlatform>Windows</TitanEnginePlatform>
     <TitanPlatform Condition="'$(TitanPlatform)' == ''">Windows</TitanPlatform>
+
+    <!--
+      VS 的 FastUpToDateCheck 在本项目上不可靠：TitanNativeCore.props 为触发 native 重编登记了显式的
+      UpToDateCheckInput / UpToDateCheckBuilt，实测改 C# 源码后 VS 仍判“最新”并跳过整个生成（0.3 秒结束、
+      dll 时间戳不变、源码里的语法错误也不报）。这里禁用该检查，是否最新交给 MSBuild 自己判断（增量是准的）。
+    -->
+    <DisableFastUpToDateCheck Condition="'$(BuildingInsideVisualStudio)' == 'true'">true</DisableFastUpToDateCheck>
+
+    <!--
+      VS 内跳过完整代码生成：TitanGenerateManagedSources 每次都要对 19 个工程求值，实测 105 秒；禁用快速检查后
+      这笔开销会落到每次生成上。生成物已在 codegen/ 下，且 TitanConsumeManagedGeneratedInputs 仍按清单校验并接入，
+      所以日常改 C# 不受影响（实测一次增量生成约 27 秒）。
+      改过 RPC 声明 / AutoSync / Macross / native 头之后，在命令行跑一次完整构建刷新生成物：
+        dotnet build Module\Engine.Window\Engine.Window.csproj -c Debug
+    -->
+    <SkipTitanCodeGen Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(SkipTitanCodeGen)' == ''">true</SkipTitanCodeGen>
+
+    <!--
+      SDK 的 _ComputeNonExistentFileProperty（Microsoft.Common.CurrentVersion.targets）在 BuildingInsideVisualStudio
+      且 UseHostCompilerIfAvailable 为 true 时，把 $(NonExistentFile) 设成 __NonExistentSubDir__\__NonExistentFile__，
+      固定塞进 CoreCompile 的 Outputs。MSBuild 因为“输出文件不存在”判定 CoreCompile 必须完整运行，于是每次生成
+      都全量跑一遍 Csc（实测 23 秒，占了 33 秒总耗时的大头）。设为 false 后 CoreCompile 恢复按时间戳增量。
+    -->
+    <UseHostCompilerIfAvailable Condition="'$(BuildingInsideVisualStudio)' == 'true'">false</UseHostCompilerIfAvailable>
   </PropertyGroup>
   <Import Project="..\..\BuildScript\msbuild\TitanManagedEngine.props" />
   <ItemGroup>
@@ -63,5 +87,4 @@
   <Import Project="..\..\BuildScript\msbuild\TitanNativeCore.props" />
 
   <Import Project="..\..\BuildScript\msbuild\TitanCodeGen.targets" />
-
 </Project>

@@ -7,8 +7,9 @@
 NS_BEGIN
 namespace NxRHI
 {
-	bool NullShader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const char* entry, EShaderType type, const char* sm, const IShaderDefinitions* defines, EShaderLanguage sl, bool bDebugShader)
+	bool NullShader::CompileShader(FShaderCompiler* compiler, FShaderDesc* desc, const char* shader, const IShaderDefinitions* defines, const FShaderCompileOptions* options)
 	{
+		desc->FunctionName = options->Entry;
 		AutoRef<FShaderCode> ar = compiler->GetShaderCodeStream(shader, shader);
 		if (ar == nullptr)
 			return false;

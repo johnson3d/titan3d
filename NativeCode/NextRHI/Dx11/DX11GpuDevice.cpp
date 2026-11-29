@@ -45,6 +45,11 @@ namespace NxRHI
 
 	bool DX11GpuSystem::InitGpuSystem(ERhiType type, const FGpuSystemDesc* desc)
 	{
+		if (desc != nullptr && desc->EnableLinearAlgebra)
+		{
+			VFX_LTRACE(ELTT_Error, "[DX11] LinearAlgebra is not implemented for D3D11\r\n");
+			return false;
+		}
 		SafeCreateDXGIFactory(mDXGIFactory.GetAddressOf());
 		if (mDXGIFactory == nullptr)
 			return false;
