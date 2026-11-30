@@ -53,6 +53,14 @@ namespace EngineNS.IO
         {
             VRes2Memory.OnAfterWriteFile(file);
         }
+        public static void OnDeleteFile(string file)
+        {
+            VRes2Memory.OnDeleteFile(file);
+        }
+        public static void OnDeleteDir(string dir)
+        {
+            VRes2Memory.OnDeleteDir(dir);
+        }
         public override void Dispose()
         {
             mCoreObject.TryReleaseHolder();
@@ -521,6 +529,8 @@ namespace EngineNS.IO
         }
         public static void DeleteDirectory(string path, bool recursive = true)
         {
+            // 先注销: F2M 里挂着的句柄和内容缓存会挡住目录删除(Windows 上是共享冲突)
+            TtRes2Memory.OnDeleteDir(path);
             try
             {
                 if (System.IO.Directory.Exists(path))
@@ -533,6 +543,9 @@ namespace EngineNS.IO
         }
         public static void DeleteFile(string path)
         {
+            // 必须先注销再删: 一来 F2M 里还开着的句柄会让下面的 Delete 失败(异常还会被吞掉,
+            // 结果就是文件没删掉), 二来注销前 Ptr 会一直返回旧内容, 删除后 Load 依旧成功
+            TtRes2Memory.OnDeleteFile(path);
             try
             {
                 if (System.IO.File.Exists(path))
@@ -547,6 +560,11 @@ namespace EngineNS.IO
         {
             if (System.IO.File.Exists(src))
             {
+                if (bOverride)
+                {
+                    // 覆盖目标时目标路径的 F2M 缓存和句柄都是旧的, 先注销
+                    TtRes2Memory.OnDeleteFile(tar);
+                }
                 System.IO.File.Copy(src, tar, bOverride);
             }
         }
@@ -554,6 +572,9 @@ namespace EngineNS.IO
         {
             if (System.IO.File.Exists(src))
             {
+                // 源路径注销(不留句柄, 否则 Move 会失败), 目标路径可能残留旧内容的缓存
+                TtRes2Memory.OnDeleteFile(src);
+                TtRes2Memory.OnDeleteFile(tar);
                 System.IO.File.Move(src, tar);
             }
         }
@@ -634,7 +655,10 @@ namespace EngineNS.IO
         public static void WriteBytes(string file, byte[] data)
         {
             SureDirectory(GetParentPathName(file));
+            // 和 WriteAllTextImmediately 对齐: 重写后 F2M 里的旧内容必须失效
+            TtRes2Memory.OnBeforeWriteFile(file);
             System.IO.File.WriteAllBytes(file, data);
+            TtRes2Memory.OnAfterWriteFile(file);
         }
         #endregion
 

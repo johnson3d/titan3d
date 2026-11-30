@@ -94,6 +94,12 @@ namespace EngineNS.Editor.Forms
         public Graphics.Pipeline.Shader.TtGraphicsEffect SlateEffect;
         public NxRHI.TtSrView TextureSRV;
         //public NxRHI.TtSrView ShowTextureSRV;
+        /// <summary>.ntc 预览的底层纹理. SRV 不拥有纹理, 必须由编辑器自己持有并在 Dispose 里释放.</summary>
+        public NxRHI.TtTexture NtcPreviewTexture;
+        /// <summary>当前打开的 .ntc 资产, 仅 mIsNtcAsset 时非空.</summary>
+        public Graphics.Pipeline.Common.Post.TtNtcAsset NtcAsset;
+        /// <summary>true 表示 TextureSRV 是 .ntc 的 CPU 解码预览: 不能回写资产, 也不显示训练面板.</summary>
+        bool mIsNtcAsset;
         public EGui.Controls.PropertyGrid.TtPropertyGrid TexturePropGrid = new EGui.Controls.PropertyGrid.TtPropertyGrid();
 
         #region 统一Undo/Redo(开门)
@@ -112,17 +118,31 @@ namespace EngineNS.Editor.Forms
         {
             TexturePropGrid.Target = null;
             TexturePropGrid.HistoryHost = null;
+            NtcPropGrid.Target = null;
+            NtcPropGrid.HistoryHost = null;
+            NtcSettings.Owner = null;
             mEditorHistory?.Clear();
             if (TextureSRV != null)
             {
                 TextureSRV.FreeTextureHandle();
                 TextureSRV = null;
             }
+            // SRV 不拥有纹理: .ntc 预览纹理只能在这里放
+            if (NtcPreviewTexture != null)
+            {
+                CoreSDK.DisposeObject(ref NtcPreviewTexture);
+            }
+            NtcAsset = null;
             CoreSDK.DisposeObject(ref CmdParameters);
         }
         public async Thread.Async.TtTask<bool> Initialize()
         {
-            return await TexturePropGrid.Initialize();
+            NtcSettings.Owner = this;
+            NtcPropGrid.PGName = "NTC Property Grid";
+            NtcPropGrid.HostEditor = this;
+            var ret = await TexturePropGrid.Initialize();
+            await NtcPropGrid.Initialize();
+            return ret;
         }
         public IRootForm GetRootForm()
         {
@@ -135,17 +155,32 @@ namespace EngineNS.Editor.Forms
         {
             mSaveLayout = saveLayout;
             AssetName = name;
-            TextureSRV = arg as TtSrView;
-            if (TextureSRV == null)
+            // .ntc 没有可采样的显卡格式, 走 CPU 解码成一张普通纹理再复用查看器
+            mIsNtcAsset = IO.TtFileManager.GetExtName(name.Name) == Graphics.Pipeline.Common.Post.TtNtcAsset.AssetExt;
+            if (mIsNtcAsset)
             {
-                TextureSRV = await TtEngine.Instance.GfxDevice.TextureManager.GetOrNewTexture(name);
+                TextureSRV = await LoadNtcPreview(name);
                 if (TextureSRV == null)
                     return false;
+                TexturePropGrid.Target = NtcAsset;
             }
-
-            TexturePropGrid.Target = TextureSRV;
+            else
+            {
+                NtcAsset = null;
+                TextureSRV = arg as TtSrView;
+                if (TextureSRV == null)
+                {
+                    TextureSRV = await TtEngine.Instance.GfxDevice.TextureManager.GetOrNewTexture(name);
+                    if (TextureSRV == null)
+                        return false;
+                }
+                TexturePropGrid.Target = TextureSRV;
+            }
+            // NTC 生成要以源 .srv 为输入, 预览 .ntc 时没有源, 这块面板不该出现
+            NtcPropGrid.Target = mIsNtcAsset ? null : NtcSettings;
             mEditorHistory?.Clear();
             TexturePropGrid.HistoryHost = mEditorHistory;
+            NtcPropGrid.HistoryHost = mEditorHistory;
             ImageSize.X = TextureSRV.Width;
             ImageSize.Y = TextureSRV.Height;
             if(Math.Min(ImageSize.X, ImageSize.Y) < 256)
@@ -216,6 +251,48 @@ namespace EngineNS.Editor.Forms
             
             return true;
         }
+        /// <summary>
+        /// .ntc 先在 CPU 上解成一张 R8G8B8A8 普通纹理, 之后的显示/缩放/RGB 拆分全部复用纹理查看器;
+        /// 解码结果不进 TextureManager, 它是瞬态资源, 由本编辑器持有。
+        /// </summary>
+        private async Thread.Async.TtTask<NxRHI.TtSrView> LoadNtcPreview(RName name)
+        {
+            NtcAsset = await TtEngine.Instance.EventPoster.Post((state) =>
+            {
+                return Graphics.Pipeline.Common.Post.TtNtcAsset.LoadAsset(name);
+            }, Thread.Async.EAsyncTarget.AsyncIO);
+            if (NtcAsset == null)
+            {
+                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Error, "[NTC] 加载失败: " + name.Name);
+                return null;
+            }
+
+            // 解码要读大块数组, 建纹理要碰 RHI, 只能在主线程串起来做
+            var srv = await TtEngine.Instance.EventPoster.Post((state) =>
+            {
+                try
+                {
+                    var rgba = Graphics.Pipeline.Common.Post.TtNtcCpuDecoder.DecodeRgba8(NtcAsset);
+                    var result = Graphics.Pipeline.Common.Post.TtNtcCpuDecoder.CreateSrvFromRgba(
+                        rgba, (int)NtcAsset.TexW, (int)NtcAsset.TexH, name, out var tex);
+                    if (result != null)
+                        NtcPreviewTexture = tex;
+                    return result;
+                }
+                catch (Exception e)
+                {
+                    Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Error, "[NTC] 解码失败: " + e.Message);
+                    return null;
+                }
+            }, Thread.Async.EAsyncTarget.Main);
+            if (srv == null)
+                return null;
+
+            Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Info,
+                $"[NTC] preview {name.Name} {NtcAsset.TexW}x{NtcAsset.TexH} " +
+                $"latent={NtcAsset.LatW}x{NtcAsset.LatH}x{NtcAsset.LatentCh} bpp={NtcAsset.Bpp:F2}");
+            return srv;
+        }
         public void OnCloseEditor()
         {
             Dispose();
@@ -254,6 +331,10 @@ namespace EngineNS.Editor.Forms
             if (Visible == false || TextureSRV == null)
                 return;
 
+            // 训练后的导入必须回到主线程做 (AssetMetaManager / xnd 不适合后台线程写)
+            if (mNtcStage == ENtcStage.ImportPending)
+                ImportNtcAsset();
+
             var pivot = new Vector2(0);
             ImGuiAPI.SetNextWindowSize(in WindowSize, ImGuiCond_.ImGuiCond_FirstUseEver);
             var result = EGui.UIProxy.DockProxy.BeginMainForm(GetWindowsName(), this, ImGuiWindowFlags_.ImGuiWindowFlags_None, 0, mSaveLayout);
@@ -275,7 +356,8 @@ namespace EngineNS.Editor.Forms
         protected void DrawToolBar()
         {
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            // .ntc 的 TextureSRV 是解码出的预览, 回写只会把 srv 写进 ntc 文件
+            if (mIsNtcAsset == false && EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
             {
                 this.TextureSRV.SaveAssetTo(AssetName);
                 mEditorHistory?.SetSavePoint();
@@ -285,12 +367,12 @@ namespace EngineNS.Editor.Forms
             Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
             Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("SaveOriginFile", in btSize))
+            if (mIsNtcAsset == false && EGui.UIProxy.CustomButton.ToolButton("SaveOriginFile", in btSize))
             {
                 TtSrView.SaveOriginImage(AssetName);
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("OldSave", in btSize))
+            if (mIsNtcAsset == false && EGui.UIProxy.CustomButton.ToolButton("OldSave", in btSize))
             {
                 var imgType = NxRHI.TtSrView.GetOriginImageType(AssetName);
 
@@ -331,7 +413,7 @@ namespace EngineNS.Editor.Forms
                 }
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("ToRawSource", in btSize))
+            if (mIsNtcAsset == false && EGui.UIProxy.CustomButton.ToolButton("ToRawSource", in btSize))
             {
                 ConvertToRawSourceFormat();
             }
@@ -399,6 +481,18 @@ namespace EngineNS.Editor.Forms
         bool mShowB = true;
         bool mShowA = false;
 
+        #region NTC 生成
+        private enum ENtcStage { Idle, Running, ImportPending, Done, Failed }
+        /// <summary>训练参数, 由属性网格直接编辑。</summary>
+        public TtNtcGenSettings NtcSettings = new TtNtcGenSettings();
+        /// <summary>只画 NTC 那组属性: 标签在左值在右, 不受面板宽度挤压。</summary>
+        public EGui.Controls.PropertyGrid.TtPropertyGrid NtcPropGrid = new EGui.Controls.PropertyGrid.TtPropertyGrid();
+        private volatile ENtcStage mNtcStage = ENtcStage.Idle;
+        private volatile string mNtcMessage = "";
+        private string mNtcTempPng;
+        private string mNtcTempBlob;
+        #endregion
+
         /// <summary>
         /// Convert the current .srv asset to the new RawSource format.
         /// Reads the original image from the existing .srv (using LoadUncompressImage),
@@ -459,13 +553,277 @@ namespace EngineNS.Editor.Forms
             }
         }
 
+        #region NTC 生成
+        internal RName GetNtcAssetName()
+        {
+            if (TextureSRV == null || TextureSRV.AssetName == null)
+                return null;
+            var srvName = TextureSRV.AssetName;
+            // 不能用 GetPureName: 它只取最后一段文件名, 会把目录丢掉. RemoveExtName 保留全路径.
+            var pure = IO.TtFileManager.RemoveExtName(srvName.Name);
+            return RName.GetRName(pure + Graphics.Pipeline.Common.Post.TtNtcAsset.AssetExt, srvName.RNameType);
+        }
+
+        /// <summary>属性网格里 Status 行的内容: 训练阶段与错误信息都同步到这。</summary>
+        internal string GetNtcStatusText()
+        {
+            if (mNtcStage == ENtcStage.Idle)
+                return "";
+            return mNtcMessage;
+        }
+
+        internal void StartNtcGenerate()
+        {
+            if (mNtcStage == ENtcStage.Running || mNtcStage == ENtcStage.ImportPending)
+                return;
+            var ntcName = GetNtcAssetName();
+            if (ntcName == null)
+            {
+                mNtcMessage = "当前 srv 没有 AssetName";
+                mNtcStage = ENtcStage.Failed;
+                return;
+            }
+            // 先查环境再导 png: 没装 venv 时不该白跑一遍 GPU 回读
+            if (GetNtcVenvPython() == null)
+            {
+                NtcFail("找不到 python 训练环境: " + GetNtcVenvDir() + ", " + NtcMissingEnvHint());
+                return;
+            }
+            if (GetNtcScript() == null)
+            {
+                NtcFail("找不到 Module/MachineLearning/NTC/train_ntc.py");
+                return;
+            }
+
+            var cacheRoot = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Cache);
+            var workDir = IO.TtFileManager.CombinePath(cacheRoot, "temp/ntc");
+            IO.TtFileManager.SureDirectory(workDir);
+            // 中间文件只用于跟 python 交换, 每次训练串行覆盖, 用文件名就够
+            var pure = IO.TtFileManager.GetPureName(ntcName.Name);
+            mNtcTempPng = IO.TtFileManager.CombinePath(workDir, pure + ".src.png");
+            mNtcTempBlob = IO.TtFileManager.CombinePath(workDir, pure + ".train.ntc");
+
+            try
+            {
+                ExportSrvToPng(mNtcTempPng);
+            }
+            catch (Exception e)
+            {
+                NtcFail("导出 srv 源图失败: " + e.Message);
+                return;
+            }
+
+            mNtcStage = ENtcStage.Running;
+            mNtcMessage = "training...";
+            var png = mNtcTempPng;
+            var blob = mNtcTempBlob;
+            var size = NtcSettings.TexSize;
+            var scale = NtcSettings.LatentScale;
+            var ch = NtcSettings.LatentCh;
+            var steps = NtcSettings.Steps;
+            System.Threading.Tasks.Task.Run(() => RunNtcTraining(png, blob, size, scale, ch, steps));
+        }
+
+        private void ExportSrvToPng(string path)
+        {
+            var img = TextureSRV.LoadUncompressImageLDR();
+            if (img == null || img.Data == null)
+                throw new InvalidOperationException("srv 里没有可用的源图像");
+            StbImageWriteSharp.ColorComponents cc;
+            switch (img.Comp)
+            {
+                case StbImageSharp.ColorComponents.Grey: cc = StbImageWriteSharp.ColorComponents.Grey; break;
+                case StbImageSharp.ColorComponents.GreyAlpha: cc = StbImageWriteSharp.ColorComponents.GreyAlpha; break;
+                case StbImageSharp.ColorComponents.RedGreenBlue: cc = StbImageWriteSharp.ColorComponents.RedGreenBlue; break;
+                default: cc = StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha; break;
+            }
+            IO.TtFileManager.SureDirectory(IO.TtFileManager.GetParentPathName(path));
+            using (var fs = System.IO.File.Create(path))
+            {
+                var writer = new StbImageWriteSharp.ImageWriter();
+                writer.WritePng(img.Data, img.Width, img.Height, cc, fs);
+            }
+        }
+
+        /// <summary>训练环境的 venv 固定在 cache 下(不入库), 由 BuildScript/setup_ml_python.ps1 安装。</summary>
+        private static string GetNtcVenvDir()
+        {
+            var root = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
+            return IO.TtFileManager.CombinePath(root, "cache/python/venv");
+        }
+
+        private static string GetNtcVenvPython()
+        {
+            var venv = GetNtcVenvDir();
+            var exe = System.OperatingSystem.IsWindows() ? "Scripts/python.exe" : "bin/python3";
+            var path = IO.TtFileManager.CombinePath(venv, exe);
+            return System.IO.File.Exists(path) ? path : null;
+        }
+
+        private static string GetNtcScript()
+        {
+            var root = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
+            var path = IO.TtFileManager.CombinePath(root, "Module/MachineLearning/NTC/train_ntc.py");
+            return System.IO.File.Exists(path) ? path : null;
+        }
+
+        /// <summary>环境缺失时统一提示入口, 免得用户只看到一句"训练异常"。</summary>
+        private static string NtcMissingEnvHint()
+        {
+            return "先跑 BuildScript/setup_ml_python.ps1 安装训练环境";
+        }
+
+        private void RunNtcTraining(string png, string outBlob, int size, int scale, int ch, int steps)
+        {
+            try
+            {
+                var python = GetNtcVenvPython();
+                if (python == null)
+                {
+                    NtcFail("找不到 python: " + GetNtcVenvDir() + ", " + NtcMissingEnvHint());
+                    return;
+                }
+                var script = GetNtcScript();
+                if (script == null)
+                {
+                    NtcFail("找不到 Module/MachineLearning/NTC/train_ntc.py");
+                    return;
+                }
+
+                var args = $"\"{script}\" --image \"{png}\" --out \"{outBlob}\"" +
+                           $" --size {size} --latent-scale {scale} --latent-ch {ch} --steps {steps}";
+                // cwd 用源码根: train_ntc.py 里 resolve_path 遇到相对路径会按仓库根回退
+                var root = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
+                var psi = new System.Diagnostics.ProcessStartInfo(python, args)
+                {
+                    WorkingDirectory = root,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                using (var proc = System.Diagnostics.Process.Start(psi))
+                {
+                    // 两个流必须并发消费: 先读完 stdout 再读 stderr 会死锁(torch 的 stderr warning 能填满管道)
+                    var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                    var stderrTask = proc.StandardError.ReadToEndAsync();
+                    proc.WaitForExit();
+                    var stdout = stdoutTask.GetAwaiter().GetResult();
+                    var stderr = stderrTask.GetAwaiter().GetResult();
+                    if (proc.ExitCode != 0)
+                    {
+                        NtcFail($"training exited {proc.ExitCode}: {NtcTail(stderr, 600)}");
+                        return;
+                    }
+                    if (!System.IO.File.Exists(outBlob))
+                    {
+                        NtcFail("training 结束但没有产物: " + outBlob);
+                        return;
+                    }
+                    Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Info,
+                        "[NTC] train log tail: " + NtcTail(stdout, 800));
+                }
+
+                mNtcMessage = "importing...";
+                mNtcStage = ENtcStage.ImportPending;
+            }
+            catch (Exception e)
+            {
+                NtcFail("training 异常: " + e.Message);
+            }
+        }
+
+        private static string NtcTail(string text, int max)
+        {
+            if (string.IsNullOrEmpty(text))
+                return "<empty>";
+            return text.Length > max ? text.Substring(text.Length - max) : text;
+        }
+
+        private void NtcFail(string msg)
+        {
+            mNtcMessage = msg;
+            mNtcStage = ENtcStage.Failed;
+            Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Error, "[NTC] " + msg);
+        }
+
+        private void ImportNtcAsset()
+        {
+            mNtcStage = ENtcStage.Running;
+            try
+            {
+                var ntcName = GetNtcAssetName();
+                if (ntcName == null)
+                {
+                    NtcFail("srv 没有 AssetName, 无法算出 ntc 资产名");
+                    return;
+                }
+
+                var bytes = System.IO.File.ReadAllBytes(mNtcTempBlob);
+                var src = Graphics.Pipeline.Common.Post.TtNtcAsset.FromBlob(bytes);
+
+                var asset = TtEngine.Instance.AssetMetaManager.NewAsset(ntcName, typeof(Graphics.Pipeline.Common.Post.TtNtcAsset))
+                    as Graphics.Pipeline.Common.Post.TtNtcAsset;
+                if (asset == null)
+                    asset = Graphics.Pipeline.Common.Post.TtNtcAsset.LoadAsset(ntcName);
+                if (asset == null)
+                {
+                    asset = new Graphics.Pipeline.Common.Post.TtNtcAsset();
+                    asset.AssetName = ntcName;
+                }
+
+                asset.FileVersion = src.FileVersion;
+                asset.Flags = src.Flags;
+                asset.TexW = src.TexW;
+                asset.TexH = src.TexH;
+                asset.LatW = src.LatW;
+                asset.LatH = src.LatH;
+                asset.LatentCh = src.LatentCh;
+                asset.Latent = src.Latent;
+                asset.Weights = src.Weights;
+                asset.SaveAssetTo(ntcName);
+
+                mNtcStage = ENtcStage.Done;
+                mNtcMessage = $"done: {ntcName.Name} ({asset.Bpp:F2} bpp)";
+                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Info,
+                    $"[NTC] generated {ntcName} tex={asset.TexW}x{asset.TexH} " +
+                    $"latent={asset.LatW}x{asset.LatH}x{asset.LatentCh} bpp={asset.Bpp:F2}");
+            }
+            catch (Exception e)
+            {
+                NtcFail("导入失败: " + e.Message);
+            }
+        }
+        #endregion
+
         bool mLeftShow = true;
+        /// <summary>
+        /// NTC 参数块。属性网格默认用 -1 高度填满父窗口, 直接叠两个会把纹理属性挤出可视区,
+        /// 所以走 bKeepColums + AutoResizeY 让它只占自己内容的高度;
+        /// 那条分支不 push 字体与间距, 这里手动补齐保持两块样式一致。
+        /// </summary>
+        private void DrawNtcPropBlock()
+        {
+            var style = EGui.UIProxy.StyleConfig.Instance;
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FramePadding, in style.PGNormalFramePadding);
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameBorderSize, style.PGNormalFrameBorderSize);
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameRounding, style.PGNormalFrameRounding);
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_ItemSpacing, in style.PGNormalItemSpacing);
+            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_15px);
+            NtcPropGrid.OnDraw(false, false, true, ImGuiWindowFlags_.ImGuiWindowFlags_None, ImGuiChildFlags_.ImGuiChildFlags_AutoResizeY);
+            ImGuiAPI.PopFont();
+            ImGuiAPI.PopStyleVar(4);
+        }
         protected unsafe void DrawLeft()
         {
             var sz = new Vector2(-1);
             var show = EGui.UIProxy.DockProxy.BeginPanel(mDockKeyClass, "Left", ref mLeftShow, ImGuiWindowFlags_.ImGuiWindowFlags_None);
             if (show)
             {
+                // 参数区放最上面: 纹理属性展开后很长, 放下面会被挤到滚动区外
+                // .ntc 预览没有源 srv, 不存在可训练的对象
+                if (mIsNtcAsset == false)
+                    DrawNtcPropBlock();
                 TexturePropGrid.OnDraw(true, false, false);
             }
             EGui.UIProxy.DockProxy.EndPanel(show);
@@ -539,6 +897,103 @@ namespace EngineNS.Editor.Forms
             CBuffer.SetValue("Slice", Slice);
             CBuffer.SetValue("TextureDepth", TextureDepth);
         }
+    }
+}
+
+namespace EngineNS.Editor.Forms
+{
+    /// <summary>
+    /// NTC 生成参数。做成属性是为了走属性网格: 标签在左值在右,
+    /// 不像手工 InputInt 那样被窄面板的输入框挤掉。
+    /// </summary>
+    public class TtNtcGenSettings
+    {
+        /// <summary>宿主编辑器, 自身不显示。</summary>
+        [System.ComponentModel.Browsable(false)]
+        public TtTextureViewer Owner = null;
+
+        int mTexSize = 1024;
+        int mLatentScale = 4;
+        int mLatentCh = 8;
+        int mSteps = 2000;
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public string Output
+        {
+            get
+            {
+                var name = Owner != null ? Owner.GetNtcAssetName() : null;
+                return name != null ? name.Name : "<no srv>";
+            }
+        }
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public int TexSize
+        {
+            get => mTexSize;
+            set => mTexSize = Math.Max(64, value);
+        }
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public int LatentScale
+        {
+            get => mLatentScale;
+            set => mLatentScale = Math.Clamp(value, 1, 8);
+        }
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public int LatentCh
+        {
+            get => mLatentCh;
+            set => mLatentCh = Math.Clamp(value, 1, Graphics.Pipeline.Common.Post.TtNtcAsset.KPadded);
+        }
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public int Steps
+        {
+            get => mSteps;
+            set => mSteps = Math.Max(1, value);
+        }
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public float Bpp => mLatentCh * 16.0f / (mLatentScale * mLatentScale);
+
+        /// <summary>训练阶段与错误信息。</summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public string Status => Owner != null ? Owner.GetNtcStatusText() : "";
+
+        [TtNtcGenButton(ButtonText = "Generate NTC")]
+        [System.ComponentModel.Category("NTC")]
+        public bool Generate
+        {
+            get => false;
+            set { }
+        }
+    }
+
+    public class TtNtcGenButton : EGui.Controls.PropertyGrid.TtButtonAttribute
+    {
+        protected override void OnButtonClick(in EditorInfo info)
+        {
+            var settings = info.ObjectInstance as TtNtcGenSettings;
+            settings?.Owner?.StartNtcGenerate();
+        }
+    }
+}
+
+namespace EngineNS.Graphics.Pipeline.Common.Post
+{
+    /// <summary>NTC 资产本身只存 latent + 权重, 显示时 CPU 解成普通纹理, 所以直接复用纹理查看器。</summary>
+    [Editor.TtAssetEditor(EditorType = typeof(Editor.Forms.TtTextureViewer))]
+    public partial class TtNtcAsset
+    {
     }
 }
 

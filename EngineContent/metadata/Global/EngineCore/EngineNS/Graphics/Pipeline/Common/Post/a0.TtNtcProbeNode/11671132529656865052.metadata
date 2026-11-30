@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_11671132529656865052 Type="EngineNS.Graphics.Pipeline.Common.Post.TtNtcProbeNode@EngineCore">
+  <Enable Type="System.Boolean@Unknown" Order="0" />
+  <NtcFilePath Type="System.String@Unknown" Order="0" />
+  <UniqueId Type="System.Guid@Unknown" Order="0" />
+</Hash_11671132529656865052>

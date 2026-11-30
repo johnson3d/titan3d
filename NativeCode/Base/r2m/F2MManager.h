@@ -25,6 +25,8 @@ public:
 	VRes2Memory* GetFile2Memory(LPCSTR file);
 	void OnBeforeWriteFile(LPCSTR file);
 	void OnAfterWriteFile(LPCSTR file);
+	void OnDeleteFile(LPCSTR file);
+	void OnDeleteDir(LPCSTR dir);
 private:
 	static VFile2Memory* CreateFile2Memory(LPCSTR psz, vBOOL bShareWrite/* = FALSE*/);
 };

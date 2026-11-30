@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Root Type="EngineNS.GamePlay.Scene.TtSceneAMeta@EngineCore">
+<Root Type="EngineNS.Graphics.Pipeline.Common.Post.TtNtcAssetAMeta@EngineCore">
   <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
-  <AssetId Type="System.Guid@Unknown" Value="2e9e4235-b857-4582-b9db-9b853a2c1733" />
-  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/coop_vector/coop_vector.scene,2e9e4235-b857-4582-b9db-9b853a2c1733" />
-  <Description Type="System.String@Unknown" Value="This is a EngineNS.GamePlay.Scene.TtScene&#xA;" />
+  <AssetId Type="System.Guid@Unknown" Value="8816b8ee-6f43-4ad7-8b1a-41d69e317cf9" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/ntc/t_belica_face_rgb.ntc,8816b8ee-6f43-4ad7-8b1a-41d69e317cf9" />
+  <Description Type="System.String@Unknown" Value="This is a Asset" />
   <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
     <Color Type="System.UInt32@Unknown" Value="4294967295" />
     <Duration Type="System.Single@Unknown" Value="1000" />
@@ -14,5 +14,5 @@
   </Icon>
   <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="0" />
   <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
-  <TypeStr Type="System.String@Unknown" Value="EngineNS.GamePlay.Scene.TtScene@EngineCore" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.Common.Post.TtNtcAsset@EngineCore" />
 </Root>

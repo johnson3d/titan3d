@@ -537,9 +537,6 @@
     <None Include="$(MSBuildThisFileDirectory)Bricks\GpuDriven\QuarkResolve_deprecated.cginc">
       <Filter>Bricks\GpuDriven\Quark</Filter>
     </None>
-    <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\LinalgProbe.compute">
-      <Filter>ShadingEnv\Post</Filter>
-    </None>
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="$(MSBuildThisFileDirectory)Compute\calcrate.compute">

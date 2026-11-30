@@ -192,3 +192,7 @@ TestResults/
 
 # Qoder 会话临时文件（提交消息模板、批量改写脚本等）
 /session-state/
+
+# Python (Module/MachineLearning 下的格式工具与训练脚本)
+__pycache__/
+*.py[cod]

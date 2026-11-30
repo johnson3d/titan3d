@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_17603524734927221279 Type="EngineNS.Graphics.Pipeline.Common.Post.TtNtcAsset@EngineCore">
+  <AssetName Type="EngineNS.RName@EngineCore" Order="0" />
+  <Bpp Type="System.Single@Unknown" Order="0" />
+  <FileVersion Type="System.UInt32@Unknown" Order="0" />
+  <Flags Type="System.UInt32@Unknown" Order="0" />
+  <LatentCh Type="System.UInt32@Unknown" Order="0" />
+  <LatH Type="System.UInt32@Unknown" Order="0" />
+  <LatW Type="System.UInt32@Unknown" Order="0" />
+  <TexH Type="System.UInt32@Unknown" Order="0" />
+  <TexW Type="System.UInt32@Unknown" Order="0" />
+</Hash_17603524734927221279>

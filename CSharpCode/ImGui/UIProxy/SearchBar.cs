@@ -6,8 +6,9 @@ namespace EngineNS.EGui.UIProxy
 {
     public class SearchBarProxy : IUIProxyBase
     {
-        public string SearchText;
-        public string InfoText;
+        // 不能留 null: 搜索框自己的 OnDraw 才回填这个字段, 没被画过的面板读它就是 null
+        public string SearchText = "";
+        public string InfoText = "";
         public float Width = 60;
 
         //ImageProxy mIcon;

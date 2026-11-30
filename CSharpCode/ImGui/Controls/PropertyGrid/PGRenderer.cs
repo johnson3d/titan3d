@@ -51,7 +51,9 @@ namespace EngineNS.EGui.Controls.PropertyGrid
         {
             get
             {
-                if (mSearchBar != null)
+                // SearchText 由搜索栏自己的 OnDraw 回填, 而 bKeepColums 分支不画搜索栏:
+                // 那条路径下它是 null, 直接 ToLower 会 NRE.
+                if (mSearchBar != null && mSearchBar.SearchText != null)
                     return mSearchBar.SearchText.ToLower();
                 return "";
             }
@@ -206,7 +208,7 @@ namespace EngineNS.EGui.Controls.PropertyGrid
                 {
                     var winPos = ImGuiAPI.GetWindowPos();
                     var winSize = ImGuiAPI.GetWindowSize();
-                    OnDrawContent(bShowReadOnly, in winPos, in winSize, bKeepColums);
+                    OnDrawContent(bShowReadOnly, in winPos, in winSize, bKeepColums, child_flags);
                 }
                 //ImGuiAPI.EndChild();
                 ImGuiAPI.End();
@@ -215,10 +217,13 @@ namespace EngineNS.EGui.Controls.PropertyGrid
             {
                 var winPos = ImGuiAPI.GetWindowPos();
                 var winSize = ImGuiAPI.GetWindowSize();
-                var sz = new Vector2(-1);
+                // -1 的意思是"填满父窗口剩余高度". 调用方传 AutoResizeY 就是希望这块只占内容高度,
+                // 外层容器必须一起改成 Zero, 否则它仍会把后面的控件挤出可视区.
+                Vector2 sz = ((child_flags & ImGuiChildFlags_.ImGuiChildFlags_AutoResizeY) != 0) ?
+                    Vector2.Zero : Vector2.MinusOne;
                 if(ImGuiAPI.BeginChild($"{PGName}", in sz, child_flags, flags))
                 {
-                    OnDrawContent(bShowReadOnly, in winPos, in winSize, bKeepColums);
+                    OnDrawContent(bShowReadOnly, in winPos, in winSize, bKeepColums, child_flags);
                 }
                 ImGuiAPI.EndChild();
             }
@@ -262,7 +267,7 @@ namespace EngineNS.EGui.Controls.PropertyGrid
             }
             ImGuiAPI.EndGroup();
         }
-        private void OnDrawContent(bool bShowReadOnly, in Vector2 drawPos, in Vector2 drawSize, bool bKeepColums = false)
+        private void OnDrawContent(bool bShowReadOnly, in Vector2 drawPos, in Vector2 drawSize, bool bKeepColums = false, ImGuiChildFlags_ child_flags = ImGuiChildFlags_.ImGuiChildFlags_None)
         {
             var drawList = ImGuiAPI.GetWindowDrawList();
             var posMin = drawPos;//ImGuiAPI.GetCursorPos(); //ImGuiAPI.GetWindowPos();
@@ -326,7 +331,8 @@ namespace EngineNS.EGui.Controls.PropertyGrid
             else
             {
                 Vector2 size = Vector2.Zero;
-                if(ImGuiAPI.BeginChild($"{PGName}_Properties", in size, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_None))
+                // child_flags 透传: 调用方靠 AutoResizeY 让这组属性只占内容高度, 不填满父窗口
+                if (ImGuiAPI.BeginChild($"{PGName}_Properties", in size, child_flags, ImGuiWindowFlags_.ImGuiWindowFlags_None))
                 {
                     object newValue = null;
                     OnDraw(this.Target, out newValue);//, mCallstack);

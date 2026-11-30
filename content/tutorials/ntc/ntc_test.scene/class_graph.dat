@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Root Type="EngineNS.Bricks.CodeBuilder.MacrossNode.TtMacrossEditor@EngineCore">
   <DefClass Type="EngineNS.Bricks.CodeBuilder.TtClassDeclaration@EngineCore">
-    <ClassName Type="System.String@Unknown" Value="coop_vector" />
+    <ClassName Type="System.String@Unknown" Value="ntc_test" />
     <IsAutoSaveLoad Type="System.Boolean@Unknown" Value="False" />
     <IsStruct Type="System.Boolean@Unknown" Value="False" />
     <IsUnsafe Type="System.Boolean@Unknown" Value="False" />

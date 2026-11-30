@@ -89,7 +89,7 @@
     - 能力四层前置（开发者模式 / preview core 722 / SetSDKVersion / experimental shader models）、jscfg 开关与日志确认。
     - Shader 规则: `SM=6_10` + `OPT=O3`、Wave vs Thread 作用域（只有 Wave 矩阵×矩阵才吃 Tensor Core）、F16、
       descriptor 与 groupshared 两套 API 的 stride 单位差异、groupshared 桥接、过度 dispatch 与守卫顺序。
-    - 含 GPU 回读校验链路与排障清单，参考实现为 `LinalgProbe.compute` + `LinalgProbeNode.cs`。
+    - 含 GPU 回读校验链路与排障清单，参考实现为 NTC 的 GPU 解码：`NtcCommon.cginc` + `NtcProbe.cginc` + `NtcProbeNode.cs`。
 
 - **架构与行业对比**
 - - **[Render Graph 与业界主流引擎横向对比](engine/RenderGraph.Industry.Compare.md)**

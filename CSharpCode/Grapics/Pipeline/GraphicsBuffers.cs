@@ -168,6 +168,11 @@ namespace EngineNS.Graphics.Pipeline
         {
             LifeMode = ELifeMode.Transient;
             BufferDesc = abfdesc;
+            // 0 尺寸的 attach 分配不出 GPU 内存: DX12 侧 SetDebugName/CreateUAV 会直接解空指针崩进程.
+            // 悬空的可选输入 pin(没连线)就是这种描述, 这里产一个没资源的空 buffer,
+            // 让调用方按 Srv/Uav 为 null 跳过绑定即可.
+            if (abfdesc.Width == 0 || abfdesc.Height == 0)
+                return false;
             var types = BufferDesc.BufferViewTypes;
             var rc = TtEngine.Instance.GfxDevice.RenderContext;
             if (BufferDesc.Format != EPixelFormat.PXF_UNKNOWN || (BufferDesc.BufferViewTypes & (NxRHI.EBufferType.BFT_RTV | NxRHI.EBufferType.BFT_DSV)) != 0)

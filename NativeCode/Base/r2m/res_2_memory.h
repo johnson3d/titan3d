@@ -39,6 +39,11 @@ public:
 	static VRes2Memory* CreateFromFile(LPCSTR pszFile);
 	static void OnBeforeWriteFile(LPCSTR pszFile);
 	static void OnAfterWriteFile(LPCSTR pszFile);
+	// 文件被删/被移走时必须调一次: 否则 F2M 里还挂着旧句柄和旧内容,
+	// LoadXnd 会对已经不存在的文件继续返回成功(实测现象).
+	static void OnDeleteFile(LPCSTR pszFile);
+	// 目录被整个删掉时用: 注销该目录下所有已打开的 F2M(否则 Windows 上句柄会让目录删不掉)
+	static void OnDeleteDir(LPCSTR pszDir);
 	virtual VResPtr		Ptr(UINT64 offset = 0, UINT64 size = 0) = 0;
 	virtual vBOOL		Free(bool bTryClearCache = true) = 0;
 
