@@ -125,6 +125,7 @@ namespace CppWeaving.Cpp2CS
         protected override void UserAttribute()
         {
             AddLine($"[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = {mClass.Decl.TypeForDecl.Handle.SizeOf}, Pack = {mClass.Decl.TypeForDecl.Handle.AlignOf})]");
+            base.UserAttribute();
         }
         protected override void DefineLayout()
         {

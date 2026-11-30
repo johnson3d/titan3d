@@ -167,6 +167,10 @@ namespace EngineNS.Editor.ShaderCompiler
             catch (Exception ex)
             {
                 Profiler.Log.WriteException(ex);
+                // 这里吞掉异常会让 GlobalDefine.cginc 的 #include "@engine_preprocessors.cginc" 全部失败,
+                // 现象是“最基础的 shader 都找不到 include”, 与真实原因相差极远, 所以额外报一条.
+                Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Error,
+                    "生成 @engine_preprocessors.cginc 失败: 所有 shader 都会因为找不到该 include 而编译失败, 原因见上一条异常");
             }
 
             foreach (var i in Codes)
@@ -303,11 +307,16 @@ namespace EngineNS.Editor.ShaderCompiler
                 codeBuilder.AddLine($"//Begin enum {kv.Key.ShaderName}", ref sourceCode);
                 var values = Enum.GetValues(kv.Value.SystemType);
                 var names = Enum.GetNames(kv.Value.SystemType);
+                // C++ 生成的枚举没有基类型, C# 侧就是 int 底层; 对 int 底层枚举做 (uint)boxedValue
+                // 会抛 InvalidCastException, 整个 @engine_preprocessors.cginc 会因此生成失败,
+                // 表现为 "最基础的 shader 都报找不到 include".
+                // 先落到枚举自己的底层类型, 再折算成 32 位无符号: 负值按补码看, 位标志语义才正确.
+                var underlying = Enum.GetUnderlyingType(kv.Value.SystemType);
                 for (int i = 0; i < names.Length; i++)
                 {
-                    object r;
-                    Enum.TryParse(kv.Value.SystemType, values.GetValue(i).ToString(), out r);
-                    codeBuilder.AddLine($"#define {kv.Key.ShaderName}_{names[i]} {(uint)r}", ref sourceCode);
+                    var raw = Convert.ChangeType(values.GetValue(i), underlying);
+                    ulong uval = raw is ulong rawU64 ? rawU64 : unchecked((ulong)Convert.ToInt64(raw));
+                    codeBuilder.AddLine($"#define {kv.Key.ShaderName}_{names[i]} {unchecked((uint)uval)}", ref sourceCode);
                 }
                 codeBuilder.AddLine($"//End enum {kv.Key.ShaderName}", ref sourceCode);
                 codeBuilder.AddLine("\n", ref sourceCode);

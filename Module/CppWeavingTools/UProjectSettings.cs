@@ -30,6 +30,12 @@ namespace CppWeaving
 		public const string SV_Marshal = "SV_Marshal";
         public const string SV_MarshalCS = "SV_MarshalCS";
         public const string SV_EnumNoFlags = "SV_EnumNoFlags";
+
+		// 标在 TR_CLASS(...) / TR_ENUM(...) 里: 值是一组 C# attribute 正文(不要带方括号),
+		// 写成数组形式 [A(...), B(...)], 按最外层逗号拆开, 每条输出成一个 [xxx].
+		// 只写一条时方括号可省. 与具体 attribute 种类无关, 加新 attribute 不用再改生成器.
+		// 例: TR_ENUM(SV_Attribute = [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "EShaderType")])
+		public const string SV_Attribute = "SV_Attribute";
 		public const string SV_NoStringConverter = "SV_NoStringConverter";
         public const string SV_SuppressGC = "SV_SuppressGC";
 		public const string SV_ReadOnly = "SV_ReadOnly";

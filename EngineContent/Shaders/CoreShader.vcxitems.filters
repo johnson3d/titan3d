@@ -10,6 +10,9 @@
     <Filter Include="Modifier">
       <UniqueIdentifier>{2831a5d6-2bae-429d-ac23-1a488a8b233d}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Ntc">
+      <UniqueIdentifier>{6b0d9f2e-3c41-4a7b-8f58-2d1c9e0a7b34}</UniqueIdentifier>
+    </Filter>
     <Filter Include="ShadingEnv">
       <UniqueIdentifier>{d57969e9-2ce4-4b17-925f-787b97b5f68a}</UniqueIdentifier>
     </Filter>
@@ -536,6 +539,15 @@
     </None>
     <None Include="$(MSBuildThisFileDirectory)Bricks\GpuDriven\QuarkResolve_deprecated.cginc">
       <Filter>Bricks\GpuDriven\Quark</Filter>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\LinalgProbe.compute">
+      <Filter>ShadingEnv\Post</Filter>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)Ntc\NtcCommon.cginc">
+      <Filter>Ntc</Filter>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)Ntc\NtcProbe.cginc">
+      <Filter>Ntc</Filter>
     </None>
   </ItemGroup>
   <ItemGroup>

@@ -91,6 +91,8 @@
     <None Include="$(MSBuildThisFileDirectory)Modifier\InstancingModifier.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Modifier\MeshletModifier.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Modifier\UIModifier.cginc" />
+    <None Include="$(MSBuildThisFileDirectory)Ntc\NtcCommon.cginc" />
+    <None Include="$(MSBuildThisFileDirectory)Ntc\NtcProbe.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Occlusion\GpuSceneCullCluster.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Occlusion\GpuSceneCullInstance.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Occlusion\GpuSceneSetupCullCluster.cginc" />
@@ -120,6 +122,7 @@
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Mobile\MobileTranslucent.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\AdditiveShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\FsrShading.compute" />
+    <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\LinalgProbe.compute" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\GaussShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\GaussAdditiveShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\HemisphereMapping\HemisphereMapping.cginc" />

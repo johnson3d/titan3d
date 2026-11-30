@@ -177,7 +177,9 @@ namespace CppWeaving.Cpp2CS
         }
         protected virtual void UserAttribute()
         {
-
+            // TR_CLASS(SV_Attribute = ...): meta 值原样当作 C# attribute 输出, 不解释内容.
+            // 子类覆写时必须调 base.UserAttribute() 才能保留这个透传能力.
+            UTypeManager.WriteUserAttributes(this, mClass);
         }
         protected virtual void DefineLayout()
         {

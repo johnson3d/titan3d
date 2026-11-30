@@ -52,9 +52,21 @@
 #define NTC_STORAGE_T       float
 #endif
 
-// Wave 后端只在 SM6.10 + HLSL2021 下存在. dx/linalg.h 自己也是按这个条件守卫的,
-// 不满足条件时 namespace 为空, 所以这里必须同样守卫, 否则 PS 编译单元会解析失败.
-#if defined(__SHADER_TARGET_MAJOR) && \
+// Wave 后端只在 SM6.10 + HLSL2021 + 非 PS 下存在. dx/linalg.h 自己也是按 SM 条件守卫的,
+// 不满足条件时 namespace 为空, 所以这里必须同样守卫. 但只有 SM 判断不够: groupshared 与
+// Wave 作用域矩阵在 pixel shader 里是编译期非法(函数没被调用也会报错), 而 PS 在开了
+// EnableLinearAlgebra 后同样是按 6_10 编的, 能过前面的 SM 判断.
+// ShaderStage 由 HLSLCompiler.cs 按 EShaderType 的位值注入(PS 是 2), 与之配套的
+// EShaderType_SDT_XXX 常量由 @engine_preprocessors.cginc 从 C# 的 EShaderType 导出,
+// 所以这里直接和 PixelShader 的位值比较, 不再手抄数字.
+// 拿不到 ShaderStage(非引擎编译入口)或拿不到常量(预处理头过期)时退化为非 PS,
+// 保证不会在 PS 里误开 Wave 后端.
+#if defined(ShaderStage) && defined(EShaderType_SDT_PixelShader) && ShaderStage == EShaderType_SDT_PixelShader
+#define NTC_PIXEL_STAGE 1
+#else
+#define NTC_PIXEL_STAGE 0
+#endif
+#if (NTC_PIXEL_STAGE == 0) && defined(__SHADER_TARGET_MAJOR) && \
     (__SHADER_TARGET_MAJOR > 6 || (__SHADER_TARGET_MAJOR == 6 && __SHADER_TARGET_MINOR >= 10)) && \
     (__HLSL_VERSION >= 2021)
 #define NTC_WAVE_BACKEND 1

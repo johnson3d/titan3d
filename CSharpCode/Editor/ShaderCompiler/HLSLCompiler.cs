@@ -525,25 +525,20 @@ namespace EngineNS.Editor.ShaderCompiler
                         defPtr.AddDefine("DispatchZ", $"{computeEnv.DispatchArg.Z}");
                     }
                 }
+                // ShaderStage 直接用 EShaderType 的位值, 与 ShaderCode 导出到 HLSL 的
+                // EShaderType_SDT_XXX 常量同源, shader 里写 #if ShaderStage == EShaderType_SDT_PixelShader 即可.
+                // (旧约定是 PS=1 其余=0, 只够判"是不是 PS", 且与 EShaderType 的位标志对不上.)
                 switch (type)
                 {
                     case NxRHI.EShaderType.SDT_AmplificationShader:
-                        defPtr.AddDefine("ShaderStage", "0");
-                        break;
                     case NxRHI.EShaderType.SDT_MeshShader:
-                        defPtr.AddDefine("ShaderStage", "0");
-                        break;
                     case NxRHI.EShaderType.SDT_VertexShader:
-                        defPtr.AddDefine("ShaderStage", "0");
-                        break;
                     case NxRHI.EShaderType.SDT_PixelShader:
-                        defPtr.AddDefine("ShaderStage", "1");
-                        break;
                     case NxRHI.EShaderType.SDT_ComputeShader:
-                        defPtr.AddDefine("ShaderStage", "0");
+                        defPtr.AddDefine("ShaderStage", ((uint)type).ToString());
                         break;
                     case NxRHI.EShaderType.SDT_RayTracing:
-                        defPtr.AddDefine("ShaderStage", "0");
+                        defPtr.AddDefine("ShaderStage", ((uint)type).ToString());
                         extHlslVersion = "2021";
                         asModule = true;
                         break;

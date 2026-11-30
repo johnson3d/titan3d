@@ -585,6 +585,59 @@ namespace CppWeaving.Cpp2CS
             }
             return ns;
         }
+        // annotate 的 spelling 就是 #__VA_ARGS__ 的原文, 形如 "key1=value1, key2, key3=value3".
+        // value 不允许随便 Split: SV_Attribute 的值是任意 C# 代码, 里面会有 , = ( ) [ ] { }
+        // 和字符串, 所以只在最外层(且不在字符串字面量里)按 , 切 meta, 按第一个 = 切键值.
+        // 同一个 key 写多次时逐行累积(用 \n 连接), SV_Attribute 靠这个支持多条 attribute.
+        static bool IsMetaOpenChar(char c)
+        {
+            return c == '(' || c == '[' || c == '{';
+        }
+        static bool IsMetaCloseChar(char c)
+        {
+            return c == ')' || c == ']' || c == '}';
+        }
+        // 遍历 spelling, 对每个不在字符串/嵌套括号内的字符回调, 返回 false 可提前结束.
+        static void IterateMetaDepth(string text, Func<int, char, bool> onTopLevel)
+        {
+            int depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (inString)
+                {
+                    if (escaped)
+                        escaped = false;
+                    else if (c == '\\')
+                        escaped = true;
+                    else if (c == '"')
+                        inString = false;
+                    continue;
+                }
+                if (c == '"')
+                {
+                    inString = true;
+                    continue;
+                }
+                if (IsMetaOpenChar(c))
+                {
+                    depth++;
+                    continue;
+                }
+                if (IsMetaCloseChar(c))
+                {
+                    if (depth > 0)
+                        depth--;
+                    continue;
+                }
+                if (depth != 0)
+                    continue;
+                if (onTopLevel(i, c) == false)
+                    return;
+            }
+        }
         public static void BuildMetaData(IReadOnlyList<ClangSharp.Attr> attrs, Dictionary<string, string> metas)
         {
             metas.Clear();
@@ -592,27 +645,41 @@ namespace CppWeaving.Cpp2CS
             {
                 if (i.Kind == ClangSharp.Interop.CX_AttrKind.CX_AttrKind_Annotate)
                 {
-                    var segs = i.Spelling.Split(',');
+                    var spelling = i.Spelling;
+                    var segs = new List<string>();
+                    int start = 0;
+                    IterateMetaDepth(spelling, (pos, c) =>
+                    {
+                        if (c != ',')
+                            return true;
+                        segs.Add(spelling.Substring(start, pos - start));
+                        start = pos + 1;
+                        return true;
+                    });
+                    segs.Add(spelling.Substring(start));
+
                     foreach (var j in segs)
                     {
-                        var str = j.TrimStart(' ');
-                        str = str.TrimEnd(' ');
-                        var pair = str.Split('=');
-                        List<string> metaTmps = new List<string>();
-                        foreach (var k in pair)
+                        var seg = j.TrimStart(' ').TrimEnd(' ');
+                        if (seg.Length == 0)
+                            continue;
+                        int eqPos = -1;
+                        IterateMetaDepth(seg, (pos, c) =>
                         {
-                            var tmp = k.TrimStart(' ');
-                            tmp = tmp.TrimEnd(' ');
-                            metaTmps.Add(tmp);
-                        }
-                        if (metaTmps.Count == 2)
-                        {
-                            metas.Add(metaTmps[0], metaTmps[1]);
-                        }
-                        else if (metaTmps.Count == 1)
-                        {
-                            metas.Add(metaTmps[0], null);
-                        }
+                            if (c != '=')
+                                return true;
+                            eqPos = pos;
+                            return false;
+                        });
+                        var key = (eqPos < 0 ? seg : seg.Substring(0, eqPos)).Trim();
+                        var val = eqPos < 0 ? null : seg.Substring(eqPos + 1).Trim();
+                        if (key.Length == 0)
+                            continue;
+                        string old;
+                        if (metas.TryGetValue(key, out old))
+                            metas[key] = old + "\n" + (val ?? "");
+                        else
+                            metas.Add(key, val);
                     }
                     break;
                 }
@@ -632,6 +699,61 @@ namespace CppWeaving.Cpp2CS
             if (metas.TryGetValue(name, out result))
                 return result;
             return null;
+        }
+        // 按最外层逗号切分, 忽略字符串字面量和嵌套括号里的逗号.
+        static List<string> SplitTopLevel(string text, char separator)
+        {
+            var result = new List<string>();
+            int start = 0;
+            IterateMetaDepth(text, (pos, c) =>
+            {
+                if (c != separator)
+                    return true;
+                result.Add(text.Substring(start, pos - start));
+                start = pos + 1;
+                return true;
+            });
+            result.Add(text.Substring(start));
+            return result;
+        }
+        // SV_Attribute 支持数组形式: [A(...), B(...)], 只写一条时方括号可省.
+        static List<string> SplitAttributeTexts(string attrText)
+        {
+            var result = new List<string>();
+            var text = attrText.Trim();
+            if (text.Length >= 2 && text[0] == '[' && text[text.Length - 1] == ']')
+            {
+                text = text.Substring(1, text.Length - 2);
+                foreach (var i in SplitTopLevel(text, ','))
+                {
+                    var attr = i.Trim();
+                    if (attr.Length > 0)
+                        result.Add(attr);
+                }
+            }
+            else
+            {
+                result.Add(text);
+            }
+            return result;
+        }
+        // SV_Attribute 的 meta 值是一组 C# attribute 正文(不带方括号), 这里拆开后逐条输出成 [值].
+        public static void WriteUserAttributes(UCodeBase codeGen, UTypeBase type)
+        {
+            var attrs = type?.GetMeta(UProjectSettings.SV_Attribute);
+            if (string.IsNullOrEmpty(attrs))
+                return;
+            // 同一个 meta 写多行时按行依次处理.
+            foreach (var line in attrs.Split('\n'))
+            {
+                var text = line.Trim();
+                if (text.Length == 0)
+                    continue;
+                foreach (var attr in SplitAttributeTexts(text))
+                {
+                    codeGen.AddLine($"[{attr}]");
+                }
+            }
         }
         public static void WritePInvokeAttribute(UCodeBase codeGen, UTypeBase attrs)
         {

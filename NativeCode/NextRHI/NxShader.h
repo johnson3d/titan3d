@@ -30,18 +30,22 @@ namespace NxRHI
 			SBRT_AccelerationStructure = 2,
 	};
 
-	enum TR_ENUM()
+	// SV_Attribute: 值是原样落到 C# 胶水上的 attribute 数组, 每条输出成一个 [xxx] 行.
+	// 这里给生成的 C# 枚举带上 TtShaderDefine, ShaderCode.GetEnginePreprocessors 会据此
+	// 把枚举导出成 HLSL 常量 (EShaderType_SDT_PixelShader 之类), 于是 C++ / C# / HLSL
+	// 三端共用同一份 stage 定义, 不再各自抄一份数字.
+	enum TR_ENUM(SV_Attribute = [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "EShaderType")])
 		EShaderType
 	{
 		SDT_Unknown = 0,
-			SDT_VertexShader = 1,
-			SDT_PixelShader = (1 << 1),
-			SDT_ComputeShader = (1 << 2),
-			SDT_AmplificationShader = (1 << 3),
-			SDT_MeshShader = (1 << 4),
-			SDT_RayTracing = (1 << 5),
+		SDT_VertexShader = 1,
+		SDT_PixelShader = (1 << 1),
+		SDT_ComputeShader = (1 << 2),
+		SDT_AmplificationShader = (1 << 3),
+		SDT_MeshShader = (1 << 4),
+		SDT_RayTracing = (1 << 5),
 
-			SDT_AllStages = SDT_VertexShader | SDT_PixelShader | SDT_ComputeShader | SDT_AmplificationShader | SDT_MeshShader | SDT_RayTracing,
+		SDT_AllStages = SDT_VertexShader | SDT_PixelShader | SDT_ComputeShader | SDT_AmplificationShader | SDT_MeshShader | SDT_RayTracing,
 	};
 	
 	struct TR_CLASS()

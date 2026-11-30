@@ -1441,6 +1441,78 @@ void TraverseBvhClosest(StructuredBuffer<FGpuBvhNode> nodes, ...)  // ← X3000:
 保持原样 (改名会影响 git 历史与并行分支), 但 **不要把它们当作命名参照去拉新文件**。
 遇到需要动到这些文件的重构时可以顺手改名, 记得同步 `.projitems` (§8)。
 
+### 3.5 新建 shader 必须同时登记 `CoreShader.vcxitems` 与 `.filters`, 目录结构必须与磁盘一致
+
+**适用场景**: 在 `enginecontent/Shaders/` 下新增 / 移动 / 改名任何 `.compute` / `.cginc` / `.fx`。
+
+**强制规则**:
+
+1. **源清单**登记在 `enginecontent/Shaders/CoreShader.vcxitems`: 按文件所在子目录拼相对路径,
+   按字母序插入
+   `<None Include="$(MSBuildThisFileDirectory)<子目录>\<文件>" />`。
+2. **树形目录**登记在 `enginecontent/Shaders/CoreShader.vcxitems.filters`, 必须补**两处**:
+   - Filter 定义区追加目录节点 (含中间层, 如 `Ntc` / `ShadingEnv\Post`):
+     `<Filter Include="<子目录>"><UniqueIdentifier>{GUID}</UniqueIdentifier></Filter>`。
+     目录定义已存在则跳过, 不复用/不篡改别人的 GUID。
+   - 条目区追加带 Filter 的 None:
+     `<None Include="$(MSBuildThisFileDirectory)<子目录>\<文件>"><Filter><子目录></Filter></None>`。
+3. 目录名与磁盘**逐字一致** (大小写 + 反斜杠分隔符), 同一个文件在 vcxitems 与 filters 里的
+   相对路径必须完全相同。
+4. 移动 / 删除 shader 时两处同步改; 但**不得删除或移动别人手工登记的条目**, 需要清理时只提示
+   由登记者自己处理。
+
+**为什么必须遵守**: `CoreShader` 是 shared items project, **编译只读 `CoreShader.vcxitems`**,
+而**解决方案资源管理器里的树只读 `.filters`**, 两者互不推导:
+
+| 登记情况 | 现象 |
+|---|---|
+| 只写 `.filters`, 漏 `.vcxitems` | 文件能高亮/搜索, 但根本不参与工程构建 |
+| 只写 `.vcxitems`, 漏 `.filters` 的 `<Filter>` | 条目掉在 CoreShader **根节点**下, 看着像"子目录消失/文件被删" |
+| filters 里缺 `<Filter Include="...">` 定义 | VS 会按名字自动建目录, 但 Guid 不受控, 多人协作时 diff 抖动 |
+
+本仓库踩过: `Ntc\NtcCommon.cginc` / `Ntc\NtcProbe.cginc` 只登记了 vcxitems、没登记 filters,
+结果在解决方案资源管理器里直接挂在 CoreShader 根下, 被误判为"Ntc 目录被删"。
+
+**正例**:
+
+```xml
+<!-- CoreShader.vcxitems -->
+<None Include="$(MSBuildThisFileDirectory)Ntc\NtcCommon.cginc" />
+<None Include="$(MSBuildThisFileDirectory)Ntc\NtcProbe.cginc" />
+```
+
+```xml
+<!-- CoreShader.vcxitems.filters: 定义区 -->
+<Filter Include="Ntc">
+  <UniqueIdentifier>{6b0d9f2e-3c41-4a7b-8f58-2d1c9e0a7b34}</UniqueIdentifier>
+</Filter>
+
+<!-- CoreShader.vcxitems.filters: 条目区 -->
+<None Include="$(MSBuildThisFileDirectory)Ntc\NtcCommon.cginc">
+  <Filter>Ntc</Filter>
+</None>
+<None Include="$(MSBuildThisFileDirectory)Ntc\NtcProbe.cginc">
+  <Filter>Ntc</Filter>
+</None>
+```
+
+**反例**:
+
+```xml
+<!-- ❌ 只写了 vcxitems, filters 里没有 Ntc 的定义和条目 → 两个 cginc 掉在 CoreShader 根下 -->
+<None Include="$(MSBuildThisFileDirectory)Ntc\NtcCommon.cginc" />
+```
+
+**自检清单**:
+
+- [ ] `CoreShader.vcxitems` 有对应的 `<None Include>` 条目?
+- [ ] `CoreShader.vcxitems.filters` 的**定义区**有该目录的 `<Filter Include>`?
+- [ ] `CoreShader.vcxitems.filters` 的**条目区**有该文件的 `<None>` + `<Filter>`?
+- [ ] 两处相对路径是否完全一致 (大小写 / 反斜杠)?
+- [ ] `[xml](Get-Content enginecontent\Shaders\CoreShader.vcxitems.filters -Raw)` 能解析通过?
+- [ ] VS 重新加载 CoreShader 工程后, 文件是否出现在正确的子目录下?
+
+
 
 
 | target | 性质 | 典型用途 | 反例 |

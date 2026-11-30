@@ -61,6 +61,9 @@ namespace CppWeaving.Cpp2CS
             {
                 AddLine($"[System.Flags]");
             }
+            // TR_ENUM(SV_Attribute = ...): meta 值原样作为 C# attribute 输出(如 TtShaderDefine),
+            // 与 attribute 种类无关, 新增 attribute 不用再改生成器.
+            UTypeManager.WriteUserAttributes(this, mClass);
             AddLine($"public enum {mClass.Name}");
             PushBrackets();
             {

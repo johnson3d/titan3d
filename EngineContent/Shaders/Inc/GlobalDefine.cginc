@@ -8,10 +8,10 @@
 #define RHI_MTL 4
 #define RHI_VK 5
 
-//ShaderStage
-#define ShaderStage_VS 0
-#define ShaderStage_PS 1
-#define ShaderStage_CS 2
+//ShaderStage: 具体值由 HLSLCompiler.cs 按 EShaderType 注入 (见 ShaderStage 宏), 配套的
+// EShaderType_SDT_XXX 常量由 @engine_preprocessors.cginc 从 C# 的 EShaderType 导出,
+// shader 里统一写 #if ShaderStage == EShaderType_SDT_PixelShader.
+// 不要再手写 ShaderStage_VS/PS/CS 常量: 它们与 EShaderType 的位标志 (1/2/4/8/16/32) 不是同一套值.
 
 //MTL_NORMAL_MODE
 #define MTL_NORMAL 1
