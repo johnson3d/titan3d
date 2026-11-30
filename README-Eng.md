@@ -6,6 +6,12 @@
 >
 > Full feature matrix, roadmap, and design-philosophy comparison: → **[Documents/engine/RenderGraph.Industry.Compare.md](Documents/engine/RenderGraph.Industry.Compare.md)**
 
+> **Hitting a concrete usage question? Check [Documents/Index.md](Documents/Index.md) first.**
+>
+> It is the single entry point for the engine documentation: startup parameters and engine configuration, every editor panel (ContentBrowser / LogWatcher console commands / CpuProfiler / GpuProfiler / MemProfiler / ClrProfiler / PIEController / TitanCMD / CookManager / Android packaging), the built-in asset editors (Texture / Material / Scene / UI / Prefab / particles / RenderGraph...), rendering-feature and architecture documents, and the tutorials - all indexed there by section.
+>
+> This README only answers two things: **why use TitanEngine** and **how to build and launch it**.
+
 # Compilation and Runtime Environment
 - Titan3D Launches!
 - ![Overview](Documents/picture/main_edtor.png)
@@ -138,7 +144,7 @@ All rendering pipelines are configured through node connections. Therefore, don'
 3. Debug working directory: $(SolutionDir)binaries\
 4. NativeDLL= only takes effect when the jscfg sets NativeDll=auto; otherwise cache\config\engine.jscfg wins, and that same value selects the native configuration at build time, so recompile native after changing it
 5. NativeMem=0 disables the native memory profiler (on by default); UseRenderDoc / HasDebugLayer and friends are jscfg switches
-6. For runtime and debugging, read [**Engine Configuration and Editor Usage Documentation**](Documents/Index.md)
+6. For runtime, debugging and every editor feature, read **[Engine Configuration and Editor Usage Documentation](Documents/Index.md)** (the documentation entry point - check it first for usage questions)
 7. For unexpected IO-related crashes/exceptions, try deleting local cache directory
 
 # Developer Notes
@@ -146,13 +152,9 @@ All rendering pipelines are configured through node connections. Therefore, don'
 2. [Common Code Snippets](CodeLib.md)
 3. **New C++ Bricks must have corresponding macros added** - otherwise C# won't find C++ functions (see Note 2)
 
-# Console Programs
-## Special Parameters
-- 1. ExeCmd=Command to execute
-- 2. ExtraCmd={n} where n determines the number of console input parameters after launch
+# Console and command-line tools
+The command-line entry point (`binaries\net10.0\TitanCMD.exe`) is not documented here: its common parameters (`CookCfg=` / `ExeCmd=` / `ExtraCmd=` / `NativeDLL=`), the command list and per-command details (`SaveAsLastest`, `Cook`, `CookServer`, `RunTests`, the long-running service commands such as `StartRootServer`/`StartLoginServer`, `macross-patch`, `eval`), the command lifecycle and how to add a command all live in **[TitanCMD command-line tool](Documents/editor/TitanCMD.md)**, which is the authoritative document
+- Only two prerequisites are easy to trip over: the working directory must be `binaries` (or `binaries\net10.0`) or the native set cannot be located, and `NativeDLL=` must match the managed build you are running
 
-## Save Assets to Latest Version
-- Resolves MetaVersion explosion by saving specified assets to latest version:
-
-## License
+# License
 - Licensed under [LGPL v3](LICENSE.md)

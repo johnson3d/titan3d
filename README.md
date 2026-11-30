@@ -8,6 +8,12 @@
 >
 > 完整对照表 / 演进路线图 / 设计哲学对比见 → **[Documents/engine/RenderGraph.Industry.Compare.md](Documents/engine/RenderGraph.Industry.Compare.md)**
 
+> **遇到具体使用问题，先查 → [Documents/Index.md](Documents/Index.md)**
+>
+> 这是引擎文档的总入口：启动参数与引擎配置、编辑器各面板（ContentBrowser / LogWatcher 控制台命令 / CpuProfiler / GpuProfiler / MemProfiler / ClrProfiler / PIEController / TitanCMD / CookManager / Android 打包）、内置资产编辑器（Texture / Material / Scene / UI / Prefab / 粒子 / RenderGraph…）、渲染特性与架构文档、基础教程，全部在这里分节索引。
+>
+> 本 README 只回答两件事：**为什么用 TitanEngine**，以及**怎么把它编译起来并跑起来**。
+
 # 编译运行环境
 - Titan3D 启动！
 - ![总览图](Documents/picture/main_edtor.png)
@@ -126,32 +132,22 @@
 - - dotnet.sh msbuild Module/Engine.Mac/Engine.Mac.csproj -t:TitanRunDataCopyerStage -p:Configuration=Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true -p:TitanRoot=$PWD/：SkipTitanCodeGen 会顺带关掉自动反射阶段，必须显式跑，否则运行时 PreInitEngine 找不到 DataCopyer
 - 验证现状：原生 + Engine.Mac + TitanCMD + DataCopyer 已在 Apple Silicon 真机通过（Core.Mac\smoke_titancmd.sh 连续 exit 0，日志 cache\mac_titancmd_smoke.log），MainEditor 窗口/GPU 与 Release 配置尚未验证；完整台账与排障见 Core.Mac\VALIDATION.md
 - VS Code：.vscode\tasks.json 的 Titan: ... (Mac) 任务与 launch.json 的 lldb/coreclr 配置走同一套入口，MainEditor 用 content/config/engineconfig_mac_vk.jscfg，工作目录 binaries/net10.0
+## 升级 CppWeavingTools 工具链
+- 升级 libclang：改 Directory.Packages.props 里的 ClangSharp / libclang.runtime.win-x64 / libClangSharp.runtime.win-x64 版本（macOS 对应 osx-arm64 包），并同步 BuildScript\common\dependencies.json 的 managedNuGetPackages 版本，随工具输出到 binaries\Tools\<TFM>\runtimes\win-x64\native
 # 调试与运行
 1. 设置MainEditor为当前项目
 2. 调试命令行参数为config=$(SolutionDir)content\config\engineconfig_windows_dx12.jscfg NativeDLL=debug（已写入 Module\MainEditor\Properties\launchSettings.json，并开启 nativeDebugging）
 3. 调试工作目录为$(SolutionDir)binaries\
 4. NativeDll=auto 时命令行的 NativeDLL= 才生效，否则以 cache\config\engine.jscfg 的 NativeDll 为准——它同时也是编译期 native 配置的来源，改了它要重新编 native
 5. NativeMem=0 关闭原生内存分析（默认开启）；UseRenderDoc / HasDebugLayer 等开关在 jscfg 里配置
-6. 运行与调试，请阅读[**引擎配置与编辑器使用文档**](Documents/Index.md)。
+6. 运行与调试、以及所有编辑器功能的使用方法，请阅读 **[引擎配置与编辑器使用文档](Documents/Index.md)**（文档总入口，遇到使用问题先查这里）。
 7. 遇到一些奇怪IO相关Crash或者异常，可以尝试删除本地cache目录
 # 开发者注意事项
 1. 不要提交大文件(20M以上)，避免lfs使用
 2. [常用代码](CodeLib.md)
 3. **新增加了C++的Bricks一定要记得添加对应宏**，否则会C#找不到C++函数，方法参阅注意事项2
-# 控制台程序
-## 特殊参数
-- 1.ExeCmd=决定执行的命令
-- 2.ExtraCmd={n}这个n是确定启动后，控制台可以输入的参数个数
-## 保存资产到最新
-- 保存指定资产到最新版本，解决MetaVersion爆炸问题
-ExeCmd=SaveAsLastest AssetType=Scene+Mesh+Material+MaterialInst+Texture CookCfg=\$(SolutionDir)content\config\engineconfig_windows_cook.jscfg 
-## 启动Root服务器
-- 方法1：ExeCmd=StartRootServer CookCfg=\$(SolutionDir)content\config\engineconfig_windows_rootserver.jscfg 
-- 方法2：ExtraCmd=1 CookCfg=$(SolutionDir)content\config\engineconfig_windows_rootserver.jscfg 在控制台输入ExeCmd=StartRootServer
-## 启动Login服务器
-- 方法1：ExeCmd=StartLoginServer CookCfg=\$(SolutionDir)content\config\engineconfig_windows_rootserver.jscfg 
-- 方法2：ExtraCmd=1 CookCfg=$(SolutionDir)content\config\engineconfig_windows_rootserver.jscfg 在控制台输入ExeCmd=StartLoginServer
-## 升级CppWeavingTools
-- 升级 libclang：改 Directory.Packages.props 里的 ClangSharp / libclang.runtime.win-x64 / libClangSharp.runtime.win-x64 版本（macOS 对应 osx-arm64 包），并同步 BuildScript/common/dependencies.json 的 managedNuGetPackages 版本，随工具输出到 binaries\Tools\<TFM>\runtimes\win-x64\native
-## 授权许可证
+# 控制台与命令行工具
+命令行入口（`binaries\net10.0\TitanCMD.exe`）不在这份文件里展开，其通用参数（`CookCfg=` / `ExeCmd=` / `ExtraCmd=` / `NativeDLL=`）、命令一览与各自细节（`SaveAsLastest`、`Cook`、`CookServer`、`RunTests`、`StartRootServer`/`StartLoginServer` 等常驻服务命令、`macross-patch`、`eval`）、命令生命周期与新增命令的方法，统一以 **[TitanCMD 命令行工具](Documents/editor/TitanCMD.md)** 为权威文档
+- 只有两条前置最容易踩：工作目录必须是 `binaries`（或 `binaries\net10.0`），否则定位不到 native 集；`NativeDLL=` 要与当前托管产物同步
+# 授权许可证
 - 采用[LGPL v3 许可](LICENSE.md)
