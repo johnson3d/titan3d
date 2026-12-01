@@ -88,12 +88,25 @@ namespace EngineNS.Profiler.Trace
         }
         public override void Write(IO.IWriter writer)
         {
-            writer.Write(Profiler.TimeScopeManager.AllThreadInstance.Count);
-            foreach (var i in Profiler.TimeScopeManager.AllThreadInstance)
+            // 先取线程表快照: 任何新线程首次进入某个 scope 时, TimeScopeManager 构造函数会往
+            // AllThreadInstance 追加元素, 锁外直接遍历会抛 "Collection was modified"
+            List<Profiler.TimeScopeManager> managers;
+            lock (Profiler.TimeScopeManager.AllThreadInstance)
+            {
+                managers = new List<Profiler.TimeScopeManager>(Profiler.TimeScopeManager.AllThreadInstance);
+            }
+            writer.Write(managers.Count);
+            foreach (var i in managers)
             {
                 writer.Write(i.ThreadName);
-                writer.Write(i.Scopes.Count);
-                foreach (var s in i.Scopes)
+                // Scopes 会被目标线程自己的 GetTimeScope 与 UpdateAllInstance 并发写入, 同样要快照
+                List<KeyValuePair<string, Profiler.TimeScope>> scopes;
+                lock (i.ScopesLock)
+                {
+                    scopes = new List<KeyValuePair<string, Profiler.TimeScope>>(i.Scopes);
+                }
+                writer.Write(scopes.Count);
+                foreach (var s in scopes)
                 {
                     writer.Write(s.Value.GetName());
                     writer.Write(s.Value.GetFriendName());

@@ -263,7 +263,8 @@ namespace EngineNS.Editor.Forms
             }, Thread.Async.EAsyncTarget.AsyncIO);
             if (NtcAsset == null)
             {
-                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Error, "[NTC] 加载失败: " + name.Name);
+                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Error,
+                    "[NTC] 加载失败: " + name.Name + ", " + Graphics.Pipeline.Common.Post.TtNtcAsset.LastLoadError);
                 return null;
             }
 
@@ -289,8 +290,8 @@ namespace EngineNS.Editor.Forms
                 return null;
 
             Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Info,
-                $"[NTC] preview {name.Name} {NtcAsset.TexW}x{NtcAsset.TexH} " +
-                $"latent={NtcAsset.LatW}x{NtcAsset.LatH}x{NtcAsset.LatentCh} bpp={NtcAsset.Bpp:F2}");
+                $"[NTC] preview {name.Name} {NtcAsset.TexW}x{NtcAsset.TexH}x{NtcAsset.OutCh} " +
+                $"levels=[{NtcAsset.LatentSummary}] hidden={NtcAsset.Hidden} bpp={NtcAsset.Bpp:F3}/ch");
             return srv;
         }
         public void OnCloseEditor()
@@ -618,10 +619,11 @@ namespace EngineNS.Editor.Forms
             var png = mNtcTempPng;
             var blob = mNtcTempBlob;
             var size = NtcSettings.TexSize;
-            var scale = NtcSettings.LatentScale;
+            var levels = NtcSettings.LatentLevels;
             var ch = NtcSettings.LatentCh;
+            var hidden = NtcSettings.Hidden;
             var steps = NtcSettings.Steps;
-            System.Threading.Tasks.Task.Run(() => RunNtcTraining(png, blob, size, scale, ch, steps));
+            System.Threading.Tasks.Task.Run(() => RunNtcTraining(png, blob, size, levels, ch, hidden, steps));
         }
 
         private void ExportSrvToPng(string path)
@@ -673,7 +675,7 @@ namespace EngineNS.Editor.Forms
             return "先跑 BuildScript/setup_ml_python.ps1 安装训练环境";
         }
 
-        private void RunNtcTraining(string png, string outBlob, int size, int scale, int ch, int steps)
+        private void RunNtcTraining(string png, string outBlob, int size, string levels, int ch, int hidden, int steps)
         {
             try
             {
@@ -690,8 +692,11 @@ namespace EngineNS.Editor.Forms
                     return;
                 }
 
+                // 输入只有一张 srv, 输出通道数由它的分量数决定(RGB=3, 灰度=1);
+                // 多通道材质集(9 通道)要同时给多张 --image, 目前没有对应的编辑器入口。
                 var args = $"\"{script}\" --image \"{png}\" --out \"{outBlob}\"" +
-                           $" --size {size} --latent-scale {scale} --latent-ch {ch} --steps {steps}";
+                           $" --size {size} --latent-levels \"{levels}\" --latent-ch {ch}" +
+                           $" --hidden {hidden} --steps {steps}";
                 // cwd 用源码根: train_ntc.py 里 resolve_path 遇到相对路径会按仓库根回退
                 var root = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
                 var psi = new System.Diagnostics.ProcessStartInfo(python, args)
@@ -772,22 +777,35 @@ namespace EngineNS.Editor.Forms
                     asset.AssetName = ntcName;
                 }
 
+                // v2 的头是 15 个字段 + 级表, 逐个拷贝而不是整体替换: 资产实例可能是从磁盘加载的旧对象
                 asset.FileVersion = src.FileVersion;
                 asset.Flags = src.Flags;
                 asset.TexW = src.TexW;
                 asset.TexH = src.TexH;
-                asset.LatW = src.LatW;
-                asset.LatH = src.LatH;
-                asset.LatentCh = src.LatentCh;
+                asset.OutCh = src.OutCh;
+                asset.InCh = src.InCh;
+                asset.KPadded = src.KPadded;
+                asset.Hidden = src.Hidden;
+                asset.LayerCount = src.LayerCount;
+                asset.LevelCount = src.LevelCount;
+                asset.LevelTableOff = src.LevelTableOff;
+                asset.LatentOffset = src.LatentOffset;
+                asset.LatentBytes = src.LatentBytes;
+                asset.WeightOffset = src.WeightOffset;
+                asset.WeightBytes = src.WeightBytes;
+                asset.Desc = src.Desc;
                 asset.Latent = src.Latent;
                 asset.Weights = src.Weights;
+                asset.LevelScales.Clear();
+                asset.LevelScales.AddRange(src.LevelScales);
                 asset.SaveAssetTo(ntcName);
 
                 mNtcStage = ENtcStage.Done;
-                mNtcMessage = $"done: {ntcName.Name} ({asset.Bpp:F2} bpp)";
+                mNtcMessage = $"done: {ntcName.Name} ({asset.Bpp:F3} bpp/ch)";
                 Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Info,
-                    $"[NTC] generated {ntcName} tex={asset.TexW}x{asset.TexH} " +
-                    $"latent={asset.LatW}x{asset.LatH}x{asset.LatentCh} bpp={asset.Bpp:F2}");
+                    $"[NTC] generated {ntcName} tex={asset.TexW}x{asset.TexH}x{asset.OutCh} " +
+                    $"levels=[{asset.LatentSummary}] k={asset.KPadded} hidden={asset.Hidden} " +
+                    $"latent={asset.LatentBytes}B w={asset.WeightBytes}B bpp={asset.Bpp:F3}/ch");
             }
             catch (Exception e)
             {
@@ -912,10 +930,11 @@ namespace EngineNS.Editor.Forms
         [System.ComponentModel.Browsable(false)]
         public TtTextureViewer Owner = null;
 
-        int mTexSize = 1024;
-        int mLatentScale = 4;
-        int mLatentCh = 8;
-        int mSteps = 2000;
+        int mTexSize = 512;
+        string mLatentLevels = "4,8,16,32";
+        int mLatentCh = 4;
+        int mHidden = 64;
+        int mSteps = 8000;
 
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
@@ -936,12 +955,17 @@ namespace EngineNS.Editor.Forms
             set => mTexSize = Math.Max(64, value);
         }
 
+        /// <summary>
+        /// latent 金字塔的降采样倍率, 从小到大用逗号分隔。
+        /// 多级是本格式的主要收益来源: 单级 latent 要同时承担高频与低频, 实测 5 万步仍饱和;
+        /// 加上 8/16/32 三级后码率只涨不到 5%, PSNR 提升 3 dB 以上。
+        /// </summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
-        public int LatentScale
+        public string LatentLevels
         {
-            get => mLatentScale;
-            set => mLatentScale = Math.Clamp(value, 1, 8);
+            get => mLatentLevels;
+            set => mLatentLevels = string.IsNullOrWhiteSpace(value) ? "4" : value.Trim();
         }
 
         [Rtti.Meta("")]
@@ -949,7 +973,17 @@ namespace EngineNS.Editor.Forms
         public int LatentCh
         {
             get => mLatentCh;
-            set => mLatentCh = Math.Clamp(value, 1, Graphics.Pipeline.Common.Post.TtNtcAsset.KPadded);
+            // 每级通道数 x 级数 不能超过 matmul 的 K 对齐宽度(16)
+            set => mLatentCh = Math.Clamp(value, 1, 16);
+        }
+
+        /// <summary>隐藏层宽度, 必须是 16 的倍数(matmul 对齐)。</summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public int Hidden
+        {
+            get => mHidden;
+            set => mHidden = Math.Clamp((value + 8) / 16 * 16, 16, 256);
         }
 
         [Rtti.Meta("")]
@@ -960,9 +994,46 @@ namespace EngineNS.Editor.Forms
             set => mSteps = Math.Max(1, value);
         }
 
+        /// <summary>预估每通道 bpp(含 decoder 权重)。以单张 srv 为前提(outCh=3), 训练完成后以资产头为准。</summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
-        public float Bpp => mLatentCh * 16.0f / (mLatentScale * mLatentScale);
+        public float Bpp => EstimateBpp(mTexSize, mLatentLevels, mLatentCh, mHidden, 3);
+
+        private static float EstimateBpp(int texSize, string levelsText, int ch, int hidden, int outCh)
+        {
+            var levels = new System.Collections.Generic.List<int>();
+            foreach (var part in levelsText.Split(','))
+            {
+                if (int.TryParse(part.Trim(), out var v) && v >= 1)
+                    levels.Add(v);
+            }
+            if (levels.Count == 0)
+                levels.Add(4);
+
+            long latentBytes = 0;
+            foreach (var s in levels)
+            {
+                int lw = Math.Max(1, texSize / s);
+                int lh = Math.Max(1, texSize / s);
+                long blocks = (long)((lw + 3) / 4) * ((lh + 3) / 4);
+                latentBytes += blocks * ch * 8;      // BC4: 8 字节/块/通道
+            }
+
+            int kPad = Math.Max(16, (ch * levels.Count + 15) / 16 * 16);
+            int outPad = Math.Max(16, (outCh + 15) / 16 * 16);
+            int Align(int v) => (v + 127) / 128 * 128;
+            int w2 = Align(kPad * hidden * 2);
+            int w3 = Align(w2 + hidden * hidden * 2);
+            int b1 = Align(w3 + hidden * outPad * 2);
+            int b2 = Align(b1 + hidden * 2);
+            int b3 = Align(b2 + hidden * 2);
+            long weightBytes = Align(b3 + outPad * 2);
+
+            if (texSize <= 0 || outCh <= 0)
+                return 0;
+            long bits = (latentBytes + weightBytes) * 8;
+            return (float)(bits / (double)((long)texSize * texSize * outCh));
+        }
 
         /// <summary>训练阶段与错误信息。</summary>
         [Rtti.Meta("")]

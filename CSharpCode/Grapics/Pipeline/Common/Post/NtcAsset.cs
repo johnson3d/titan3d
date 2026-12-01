@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using EngineNS.NxRHI;
 
 namespace EngineNS.Graphics.Pipeline.Common.Post
@@ -33,15 +34,18 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
     }
 
     /// <summary>
-    /// NTC(神经纹理压缩)资产.
+    /// NTC(神经纹理压缩)资产, 格式 v2.
     ///
     /// 磁盘格式是引擎标准的 xnd, 三个 attribute:
-    ///   Desc    : 7 个 u32, 与 ntc_format.py 的 64 字节头同序
-    ///   Latent  : latW*latH*latentCh 个 fp16 位模式, 行主序, texel 内通道连续
-    ///   Weights : 832 个 fp16 位模式, 按 W1/W2/W3/b1/b2/b3 顺序拼接(WEIGHT_BYTES=1664)
+    ///   Desc    : 128 字节头 + levelCount*16 字节级表, 与 ntc_format.py 的布局逐字节相同
+    ///   Latent  : 各级 BC4 字节流按级顺序拼接(级内通道优先), 长度 = 头里的 LatentBytes
+    ///   Weights : fp16 权重流, 长度 = 头里的 WeightBytes
     ///
-    /// GPU 侧仍然消费 ntc_format.py 定义的连续 blob(头 + latent + weights), 由 BuildBlob() 现场拼出来,
-    /// 所以 shader 与 CPU 参考解码都不用知道磁盘上是 xnd.
+    /// GPU 侧仍然消费 ntc_format.py 定义的连续 blob, 由 BuildBlob() 按头里的偏移现场拼出来。
+    /// 磁盘上的分段只是为了让资产可在编辑器里检视, 不代表 GPU 的读取方式。
+    ///
+    /// 与 v1 的差别: latent 从裸 fp16 改为 BC4 块压缩(码率 1/4), 单级改多级金字塔,
+    /// 输出通道从固定 3 改为可变。v1 文件遇到 NTC1 magic 会直接报错要求重新导出。
     /// </summary>
     [Rtti.Meta("")]
     [IO.AssetCreateMenu(MenuName = "NTC")]
@@ -50,42 +54,34 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
         public const string AssetExt = ".ntc";
 
         // ---- 与 Module/MachineLearning/NTC/ntc_format.py 逐字节一致的常量 ----
-        public const int HeaderBytes = 64;
+        public const int HeaderBytes = 128;
+        public const int LevelEntryBytes = 16;
         public const int LatentAlign = 128;
         public const int WeightAlign = 128;
-        public const int KPadded = 16;
-        public const int Hidden = 16;
-        public const int OutCh = 3;
-        public const int LayerCount = 3;
+        public const int MaxLevels = 8;             // levelTable 的数组上界, 只用于 UI 显示
 
         public const int OffMagic = 0;
         public const int OffVersion = 4;
         public const int OffFlags = 8;
         public const int OffTexW = 12;
         public const int OffTexH = 16;
-        public const int OffLatW = 20;
-        public const int OffLatH = 24;
-        public const int OffLatentCh = 28;
-        public const int OffKPadded = 32;
-        public const int OffHidden = 36;
-        public const int OffOutCh = 40;
-        public const int OffLayerCount = 44;
+        public const int OffOutCh = 20;
+        public const int OffInCh = 24;
+        public const int OffKPadded = 28;
+        public const int OffHidden = 32;
+        public const int OffLayerCount = 36;
+        public const int OffLevelCount = 40;
+        public const int OffLevelTableOff = 44;
         public const int OffLatentOff = 48;
         public const int OffLatentBytes = 52;
         public const int OffWeightOff = 56;
         public const int OffWeightBytes = 60;
 
-        public const int WeightW1 = 0;
-        public const int WeightW2 = 512;
-        public const int WeightW3 = 1024;
-        public const int WeightB1 = 1536;
-        public const int WeightB2 = 1568;
-        public const int WeightB3 = 1600;
-        public const int WeightBytes = 1664;
+        public const uint MagicV2 = 0x3243544E;     // 'NTC2' 小端
 
         // ---- xnd 布局 ----
         private const string XndRootName = "TtNtcAsset";
-        private const uint XndVersion = 1;
+        private const uint XndVersion = 2;
         private const string AttrDesc = "Desc";
         private const string AttrLatent = "Latent";
         private const string AttrWeights = "Weights";
@@ -110,10 +106,11 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
         }
         #endregion
 
+        #region 头字段
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
         [System.ComponentModel.ReadOnly(true)]
-        public uint FileVersion { get; set; } = 1;
+        public uint FileVersion { get; set; } = 2;
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
         [System.ComponentModel.ReadOnly(true)]
@@ -126,24 +123,65 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
         [System.ComponentModel.Category("NTC")]
         [System.ComponentModel.ReadOnly(true)]
         public uint TexH { get; set; }
+        /// <summary>解码输出的通道数(一套材质的 RGB+N+mask...), 由训练时输入的图决定。</summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
         [System.ComponentModel.ReadOnly(true)]
-        public uint LatW { get; set; }
+        public uint OutCh { get; set; }
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
         [System.ComponentModel.ReadOnly(true)]
-        public uint LatH { get; set; }
+        public uint InCh { get; set; }
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
         [System.ComponentModel.ReadOnly(true)]
-        public uint LatentCh { get; set; }
+        public uint KPadded { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint Hidden { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint LayerCount { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint LevelCount { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint LevelTableOff { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint LatentOffset { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint LatentBytes { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint WeightOffset { get; set; }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public uint WeightBytes { get; set; }
+        #endregion
 
-        /// <summary>latW*latH*latentCh 个 fp16 位模式.</summary>
-        public ushort[] Latent;
-        /// <summary>WeightBytes/2 个 fp16 位模式, 段内偏移见 WeightW1..WeightB3.</summary>
-        public ushort[] Weights;
+        /// <summary>128 字节头 + levelCount*16 字节级表, 原样保存以便 BuildBlob 直接拷贝。</summary>
+        public byte[] Desc;
+        /// <summary>各级 BC4 字节流按级顺序拼接。</summary>
+        public byte[] Latent;
+        /// <summary>fp16 权重流。</summary>
+        public byte[] Weights;
 
+        /// <summary>每级 latent 的降采样倍率, 仅用于显示。</summary>
+        [System.ComponentModel.Browsable(false)]
+        public List<uint> LevelScales { get; } = new List<uint>();
+
+        /// <summary>每通道每像素的比特数(含 decoder 权重, 摊到全部输出通道)。</summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
         [System.ComponentModel.ReadOnly(true)]
@@ -151,100 +189,118 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
         {
             get
             {
-                if (LatW == 0 || LatH == 0)
+                if (TexW == 0 || TexH == 0 || OutCh == 0 || Latent == null)
                     return 0;
-                var scale = TexW / (double)LatW;
-                return (float)(LatentCh * 16.0 / (scale * scale));
+                long bits = (long)Latent.Length * 8 + (Weights != null ? (long)Weights.Length * 8 : 0);
+                return (float)(bits / (double)(TexW * TexH * OutCh));
             }
         }
 
-        private static int AlignUp(int value, int alignment)
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        [System.ComponentModel.ReadOnly(true)]
+        public string LatentSummary
+        {
+            get
+            {
+                if (LevelScales.Count == 0)
+                    return "-";
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < LevelScales.Count; i++)
+                {
+                    if (i > 0)
+                        sb.Append(',');
+                    sb.Append(LevelScales[i]);
+                }
+                return sb.ToString();
+            }
+        }
+
+        public static int AlignUp(int value, int alignment)
         {
             return (value + alignment - 1) / alignment * alignment;
         }
 
         /// <summary>
-        /// 拼出 GPU/CPU 解码双方共用的连续 blob (头 64B + 128 对齐的 latent + 128 对齐的 weights).
-        /// 与 ntc_format.build_ntc 的输出逐字节相同, shader 直接按字节偏移读.
+        /// 拼出 GPU/CPU 解码双方共用的连续 blob。
+        /// 与 ntc_format.build_ntc 的输出逐字节相同, shader 直接按字节偏移读。
+        /// Desc 里已经带了正确的 latent/weight 偏移, 所以这里只做三段拼接。
         /// </summary>
         public byte[] BuildBlob()
         {
-            if (Latent == null || Weights == null)
+            if (Desc == null || Latent == null || Weights == null)
+                return null;
+            if (Desc.Length < HeaderBytes)
                 return null;
 
-            int latentOff = AlignUp(HeaderBytes, LatentAlign);
-            int latentBytes = Latent.Length * sizeof(ushort);
-            int weightOff = AlignUp(latentOff + latentBytes, WeightAlign);
+            int latentOff = (int)BitConverter.ToUInt32(Desc, OffLatentOff);
+            int weightOff = (int)BitConverter.ToUInt32(Desc, OffWeightOff);
+            if (latentOff < Desc.Length || weightOff < latentOff)
+                return null;
 
-            var blob = new byte[weightOff + WeightBytes];
-            blob[OffMagic + 0] = (byte)'N';
-            blob[OffMagic + 1] = (byte)'T';
-            blob[OffMagic + 2] = (byte)'C';
-            blob[OffMagic + 3] = (byte)'1';
-
-            void U32(int ofs, uint v)
-            {
-                blob[ofs + 0] = (byte)(v & 0xFF);
-                blob[ofs + 1] = (byte)((v >> 8) & 0xFF);
-                blob[ofs + 2] = (byte)((v >> 16) & 0xFF);
-                blob[ofs + 3] = (byte)((v >> 24) & 0xFF);
-            }
-            U32(OffVersion, FileVersion);
-            U32(OffFlags, Flags);
-            U32(OffTexW, TexW);
-            U32(OffTexH, TexH);
-            U32(OffLatW, LatW);
-            U32(OffLatH, LatH);
-            U32(OffLatentCh, LatentCh);
-            U32(OffKPadded, KPadded);
-            U32(OffHidden, Hidden);
-            U32(OffOutCh, OutCh);
-            U32(OffLayerCount, LayerCount);
-            U32(OffLatentOff, (uint)latentOff);
-            U32(OffLatentBytes, (uint)latentBytes);
-            U32(OffWeightOff, (uint)weightOff);
-            U32(OffWeightBytes, WeightBytes);
-
-            Buffer.BlockCopy(Latent, 0, blob, latentOff, latentBytes);
-            Buffer.BlockCopy(Weights, 0, blob, weightOff, WeightBytes);
+            var blob = new byte[weightOff + Weights.Length];
+            Buffer.BlockCopy(Desc, 0, blob, 0, Desc.Length);
+            Buffer.BlockCopy(Latent, 0, blob, latentOff, Math.Min(Latent.Length, blob.Length - latentOff));
+            Buffer.BlockCopy(Weights, 0, blob, weightOff, Math.Min(Weights.Length, blob.Length - weightOff));
             return blob;
         }
 
-        /// <summary>从 ntc_format.build_ntc 产出的 blob 导入(训练脚本的产物就是它).</summary>
+        /// <summary>从 ntc_format.build_ntc 产出的 blob 导入(训练脚本的产物就是它)。</summary>
         public static TtNtcAsset FromBlob(byte[] data)
         {
             if (data == null || data.Length < HeaderBytes)
                 throw new InvalidOperationException("NTC blob 太短");
-            if (data[OffMagic + 0] != 'N' || data[OffMagic + 1] != 'T' ||
-                data[OffMagic + 2] != 'C' || data[OffMagic + 3] != '1')
-                throw new InvalidOperationException("不是 NTC1 文件");
+            uint magic = BitConverter.ToUInt32(data, OffMagic);
+            if (magic == 0x3143544E)                    // 'NTC1'
+                throw new InvalidOperationException("这是 v1 格式的 .ntc, 已不再支持; 请用新版 train_ntc.py 重新导出");
+            if (magic != MagicV2)
+                throw new InvalidOperationException($"不是 NTC2 文件 (magic=0x{magic:X8})");
 
-            uint U32(int ofs) => (uint)(data[ofs] | (data[ofs + 1] << 8) | (data[ofs + 2] << 16) | (data[ofs + 3] << 24));
+            uint U32(int ofs) => BitConverter.ToUInt32(data, ofs);
 
             var result = new TtNtcAsset();
             result.FileVersion = U32(OffVersion);
             result.Flags = U32(OffFlags);
             result.TexW = U32(OffTexW);
             result.TexH = U32(OffTexH);
-            result.LatW = U32(OffLatW);
-            result.LatH = U32(OffLatH);
-            result.LatentCh = U32(OffLatentCh);
+            result.OutCh = U32(OffOutCh);
+            result.InCh = U32(OffInCh);
+            result.KPadded = U32(OffKPadded);
+            result.Hidden = U32(OffHidden);
+            result.LayerCount = U32(OffLayerCount);
+            result.LevelCount = U32(OffLevelCount);
+            result.LevelTableOff = U32(OffLevelTableOff);
+            result.LatentOffset = U32(OffLatentOff);
+            result.LatentBytes = U32(OffLatentBytes);
+            result.WeightOffset = U32(OffWeightOff);
+            result.WeightBytes = U32(OffWeightBytes);
 
-            int latentOff = (int)U32(OffLatentOff);
-            int latentBytes = (int)U32(OffLatentBytes);
-            int weightOff = (int)U32(OffWeightOff);
-
-            if (latentOff + latentBytes > data.Length || weightOff + WeightBytes > data.Length)
-                throw new InvalidOperationException("NTC 文件长度与头部声明不符");
-            if (result.LatentCh == 0 || result.LatW == 0 || result.LatH == 0)
+            if (result.FileVersion != 2)
+                throw new InvalidOperationException($"NTC 头版本 {result.FileVersion} != 2");
+            if (result.TexW == 0 || result.TexH == 0 || result.OutCh == 0 || result.LevelCount == 0)
                 throw new InvalidOperationException("NTC 头部尺寸非法");
-            if (latentBytes != (int)(result.LatW * result.LatH * result.LatentCh) * sizeof(ushort))
-                throw new InvalidOperationException("NTC latent 段长度与尺寸不符");
+            if (result.LevelCount > MaxLevels)
+                throw new InvalidOperationException($"NTC 级数 {result.LevelCount} 超过上限 {MaxLevels}");
 
-            result.Latent = new ushort[latentBytes / sizeof(ushort)];
-            Buffer.BlockCopy(data, latentOff, result.Latent, 0, latentBytes);
-            result.Weights = new ushort[WeightBytes / sizeof(ushort)];
-            Buffer.BlockCopy(data, weightOff, result.Weights, 0, WeightBytes);
+            int descBytes = (int)result.LevelTableOff + (int)result.LevelCount * LevelEntryBytes;
+            if (descBytes > data.Length)
+                throw new InvalidOperationException("NTC 级表越界");
+            if (result.LatentOffset + result.LatentBytes > data.Length ||
+                result.WeightOffset + result.WeightBytes > data.Length)
+                throw new InvalidOperationException("NTC 文件长度与头部声明不符");
+
+            result.Desc = new byte[descBytes];
+            Buffer.BlockCopy(data, 0, result.Desc, 0, descBytes);
+            result.Latent = new byte[result.LatentBytes];
+            Buffer.BlockCopy(data, (int)result.LatentOffset, result.Latent, 0, (int)result.LatentBytes);
+            result.Weights = new byte[result.WeightBytes];
+            Buffer.BlockCopy(data, (int)result.WeightOffset, result.Weights, 0, (int)result.WeightBytes);
+
+            for (int i = 0; i < result.LevelCount; i++)
+            {
+                int baseOfs = (int)result.LevelTableOff + i * LevelEntryBytes;
+                result.LevelScales.Add(BitConverter.ToUInt32(result.Desc, baseOfs));
+            }
             return result;
         }
 
@@ -262,22 +318,9 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
                 var root = xnd.RootNode;
                 unsafe
                 {
-                    using (var attr = xnd.NewAttribute(AttrDesc, XndVersion, 0))
-                    {
-                        root.AddAttribute(attr);
-                        using (var ar = attr.GetWriter((ulong)(7 * sizeof(uint))))
-                        {
-                            ar.Write(FileVersion);
-                            ar.Write(Flags);
-                            ar.Write(TexW);
-                            ar.Write(TexH);
-                            ar.Write(LatW);
-                            ar.Write(LatH);
-                            ar.Write(LatentCh);
-                        }
-                    }
-                    WriteHalves(xnd, root, AttrLatent, Latent);
-                    WriteHalves(xnd, root, AttrWeights, Weights);
+                    WriteBytes(xnd, root, AttrDesc, Desc);
+                    WriteBytes(xnd, root, AttrLatent, Latent);
+                    WriteBytes(xnd, root, AttrWeights, Weights);
                 }
                 xnd.SaveXnd(name.Address);
             }
@@ -288,26 +331,27 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
             TtEngine.Instance.SourceControlModule.AddFile(name.Address);
         }
 
-        private static unsafe void WriteHalves(IO.TtXndHolder xnd, IO.TtXndNode root, string attrName, ushort[] data)
+        // 不能用 AuxReader.Read(out byte[]): 它的 UInt16 长度前缀上限 64KB, 装不下几百 KB 的 latent
+        private static unsafe void WriteBytes(IO.TtXndHolder xnd, IO.TtXndNode root, string attrName, byte[] data)
         {
             if (data == null || data.Length == 0)
                 return;
             using (var attr = xnd.NewAttribute(attrName, XndVersion, 0))
             {
                 root.AddAttribute(attr);
-                int bytes = data.Length * sizeof(ushort);
+                int bytes = data.Length;
                 using (var ar = attr.GetWriter((ulong)(sizeof(int) + bytes)))
                 {
-                    int count = data.Length;
-                    ar.WritePtr(&count, sizeof(int));
-                    fixed (ushort* p = &data[0])
+                    ar.WritePtr(&bytes, sizeof(int));
+                    fixed (byte* p = &data[0])
                     {
                         ar.WritePtr(p, bytes);
                     }
                 }
             }
         }
-        private static unsafe ushort[] ReadHalves(IO.TtXndNode root, string attrName)
+
+        private static unsafe byte[] ReadBytes(IO.TtXndNode root, string attrName)
         {
             var attr = root.TryGetAttribute(attrName);
             if (!attr.IsValidPointer)
@@ -318,54 +362,92 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
                 ar.ReadPtr(&count, sizeof(int));
                 if (count <= 0)
                     return null;
-                var result = new ushort[count];
-                fixed (ushort* p = &result[0])
+                var result = new byte[count];
+                fixed (byte* p = &result[0])
                 {
-                    ar.ReadPtr(p, count * sizeof(ushort));
+                    ar.ReadPtr(p, count);
                 }
                 return result;
             }
         }
 
+        /// <summary>
+        /// 上一次 LoadAsset 失败的原因。调用方在拿到 null 后把它拼进日志: "加载失败" 本身
+        /// 没有任何可操作信息, 而最常见的失败是**旧版 v1 资产**(需要通过 Viewport 重新导入),
+        /// 必须让用户一眼看出来。不抛异常是因为加载发生在每帧轮询的路径上。
+        /// </summary>
+        public static string LastLoadError { get; private set; }
+
+        private static TtNtcAsset LoadFail(string reason)
+        {
+            LastLoadError = reason;
+            return null;
+        }
+
         public static TtNtcAsset LoadAsset(RName name)
         {
+            LastLoadError = null;
             if (name == null)
-                return null;
+                return LoadFail("未指定资产名");
             var xnd = IO.TtXndHolder.LoadXnd(name.Address);
             if (xnd == null)
-                return null;
+                return LoadFail($"xnd 不存在或无法打开: {name.Address}");
 
             var result = new TtNtcAsset();
             result.AssetName = name;
             using (xnd)
             {
                 var root = xnd.RootNode;
-                var desc = root.TryGetAttribute(AttrDesc);
-                if (!desc.IsValidPointer)
-                    return null;
-                unsafe
-                {
-                    using (var ar = desc.GetReader(result))
-                    {
-                        uint v = 0;
-                        ar.ReadPtr(&v, sizeof(uint)); result.FileVersion = v;
-                        ar.ReadPtr(&v, sizeof(uint)); result.Flags = v;
-                        ar.ReadPtr(&v, sizeof(uint)); result.TexW = v;
-                        ar.ReadPtr(&v, sizeof(uint)); result.TexH = v;
-                        ar.ReadPtr(&v, sizeof(uint)); result.LatW = v;
-                        ar.ReadPtr(&v, sizeof(uint)); result.LatH = v;
-                        ar.ReadPtr(&v, sizeof(uint)); result.LatentCh = v;
-                    }
-                }
-                result.Latent = ReadHalves(root, AttrLatent);
-                result.Weights = ReadHalves(root, AttrWeights);
+                result.Desc = ReadBytes(root, AttrDesc);
+                result.Latent = ReadBytes(root, AttrLatent);
+                result.Weights = ReadBytes(root, AttrWeights);
             }
+            if (result.Desc == null || result.Latent == null || result.Weights == null)
+                return LoadFail("xnd 缺少 Desc/Latent/Weights 属性");
+            if (result.Desc.Length < HeaderBytes)
+                return LoadFail($"Desc 只有 {result.Desc.Length} 字节, 短于头部 {HeaderBytes}");
 
-            if (result.Latent == null || result.Weights == null)
-                return null;
-            var expect = (long)result.LatW * result.LatH * result.LatentCh;
-            if (result.Latent.LongLength != expect || result.Weights.LongLength * sizeof(ushort) != WeightBytes)
-                return null;
+            uint U32(int ofs) => BitConverter.ToUInt32(result.Desc, ofs);
+            uint magic = U32(OffMagic);
+            if (magic != MagicV2)
+            {
+                return LoadFail(magic == 0x3143544E
+                    ? "这是 v1 格式的 .ntc 资产, 已不再支持; 用新版 train_ntc.py 重新导出, 再在 TextureViewer 里导入"
+                    : $"不是 NTC2 资产 (magic=0x{magic:X8})");
+            }
+            result.FileVersion = U32(OffVersion);
+            result.Flags = U32(OffFlags);
+            result.TexW = U32(OffTexW);
+            result.TexH = U32(OffTexH);
+            result.OutCh = U32(OffOutCh);
+            result.InCh = U32(OffInCh);
+            result.KPadded = U32(OffKPadded);
+            result.Hidden = U32(OffHidden);
+            result.LayerCount = U32(OffLayerCount);
+            result.LevelCount = U32(OffLevelCount);
+            result.LevelTableOff = U32(OffLevelTableOff);
+            result.LatentOffset = U32(OffLatentOff);
+            result.LatentBytes = U32(OffLatentBytes);
+            result.WeightOffset = U32(OffWeightOff);
+            result.WeightBytes = U32(OffWeightBytes);
+
+            int descBytes = (int)result.LevelTableOff + (int)result.LevelCount * LevelEntryBytes;
+            if (result.Desc.Length < descBytes)
+                return LoadFail($"级表越过 Desc: {descBytes} > {result.Desc.Length}");
+            if (result.Latent.Length != result.LatentBytes)
+                return LoadFail($"latent {result.Latent.Length} != 头部声明 {result.LatentBytes}");
+            if (result.Weights.Length != result.WeightBytes)
+                return LoadFail($"weights {result.Weights.Length} != 头部声明 {result.WeightBytes}");
+            if (result.LevelCount > MaxLevels)
+                return LoadFail($"级数 {result.LevelCount} 超过上限 {MaxLevels}");
+
+            for (int i = 0; i < result.LevelCount; i++)
+            {
+                int baseOfs = (int)result.LevelTableOff + i * LevelEntryBytes;
+                if (baseOfs + LevelEntryBytes > result.Desc.Length)
+                    return LoadFail($"第 {i} 级表项越界");
+                result.LevelScales.Add(BitConverter.ToUInt32(result.Desc, baseOfs));
+            }
             return result;
         }
     }

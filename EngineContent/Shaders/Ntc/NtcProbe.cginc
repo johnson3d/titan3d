@@ -1,6 +1,6 @@
 // NTC 解码探针 (compute).
 //
-// 目的: 在真机上把 "ByteAddressBuffer 里的 .ntc -> latent 双线性 -> 三层 MLP(Tensor Core) -> 颜色"
+// 目的: 在真机上把 "ByteAddressBuffer 里的 .ntc -> BC4 解码 -> 金字塔双线性 -> 三层 MLP -> 颜色"
 // 这条链路跑通, 并把中间结果写进一个 RWByteAddressBuffer, 由 C# 侧读回来和 CPU 参考解码逐元素比对.
 // 所以它同时是一份可判定的正确性测试, 不是一个好看的演示.
 //
@@ -9,8 +9,9 @@
 //   一共 Roundup(w,32) * h 个组, 每组内部的 32 个线程恰好覆盖 32 个像素, 只有 w 不是 32 的倍数时
 //   最后一列有浪费(那些线程的像素越界, 夹到边缘参与计算, 但不写输出).
 //
-// 三个 tile 缓冲交替使用: A 是 "行 = 像素" 的 latent / 隐藏层结果, T 是累加器落地的中转,
-// 因为累加器布局与 A 布局不同, 每层都要经 groupshared 往返一次.
+// v2 的多通道: 解码结果有 NTC_OUT_CH 个通道(一套材质 RGB+N+mask...), 而屏幕只能给 3 个.
+// ChannelBase 选择显示哪 3 个, 其余通道只进校验缓冲, 由 C# 侧与 CPU 参考逐元素比对.
+// 校验缓冲写全部通道, 所以即使屏幕上只看 RGB, N+B 与全部 mask 的数值正确性依然被覆盖.
 
 #ifndef __NTC_PROBE_H__
 #define __NTC_PROBE_H__
@@ -27,14 +28,14 @@ SamplerState Samp_LinearClamp;
 cbuffer cbNtcProbe DX_AUTOBIND
 {
     uint HasRef;
+    uint ChannelBase;   // 显示哪 3 个通道(NTC 输出通道的下标), 例如 RGB=0, N=3, MASK01=6
     uint NtcPad0;
     uint NtcPad1;
-    uint NtcPad2;
 };
 
 VK_IMAGE(rgba8_unorm)
 RWTexture2D<float4> Output;     // u0 左半 = NTC 解码, 右半 = 硬件采样上游
-RWByteAddressBuffer Verify;     // u1 前 1024B = 32x16 latent, 之后 512B = 32 x float4 RGB
+RWByteAddressBuffer Verify;     // 前段 = 32 x K_PAD 的 latent half, 之后 = 32 x OUT_PAD 的 float 输出
 
 groupshared NTC_STORAGE_T gNtcTileA0[NTC_TILE_ELEMS];
 groupshared NTC_STORAGE_T gNtcTileA1[NTC_TILE_ELEMS];
@@ -43,13 +44,20 @@ groupshared NTC_STORAGE_T gNtcTileT1[NTC_TILE_ELEMS];
 
 // 校验缓冲的段布局(与 NtcProbeNode.cs 保持一致)
 #define NTC_VERIFY_LATENT_OFFSET    0
-#define NTC_VERIFY_LATENT_BYTES     (32 * NTC_K * 2)    // 1024
-#define NTC_VERIFY_RGB_OFFSET       (NTC_VERIFY_LATENT_BYTES)
-#define NTC_VERIFY_RGB_BYTES        (32 * 16)           // 1024..1536, 每像素 float4
-#define NTC_VERIFY_BYTES            (NTC_VERIFY_RGB_OFFSET + NTC_VERIFY_RGB_BYTES)
+#define NTC_VERIFY_LATENT_BYTES     (32 * NTC_K_PAD * 2)
+#define NTC_VERIFY_OUT_OFFSET       (NTC_VERIFY_LATENT_BYTES)
+#define NTC_VERIFY_OUT_BYTES        (32 * NTC_OUT_PAD * 4)
+#define NTC_VERIFY_BYTES            (NTC_VERIFY_OUT_OFFSET + NTC_VERIFY_OUT_BYTES)
 
+// 这里**不要**写 SM=6_10。wave(Tensor Core) 后端确实要 6.10, 但它由 NtcCommon.cginc 的
+// NTC_WAVE_BACKEND 守卫按 __SHADER_TARGET_MINOR 自己判, SM 不够时那一整段根本不参与编译;
+// 而 6.10 的 PSO 只有进程先绑上 preview Agility SDK 才建得出来(cfg.EnableLinearAlgebra=true,
+// 还要开发者模式 + 3rd/native/dx12sdk 部署到位), 否则 D3D12 直接对 CS 回 E_INVALIDARG,
+// 引擎那侧是 ASSERT —— Debug 构建会弹断言框把主线程连同整个编辑器卡死。
+// 所以目标 profile 跟随引擎全局 cfg.ShaderModelMajor/Minor(默认 6.6): hidden=64 配置走标量
+// 后端, 本来就用不上 6.10; 以后真要跑 wave matmul 时再全局提 SM, 而不是在这个文件里单方面
+// 抬高整个节点的运行门槛.
 /**Meta Begin:(CS_NtcProbeMain)
-SM=6_10
 OPT=O3
 Meta End:(CS_NtcProbeMain)**/
 [numthreads(DispatchX, DispatchY, DispatchZ)]
@@ -69,76 +77,80 @@ void CS_NtcProbeMain(uint3 Dtid : SV_DispatchThreadID, uint Lane : SV_GroupIndex
     uint cy = min(py, meta.TexH - 1);
     float2 uv = (float2(cx, cy) + 0.5f) / float2((float)meta.TexW, (float)meta.TexH);
 
-    // ---- 1. latent 双线性(必须在网络之前, 这是 NTC 与 BC 的本质差别) ----
-    NTC_STORAGE_T latent[NTC_K];
+    // ---- 1. BC4 解码 + 金字塔双线性(必须在网络之前, 这是 NTC 与 BC 的本质差别) ----
+    NTC_STORAGE_T latent[NTC_K_PAD];
     NtcSampleLatent(NtcFile, meta, uv, latent);
 
+    float outc[NTC_OUT_PAD];
+#if NTC_WAVE_BACKEND
     uint tile = Lane >> 4;                  // 0 或 1: 本 lane 属于哪个 16 像素 tile
     uint row = Lane & (NTC_TILE - 1);
-    uint rowOfs = row * NTC_K;
+    uint rowOfs = row * NTC_K_PAD;
     if (tile == 0)
     {
         [unroll]
-        for (uint k0 = 0; k0 < NTC_K; k0++)
+        for (uint k0 = 0; k0 < NTC_K_PAD; k0++)
             gNtcTileA0[rowOfs + k0] = latent[k0];
     }
     else
     {
         [unroll]
-        for (uint k1 = 0; k1 < NTC_K; k1++)
+        for (uint k1 = 0; k1 < NTC_K_PAD; k1++)
             gNtcTileA1[rowOfs + k1] = latent[k1];
     }
     GroupMemoryBarrierWithGroupSync();
 
     // ---- 2. 两个 tile 串行过三层 MLP (wave 只有一个, 不能并行) ----
-#if NTC_WAVE_BACKEND
     NtcMlpWave(NtcFile, meta, gNtcTileA0, gNtcTileT0, Lane);
     NtcMlpWave(NtcFile, meta, gNtcTileA1, gNtcTileT1, Lane);
 
-    float3 ntcRgb;
-    if (tile == 0)
-        ntcRgb = float3(gNtcTileT0[rowOfs + 0], gNtcTileT0[rowOfs + 1], gNtcTileT0[rowOfs + 2]);
-    else
-        ntcRgb = float3(gNtcTileT1[rowOfs + 0], gNtcTileT1[rowOfs + 1], gNtcTileT1[rowOfs + 2]);
-    ntcRgb = NtcSigmoid3(ntcRgb);
+    [unroll]
+    for (uint wc = 0; wc < NTC_OUT_PAD; wc++)
+    {
+        float v = tile == 0 ? (float)gNtcTileT0[rowOfs + wc] : (float)gNtcTileT1[rowOfs + wc];
+        outc[wc] = 1.0f / (1.0f + exp(-v));
+    }
 #else
-    // 没有 SM6.10 时的兜底: 同一份函数库的标量后端, 数值上等价但慢.
-    // 这个分支在本仓库正常情况下不会命中(EnableLinearAlgebra 已开), 保留是为了让
-    // 这个 cginc 在低端设备上仍然能编译通过.
-    float3 ntcRgb = NtcMlpForwardThread(NtcFile, meta, latent);
+    // 没有 SM6.10 / hidden > 16 时的路径: 同一份函数库的标量后端.
+    // hidden=64 的配置(质量最优)只能走这里 —— CV 的 wave matmul 上限是 16x16x16.
+    NtcMlpForwardThread(NtcFile, meta, latent, outc);
 #endif
 
     // ---- 3. 写回校验缓冲(只让 (0,0) 组写, 保持确定性) ----
     if (gx == 0 && gy == 0)
     {
         [unroll]
-        for (uint vc = 0; vc < NTC_K; vc += 2)
+        for (uint vc = 0; vc < NTC_K_PAD; vc += 2)
         {
             uint lo = f32tof16((float)latent[vc]);
-            uint hi = f32tof16((float)latent[vc + 1]);
-            Verify.Store(NTC_VERIFY_LATENT_OFFSET + Lane * NTC_K * 2 + vc * 2, lo | (hi << 16));
+            uint hi = NTC_K_PAD > 1 ? f32tof16((float)latent[vc + 1]) : 0u;
+            Verify.Store(NTC_VERIFY_LATENT_OFFSET + Lane * NTC_K_PAD * 2 + vc * 2, lo | (hi << 16));
         }
 
-        uint rgbOfs = NTC_VERIFY_RGB_OFFSET + Lane * 16;
-        Verify.Store(rgbOfs + 0, asuint(ntcRgb.x));
-        Verify.Store(rgbOfs + 4, asuint(ntcRgb.y));
-        Verify.Store(rgbOfs + 8, asuint(ntcRgb.z));
-        Verify.Store(rgbOfs + 12, asuint(0.0f));
+        uint outOfs = NTC_VERIFY_OUT_OFFSET + Lane * NTC_OUT_PAD * 4;
+        [unroll]
+        for (uint oc = 0; oc < NTC_OUT_PAD; oc++)
+            Verify.Store(outOfs + oc * 4, asuint(outc[oc]));
     }
 
     // ---- 4. 显示: 有对照 srv 时左半 NTC / 右半硬件采样, 没有就整张都是 NTC ----
     // 两边本来就同在 sRGB 编码域, 不能做任何 gamma 转换:
-    //   - NTC 的结果由训练脚本 load_target 直接 /255 得到, 没有 linear 化;
+    //   - NTC 的结果由训练脚本 load_texture 直接 /255 得到, 没有 linear 化;
     //   - 对照 .srv 是 UNORM 而不是 *_SRGB, 硬件采样不解码, 返回的也是 sRGB 编码值
     //     (引擎所有 albedo 采样点都写成 sRGB2Linear(SampleLevel(...)), 就是这个约定).
-    // 早先这里套了一次 Linear2sRGB, 等于多编码一遍, 暗部会被抬亮一档 (实测 B 通道 52 -> 124,
-    // 正是该曲线的 output), 而左半的 52 与 target 逐值相同, 所以错的是右半.
     uint outW, outH;
     Output.GetDimensions(outW, outH);
 
     if (px < outW && py < outH)
     {
-        float3 color = ntcRgb;
+        float3 color = float3(0.0f, 0.0f, 0.0f);
+        [unroll]
+        for (uint d = 0; d < 3; d++)
+        {
+            uint ch = ChannelBase + d;
+            if (ch < NTC_OUT_CH)
+                color[d] = outc[ch];
+        }
         if (HasRef != 0 && px >= (outW >> 1))
             color = RefTex.SampleLevel(Samp_LinearClamp, uv, 0).rgb;
         Output[uint2(px, py)] = float4(color, 1.0f);

@@ -156,21 +156,25 @@ namespace EngineNS.Profiler
             {
                 foreach (var i in AllThreadInstance)
                 {
-                    var num = i.mCoreObject.GetSampNum();
-                    if (num != i.Scopes.Count)
+                    // Scopes 会被目标线程自己的 GetTimeScope 并发写入, 必须与快照端的遍历互斥
+                    lock (i.ScopesLock)
                     {
-                        EngineNS.SampResult** pOuts = (EngineNS.SampResult**)CoreSDK.Alloc((uint)sizeof(EngineNS.SampResult*) * num, null, 0);
-                        i.mCoreObject.GetAllSamps(pOuts, num);
-                        for (int j = 0; j < (uint)num; j++)
+                        var num = i.mCoreObject.GetSampNum();
+                        if (num != i.Scopes.Count)
                         {
-                            var pCur = new EngineNS.SampResult(pOuts[j]);
-                            var name = pCur.GetName();
-                            if (i.Scopes.ContainsKey(name))
-                                continue;
-                            var result = new TimeScope(pCur, TimeScope.EProfileFlag.FlagsAll);
-                            i.Scopes.Add(name, result);
+                            EngineNS.SampResult** pOuts = (EngineNS.SampResult**)CoreSDK.Alloc((uint)sizeof(EngineNS.SampResult*) * num, null, 0);
+                            i.mCoreObject.GetAllSamps(pOuts, num);
+                            for (int j = 0; j < (uint)num; j++)
+                            {
+                                var pCur = new EngineNS.SampResult(pOuts[j]);
+                                var name = pCur.GetName();
+                                if (i.Scopes.ContainsKey(name))
+                                    continue;
+                                var result = new TimeScope(pCur, TimeScope.EProfileFlag.FlagsAll);
+                                i.Scopes.Add(name, result);
+                            }
+                            CoreSDK.Free(pOuts);
                         }
-                        CoreSDK.Free(pOuts);
                     }
                 }
                 EngineNS.v3dSampMgr.UpdateAllThreadInstance();
@@ -179,11 +183,14 @@ namespace EngineNS.Profiler
         public static void FinalCleanup()
         {
             IsFinalCleanup = true;
-            foreach (var i in AllThreadInstance)
+            lock (AllThreadInstance)
             {
-                i.Cleanup();
+                foreach (var i in AllThreadInstance)
+                {
+                    i.Cleanup();
+                }
+                AllThreadInstance.Clear();
             }
-            AllThreadInstance.Clear();
             EngineNS.v3dSampMgr.FinalCleanup();
         }
         public static TimeScopeManager FindManager(string name)
@@ -216,6 +223,13 @@ namespace EngineNS.Profiler
         public string ThreadName { get; set; }
         public v3dSampMgr mCoreObject;
         public Dictionary<string, TimeScope> Scopes { get; } = new Dictionary<string, TimeScope>();
+        /// <summary>
+        /// 保护 Scopes 的写入与遍历。写入方是目标线程自己(GetTimeScope 首次进入某 scope 时 Add)
+        /// 与 UpdateAllInstance 所在线程, 读取方是 tracer / RPC 的快照线程。
+        /// 不加锁会在录制期新线程首次 TimeScope.Begin 时让快照端抛 "Collection was modified"。
+        /// AllThreadInstance 自身的增删仍统一用 lock(AllThreadInstance)。
+        /// </summary>
+        public object ScopesLock { get; } = new object();
         private TimeScopeManager()
         {
             unsafe
@@ -233,11 +247,14 @@ namespace EngineNS.Profiler
         {
             if (mCoreObject.NativePointer == IntPtr.Zero)
                 return;
-            foreach(var i in Scopes)
+            lock (ScopesLock)
             {
-                i.Value.Dispose();
+                foreach(var i in Scopes)
+                {
+                    i.Value.Dispose();
+                }
+                Scopes.Clear();
             }
-            Scopes.Clear();
             mCoreObject.ClearSamps();
             mCoreObject.Cleanup();
             unsafe
@@ -249,26 +266,38 @@ namespace EngineNS.Profiler
         }
         public static SampResult GetTimeScope(string name, TimeScope.EProfileFlag flags = TimeScope.EProfileFlag.FlagsAll, bool createWhenNotFound = true)
         {
-            TimeScope result;
-            if (Instance.Scopes.TryGetValue(name, out result))
+            var mgr = Instance;
+            lock (mgr.ScopesLock)
             {
-                return result.mCoreObject;
+                if (mgr.Scopes.TryGetValue(name, out var exists))
+                {
+                    return exists.mCoreObject;
+                }
             }
 
             EngineNS.SampResult samp;
             if (createWhenNotFound)
             {
-                samp = Instance.mCoreObject.FindSamp(name);
+                samp = mgr.mCoreObject.FindSamp(name);
             }
             else
             {
-                samp = Instance.mCoreObject.PureFindSamp(name);
+                samp = mgr.mCoreObject.PureFindSamp(name);
             }
 
             if (samp.NativePointer == IntPtr.Zero)
                 return new SampResult();
-            result = new TimeScope(samp, flags);
-            Instance.Scopes.Add(name, result);
+            var result = new TimeScope(samp, flags);
+            lock (mgr.ScopesLock)
+            {
+                // 上面为了调 native FindSamp 释放过锁, UpdateAllInstance 可能已抢先登记同名 entry
+                if (mgr.Scopes.TryGetValue(name, out var exists))
+                {
+                    result.Dispose();   // 撤销本次构造时的 AddRef, 避免 native 引用泄漏
+                    return exists.mCoreObject;
+                }
+                mgr.Scopes.Add(name, result);
+            }
             return result.mCoreObject;
         }
         public string GetCurrentTimeScopeName()
@@ -341,8 +370,14 @@ namespace EngineNS.Profiler
             }
             public override void OnWriteMember(IWriter ar, ISerializer obj, TtMetaVersion metaVersion)
             {
-                ar.Write((int)Profiler.TimeScopeManager.AllThreadInstance.Count);
-                foreach (var i in Profiler.TimeScopeManager.AllThreadInstance)
+                // 与 TtCpuFrameProfilerAction.Write 同源: 遍历前必须持锁快照
+                List<Profiler.TimeScopeManager> managers;
+                lock (Profiler.TimeScopeManager.AllThreadInstance)
+                {
+                    managers = new List<Profiler.TimeScopeManager>(Profiler.TimeScopeManager.AllThreadInstance);
+                }
+                ar.Write((int)managers.Count);
+                foreach (var i in managers)
                 {
                     ar.Write(i.ThreadName);
                 }
@@ -405,13 +440,20 @@ namespace EngineNS.Profiler
             }
             public override void OnWriteMember(IWriter ar, ISerializer obj, TtMetaVersion metaVersion)
             {
-                if (Manager == null)
+                var mgr = Manager;
+                if (mgr == null)
                 {
                     ar.Write((int)0);
                     return;
                 }
-                ar.Write((int)Manager.Scopes.Count);
-                foreach (var i in Manager.Scopes)
+                // 目标线程还在往 Scopes 里 Add(首次进入新 scope), 锁外 foreach 会抛 Collection was modified
+                List<KeyValuePair<string, Profiler.TimeScope>> scopes;
+                lock (mgr.ScopesLock)
+                {
+                    scopes = new List<KeyValuePair<string, Profiler.TimeScope>>(mgr.Scopes);
+                }
+                ar.Write((int)scopes.Count);
+                foreach (var i in scopes)
                 {
                     ar.Write(i.Value.GetName());
                     ar.Write(i.Value.GetFriendName());
@@ -489,13 +531,16 @@ namespace EngineNS.Profiler
         [TtRpcMethod(Index = 1)]
         public EngineNS.Profiler.TtRpcProfiler.RpcProfilerData GetProfilerData(string name, TtCallContext context)
         {
-            foreach (var i in Profiler.TimeScopeManager.AllThreadInstance)
+            lock (Profiler.TimeScopeManager.AllThreadInstance)
             {
-                if (i.ThreadName == name)
+                foreach (var i in Profiler.TimeScopeManager.AllThreadInstance)
                 {
-                    mRpcProfilerData.Scopes.Clear();
-                    mRpcProfilerData.Manager = i;
-                    return mRpcProfilerData;
+                    if (i.ThreadName == name)
+                    {
+                        mRpcProfilerData.Scopes.Clear();
+                        mRpcProfilerData.Manager = i;
+                        return mRpcProfilerData;
+                    }
                 }
             }
             return null;
@@ -512,15 +557,20 @@ namespace EngineNS.Profiler
         {
             if (context==null)
                 return;
-            foreach (var i in Profiler.TimeScopeManager.AllThreadInstance)
+            lock (Profiler.TimeScopeManager.AllThreadInstance)
             {
-                if (i.ThreadName == arg.ThreadName)
+                foreach (var i in Profiler.TimeScopeManager.AllThreadInstance)
                 {
-                    foreach (var j in i.Scopes)
+                    if (i.ThreadName != arg.ThreadName)
+                        continue;
+                    lock (i.ScopesLock)
                     {
-                        if(j.Value.GetFriendName() == arg.ScopeName)
+                        foreach (var j in i.Scopes)
                         {
-                            j.Value.mCoreObject.mMaxTimeInLife = 0;
+                            if(j.Value.GetFriendName() == arg.ScopeName)
+                            {
+                                j.Value.mCoreObject.mMaxTimeInLife = 0;
+                            }
                         }
                     }
                     return;

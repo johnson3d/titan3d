@@ -593,6 +593,20 @@ namespace EngineNS.Editor.ShaderCompiler
                 var cfg = TtEngine.Instance.Config;
                 int CP_SM_major = cfg.ShaderModelMajor;
                 int CP_SM_minor = cfg.ShaderModelMinor;
+                // 目标 SM 由 LinearAlgebra 能力决定, 而不是由配置项单独决定。这个等价关系是硬保证的:
+                // EnableLinearAlgebra=true 时 DX12 会先做 SDK 重定向, 再查 feature 77, 拿不到
+                // LinearAlgebraTier 就直接 CreateDevice 失败(DX11/VK/Null 则是 InitGpuSystem 直接失败),
+                // 不静默降级。所以能跑到这里的进程里, EnableLinearAlgebra 为真 ⇔ 设备能建 sm_6_10 的 PSO;
+                // 而反过来(没开却把目标抬到 6.10)会让 CreateComputePipelineState 回 E_INVALIDARG,
+                // 那在引擎里是 ASSERT —— Debug 构建直接弹断言框, 主线程连同编辑器一起卡死。
+                // 只在 DXIL 路径抬 SM: linalg 本来就是 D3D12 专属能力, 而 DXBC 分支下面会把 SM 硬设为 5_0。
+                var gfxDevice = TtEngine.Instance.GfxDevice;
+                if (cfg.ShaderLanguage == NxRHI.EShaderLanguage.SL_DXIL &&
+                    gfxDevice != null && gfxDevice.Config != null && gfxDevice.Config.EnableLinearAlgebra)
+                {
+                    CP_SM_major = 6;
+                    CP_SM_minor = 10;
+                }
                 if (sm != null)
                 {
                     var segs = sm.Split('_');
