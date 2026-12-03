@@ -214,6 +214,7 @@ v1 实现 `TtProcTransport`（`Process` + `RedirectStandardInput/Output/Error` +
 | `TitanCMD ExeCmd=CookServer` | **新增**，常驻 worker，service command |
 | `ExeCmd=SaveAsLastest` | **不动**。注意 AndroidBuild 面板的 "Cook" 阶段实际跑的是 `ExeCmd=SaveAsLastest`（`TtAndroidBuildCommandLine.Cook` 生成，测试有断言），它会回写源文件，与 cook 红线相反 —— 下沉 Driver 时不要顺手改掉 |
 | 编辑器内右键直接 in-process cook | 收口到 CookManager 提交（本机 worker）。不保留"worker 起不来就在编辑器进程内跑"的 fallback，维持单一语义；worker 启动失败就明确报错 |
+| `TitanCMD ExeCmd=TextureToRawSource` | **新增**，把老格式 `.srv`（`PngMips`/`DxtMips`/`HdrMips`）就地升级为 `RawSource` 并顺带 cook。**不经过 `TtCookDriver`**：它只扫 `*.srv.ameta`，而迁移正需要覆盖没有 ameta 的孤儿资产（见 `TitanCMD.md`） |
 | `TtAndroidBuildPanel` 的 CookFirst | 后续（M3 后）可改走 CookManager 以获得细进度与错误隔离；v1 不动 |
 
 ## 代码落点
@@ -235,6 +236,9 @@ v1 实现 `TtProcTransport`（`Process` + `RedirectStandardInput/Output/Error` +
 | `Module\TitanCMD\Command\CookServer.cs` | `TtCookServer : TtCookCommand`，常驻 worker 主循环 | M0 |
 | `Module\TitanCMD\Program.cs` | `case "CookServer"` | M0 |
 | `Module\TitanCMD\UCookSettings.cs` | `IsServiceCommand` 补 `"CookServer"`；`Param_` 常量 + `FindIntArgument` | M0 |
+| `CSharpCode\NxRHI\TextureCookManager.cs` | `TtTextureCookManager`：`RawSource` 读写、按平台 cook 到 `cache/cookedassets/texture`、`SourceTimestamp`+`CookFingerprint` 失效判定、Desc 语义归一化 | 已交付 |
+| `CSharpCode\NxRHI\Texture.cs` | `TtSrView.ConvertSrvToRawSource`（legacy `.srv` → `RawSource` 迁移）、`TtSrViewAMeta.CookAsset` 重写（接入 `TtCookDriver`） | 已交付 |
+| `Module\TitanCMD\Command\TextureToRawSource.cs` | `ExeCmd=TextureToRawSource` 的参数解析与目录扫描（迁移逻辑全在引擎侧） | 已交付 |
 | `Tests\Titan.Tests.Base\Cook\*` | 协议编解码、上下文行为（已交付）；队列状态机（fake transport）、去重/取消/超时判定、原子写规则（待 M1/M2） | M0+ |
 | `Documents\editor\CookManager.md`（本文）/ `TitanCMD.md` | 后者补 `CookServer` 命令条目 | M0 |
 

@@ -20,7 +20,15 @@ namespace EngineNS.NxRHI
     {
         private const string RawSourceNodeName = "RawSource";
         private const string CookedTimestampAttr = "SourceTimestamp";
+        private const string CookedFingerprintAttr = "CookFingerprint";
         private const string TextureSubDir = "texture";
+
+        /// <summary>
+        /// cook 规则的版本号。SelectDxtFormat / SelectEtc2Format / SelectAstcFormat 的选择规则
+        /// 有改动时必须 +1, 否则同扩展名下的旧 cooked 会被继续当作有效缓存 (文件没改, 时间戳没变),
+        /// 表现为「改了配置但没生效」。
+        /// </summary>
+        private const int CookRuleVersion = 2;
 
         #region Path & Validation
 
@@ -63,6 +71,49 @@ namespace EngineNS.NxRHI
         }
 
         /// <summary>
+        /// Read back the .srv Desc and summarize it, for auditing what the migration preserved
+        /// (original pixel format / bit depth are what the re-compress decision is based on).
+        /// </summary>
+        public static string DescribeSourceDesc(RName srvAsset)
+        {
+            if (srvAsset == null || !TtFileManager.FileExists(srvAsset.Address))
+                return null;
+
+            using (var xnd = TtXndHolder.LoadXnd(srvAsset.Address))
+            {
+                if (xnd == null)
+                    return null;
+                var desc = TtTextureHelper.LoadPictureDesc(xnd.RootNode);
+                if (desc == null)
+                    return "no Desc";
+                return $"Format={desc.Format} Compress={desc.CompressFormat} {desc.Width}x{desc.Height} mips={desc.MipLevel} " +
+                       $"bits={desc.BitNumRed}/{desc.BitNumGreen}/{desc.BitNumBlue}/{desc.BitNumAlpha} " +
+                       $"normal={desc.IsNormal} hdr={desc.IsHdr()} raw={HasRawSource(xnd.RootNode)}";
+            }
+        }
+
+        /// <summary>
+        /// Read back the cooked file's Desc and summarize it, for migration/verification reporting.
+        /// Returns null when the cooked file is missing or unreadable.
+        /// </summary>
+        public static string DescribeCooked(RName srvAsset)
+        {
+            var cookedPath = GetCookedPath(srvAsset);
+            if (cookedPath == null || !TtFileManager.FileExists(cookedPath))
+                return null;
+
+            using (var xnd = TtXndHolder.LoadXnd(cookedPath))
+            {
+                if (xnd == null)
+                    return null;
+                var desc = TtTextureHelper.LoadPictureDesc(xnd.RootNode);
+                if (desc == null)
+                    return null;
+                return $"{desc.CompressFormat} {desc.Width}x{desc.Height} mips={desc.MipLevel} {new FileInfo(cookedPath).Length}B";
+            }
+        }
+
+        /// <summary>
         /// Get the cooked cache file path for a given RName asset.
         /// </summary>
         public static string GetCookedPath(RName assetName)
@@ -100,9 +151,34 @@ namespace EngineNS.NxRHI
                 }
                 if (cachedTimestamp != srvTimestamp)
                     return false;
+
+                // 同一平台内改压缩规则不会改文件扩展名, 只能靠指纹失效;
+                // 没有指纹的旧 cooked 一律当作过期(重建一次即可)。
+                var fpAttr = xnd.RootNode.TryGetAttribute(CookedFingerprintAttr);
+                if (!fpAttr.IsValidPointer)
+                    return false;
+                string cachedFingerprint;
+                using (var ar = fpAttr.GetReader(null))
+                {
+                    ar.Read(out cachedFingerprint);
+                }
+                if (cachedFingerprint != ComputeFingerprint())
+                    return false;
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// cooked 缓存的有效性指纹: 平台压缩类型 + 规则版本。
+        /// 扩展名已经区分了平台 (dxt/astc/etc2 各一个文件), 指纹额外覆盖「同平台内改档位」。
+        /// </summary>
+        private static string ComputeFingerprint()
+        {
+            var config = TtEngine.Instance.GfxDevice == null ? null : TtEngine.Instance.GfxDevice.Config;
+            if (config == null)
+                return "unknown#" + CookRuleVersion;
+            return config.TextureAssetCompressType + "#" + CookRuleVersion;
         }
 
         /// <summary>
@@ -113,6 +189,38 @@ namespace EngineNS.NxRHI
         {
             var rawNode = rootNode.TryGetChildNode(RawSourceNodeName);
             return rawNode.IsValidPointer;
+        }
+
+        /// <summary>
+        /// 补回不落在 FPictureDesc 里的语义 (IsNormal / 单通道)。
+        /// Desc 只序列化 Format+CompressFormat+位宽, IsNormal 是 TtPicDesc 的 C# 属性、写入即丢,
+        /// 所以每次 cook 都必须从 Desc 记录的原始像素/压缩格式反推一次;
+        /// 否则法线贴图会被 SelectDxtFormat 当成普通图压成 BC1, 精度直接崩掉。
+        /// </summary>
+        public static void NormalizeLegacyDesc(TtSrView.TtPicDesc desc)
+        {
+            if (desc == null)
+                return;
+
+            // 老资产的 Format 可能是 UNKNOWN, 但 CompressFormat 还留着选型结果, 两者都当作依据
+            if (desc.Format == EPixelFormat.PXF_BC5_UNORM ||
+                desc.Format == EPixelFormat.PXF_BC5_SNORM ||
+                desc.Format == EPixelFormat.PXF_BC5_TYPELESS ||
+                desc.CompressFormat == ETextureCompressFormat.TCF_BC5)
+            {
+                desc.IsNormal = true;
+            }
+
+            // BC4 只存 R 通道, 不能被当成 RGBA 三通道去选格式
+            if (desc.Format == EPixelFormat.PXF_BC4_UNORM ||
+                desc.Format == EPixelFormat.PXF_BC4_SNORM ||
+                desc.Format == EPixelFormat.PXF_BC4_TYPELESS ||
+                desc.CompressFormat == ETextureCompressFormat.TCF_BC4)
+            {
+                desc.BitNumGreen = 0;
+                desc.BitNumBlue = 0;
+                desc.BitNumAlpha = 0;
+            }
         }
 
         #endregion
@@ -143,6 +251,9 @@ namespace EngineNS.NxRHI
                 desc = TtTextureHelper.LoadPictureDesc(xnd.RootNode);
                 if (desc == null)
                     return false;
+
+                // IsNormal 等 C# 侧语义不随 Desc 落地, 读回后必须重新推导, 否则法线会掉成 BC1
+                NormalizeLegacyDesc(desc);
 
                 var rawNode = xnd.RootNode.TryGetChildNode(RawSourceNodeName);
                 if (!rawNode.IsValidPointer)
@@ -188,6 +299,13 @@ namespace EngineNS.NxRHI
                 using (var aw = tsAttr.GetWriter(8))
                 {
                     aw.Write(srvTimestamp);
+                }
+
+                // 记录 cook 指纹, 同平台内改压缩规则时靠它失效 (见 CookRuleVersion)
+                var fpAttr = xnd.RootNode.mCoreObject.GetOrAddAttribute(CookedFingerprintAttr, 0, 0, true);
+                using (var aw = fpAttr.GetWriter(128))
+                {
+                    aw.Write(ComputeFingerprint());
                 }
 
                 xnd.SaveXnd(cookedPath);
@@ -283,11 +401,50 @@ namespace EngineNS.NxRHI
             // Store as PNG bytes (lossless, good compression)
             using (var memStream = new MemoryStream())
             {
+                // WritePng 的 components 必须与 Data 的真实通道数一致, 否则长度校验直接抛异常;
+                // 而灰度 / 灰度+alpha 的源图在 cook 侧要的是 RGB(A), 这里一并展开。
+                var pixels = image.Data;
+                StbImageWriteSharp.ColorComponents comp;
+                switch (image.Comp)
+                {
+                    case ColorComponents.RedGreenBlueAlpha:
+                        comp = StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha;
+                        break;
+                    case ColorComponents.RedGreenBlue:
+                        comp = StbImageWriteSharp.ColorComponents.RedGreenBlue;
+                        break;
+                    case ColorComponents.GreyAlpha:
+                        {
+                            var count = image.Width * image.Height;
+                            pixels = new byte[count * 4];
+                            for (int i = 0; i < count; i++)
+                            {
+                                var g = image.Data[i * 2];
+                                pixels[i * 4] = g;
+                                pixels[i * 4 + 1] = g;
+                                pixels[i * 4 + 2] = g;
+                                pixels[i * 4 + 3] = image.Data[i * 2 + 1];
+                            }
+                            comp = StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha;
+                            break;
+                        }
+                    default:
+                        {
+                            var count = image.Width * image.Height;
+                            pixels = new byte[count * 3];
+                            for (int i = 0; i < count; i++)
+                            {
+                                var g = image.Data[i];
+                                pixels[i * 3] = g;
+                                pixels[i * 3 + 1] = g;
+                                pixels[i * 3 + 2] = g;
+                            }
+                            comp = StbImageWriteSharp.ColorComponents.RedGreenBlue;
+                            break;
+                        }
+                }
                 var writer = new StbImageWriteSharp.ImageWriter();
-                var comp = image.Comp == ColorComponents.RedGreenBlueAlpha
-                    ? StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha
-                    : StbImageWriteSharp.ColorComponents.RedGreenBlue;
-                writer.WritePng(image.Data, image.Width, image.Height, comp, memStream);
+                writer.WritePng(pixels, image.Width, image.Height, comp, memStream);
                 var pngData = memStream.ToArray();
 
                 var dataAttr = rawNode.GetOrAddAttribute("Data", 0, 0, true);
@@ -295,15 +452,15 @@ namespace EngineNS.NxRHI
                 {
                     aw.WriteNoSize(pngData, pngData.Length);
                 }
-            }
 
-            // Store dimensions for quick access without decoding
-            var dimAttr = rawNode.GetOrAddAttribute("Dimensions", 0, 0, true);
-            using (var aw = dimAttr.GetWriter(16))
-            {
-                aw.Write(image.Width);
-                aw.Write(image.Height);
-                aw.Write((int)image.Comp);
+                // Store dimensions for quick access without decoding
+                var dimAttr = rawNode.GetOrAddAttribute("Dimensions", 0, 0, true);
+                using (var aw = dimAttr.GetWriter(16))
+                {
+                    aw.Write(image.Width);
+                    aw.Write(image.Height);
+                    aw.Write((int)comp);   // 写实际落盘的通道数, 不是解码时的 Comp
+                }
             }
         }
 

@@ -91,6 +91,20 @@ namespace EngineNS.NxRHI
         {
             return await TtEngine.Instance.GfxDevice.TextureManager.GetTexture(GetAssetName());
         }
+        /// <summary>
+        /// TtCookDriver 的两段式 (CreateAsset → CookAsset) 落点。基类默认实现只是
+        /// <c>return asset != null</c>, 什么都不做 —— 不重写的话, 批量 cook (TitanCMD Cook /
+        /// CookServer) 对贴图只会加载一遍就报成功, 出包里不会有任何 cooked 产物。
+        /// 这里把新格式 (RawSource) 和 legacy 两条路都接到 TtSrView.CookAsset 上。
+        /// </summary>
+        public override async Thread.Async.TtTask<bool> CookAsset(IO.IAsset asset, params object[] args)
+        {
+            await Thread.TtAsyncDummyClass.DummyFunc();
+            var srv = asset as TtSrView;
+            if (srv == null || srv.AssetName == null)
+                return false;
+            return srv.CookAsset(srv.AssetName);
+        }
         public override async Thread.Async.TtTask CopyTo(string name, RName.ERNameType type)
         {
             if (mAssetName.Name == name && mAssetName.RNameType == type)
@@ -951,7 +965,7 @@ namespace EngineNS.NxRHI
                 var dxtMipsNode = xnd.RootNode.TryGetChildNode("DxtMips");
                 if (dxtMipsNode.IsValidPointer)
                 {
-                    var image = DecodeDxtMip0FromXnd(dxtMipsNode);
+                    var image = DecodeDxtMip0FromXnd(dxtMipsNode, PicDesc);
                     if (image != null)
                         return image;
                 }
@@ -964,7 +978,7 @@ namespace EngineNS.NxRHI
         /// Decode mip 0 from a DxtMips XND node back to uncompressed TtMemImage.
         /// Handles both legacy (DxtMip0 attribute) and new (Face0/DxtMip0) formats.
         /// </summary>
-        private StbImageSharp.TtMemImage DecodeDxtMip0FromXnd(XndNode dxtMipsNode)
+        private static StbImageSharp.TtMemImage DecodeDxtMip0FromXnd(XndNode dxtMipsNode, TtPicDesc desc)
         {
             byte[] compressedData = null;
 
@@ -997,7 +1011,6 @@ namespace EngineNS.NxRHI
             if (compressedData == null || compressedData.Length == 0)
                 return null;
 
-            var desc = PicDesc;
             if (desc == null)
                 return null;
 
@@ -1106,7 +1119,7 @@ namespace EngineNS.NxRHI
                 var dxtMipsNode = xnd.RootNode.TryGetChildNode("DxtMips");
                 if (dxtMipsNode.IsValidPointer)
                 {
-                    var imageFloat = DecodeDxtMip0HdrFromXnd(dxtMipsNode);
+                    var imageFloat = DecodeDxtMip0HdrFromXnd(dxtMipsNode, PicDesc);
                     if (imageFloat != null)
                         return imageFloat;
                 }
@@ -1231,7 +1244,7 @@ namespace EngineNS.NxRHI
         /// <summary>
         /// Decode HDR (BC6H) mip 0 from DxtMips XND node back to ImageResultFloat.
         /// </summary>
-        private StbImageSharp.ImageResultFloat DecodeDxtMip0HdrFromXnd(XndNode dxtMipsNode)
+        private static StbImageSharp.ImageResultFloat DecodeDxtMip0HdrFromXnd(XndNode dxtMipsNode, TtPicDesc desc)
         {
             byte[] compressedData = null;
 
@@ -1264,7 +1277,6 @@ namespace EngineNS.NxRHI
             if (compressedData == null || compressedData.Length == 0)
                 return null;
 
-            var desc = PicDesc;
             if (desc == null)
                 return null;
 
@@ -1296,6 +1308,268 @@ namespace EngineNS.NxRHI
             }
             return imageFloat;
         }
+
+        #region Legacy .srv → RawSource 迁移
+        public enum ESrvRawSourceConvertResult
+        {
+            Converted,
+            AlreadyRawSource,
+            /// <summary>结构上表达不了(多面/多层), 或找不到可解码的源图, 原文件未动</summary>
+            Skipped,
+            Failed,
+        }
+
+        /// <summary>
+        /// 把 legacy 格式的 .srv (PngMips/DxtMips/HdrMips/ExrMips) 原地重写成新格式:
+        /// 只保留 RawSource + Desc, 平台压缩数据由 TtTextureCookManager.Cook 按当前平台派生到
+        /// cache/cookedassets/texture。已经是新格式的资产不会重复处理。
+        ///
+        /// 源图优先级与 LoadUncompressImageLDR/HDR 一致, 但用静态实现 (不需要 TtSrView 实例,
+        /// 也就不会把纹理传上 GPU), 使批量迁移能在 TitanCMD 这种 headless 进程里跑。
+        /// cube / 3D / array 无法表达成单张 RawSource, 一律 Skipped 且不动原文件。
+        /// </summary>
+        /// <param name="bCook">转换后是否立即 cook 出当前平台的缓存</param>
+        public static ESrvRawSourceConvertResult ConvertSrvToRawSource(RName rn, bool bCook, out string message)
+        {
+            message = null;
+            if (rn == null || string.IsNullOrEmpty(rn.Address))
+            {
+                message = "empty rname";
+                return ESrvRawSourceConvertResult.Failed;
+            }
+
+            TtPicDesc desc = null;
+            StbImageSharp.TtMemImage ldrImage = null;
+            StbImageSharp.ImageResultFloat hdrImage = null;
+            byte[] exrBytes = null;
+
+            // 已是新格式的资产不重写; 但缓存可能缺失/过期/cook 规则变了, 顺手补一次,
+            // 让批量迁移跑完就能拿到一套完整的 cooked (否则首次加载还得同步 cook)。
+            if (IsRawSourceAsset(rn))
+            {
+                if (bCook && TtTextureCookManager.IsCookValid(rn) == false)
+                {
+                    if (TtTextureCookManager.GetCookedPath(rn) == null)
+                        message = "already raw source, but no .srv.ameta (asset not registered), cook skipped";
+                    else if (TtTextureCookManager.Cook(rn) == false)
+                        message = "already raw source, but cook failed";
+                }
+                return ESrvRawSourceConvertResult.AlreadyRawSource;
+            }
+
+            using (var xnd = IO.TtXndHolder.LoadXnd(rn.Address))
+            {
+                if (xnd == null)
+                {
+                    message = "load xnd failed";
+                    return ESrvRawSourceConvertResult.Failed;
+                }
+
+                var root = xnd.RootNode;
+                if (TtTextureCookManager.HasRawSource(root))
+                    return ESrvRawSourceConvertResult.AlreadyRawSource;
+
+                desc = TtTextureHelper.LoadPictureDesc(root);
+                if (desc == null)
+                {
+                    message = "no Desc attribute";
+                    return ESrvRawSourceConvertResult.Failed;
+                }
+                // 多面/多层结构在 RawSource 里表达不了 (老资产的 CubeFaces 字段不一定可靠, 同时看 Face1 节点)
+                if (desc.CubeFaces > 1 || desc.Depth > 1 || HasFace1(root))
+                {
+                    message = $"cube/3D cannot be expressed as a single RawSource (faces={desc.CubeFaces}, depth={desc.Depth})";
+                    return ESrvRawSourceConvertResult.Skipped;
+                }
+
+                // 1) 同目录同名源图 (与 TtSrViewAMeta.OriginImageAddress 的探测规则一致)
+                string srcPath = null;
+                foreach (var ext in new[] { ".png", ".hdr", ".exr" })
+                {
+                    if (System.IO.File.Exists(rn.Address + ext))
+                    {
+                        srcPath = rn.Address + ext;
+                        break;
+                    }
+                }
+                // 2) ameta 记录的原始路径 (导入时指向磁盘源图, 可能不在资产目录)
+                if (srcPath == null)
+                {
+                    var ameta = TtEngine.Instance.AssetMetaManager.GetAssetMeta(rn) as TtSrViewAMeta;
+                    if (ameta != null)
+                    {
+                        var origin = ameta.OriginImageAddress;
+                        if (!string.IsNullOrEmpty(origin) && origin != rn.Address && System.IO.File.Exists(origin))
+                            srcPath = origin;
+                    }
+                }
+                var srcExt = srcPath == null ? null : IO.TtFileManager.GetExtName(srcPath).ToLower();
+
+                if (desc.IsHdr())
+                {
+                    if (srcExt == ".exr")
+                    {
+                        // EXR 是唯一能原字节落盘的源格式
+                        exrBytes = System.IO.File.ReadAllBytes(srcPath);
+                    }
+                    else if (srcExt == ".hdr")
+                    {
+                        using (var stream = System.IO.File.OpenRead(srcPath))
+                            hdrImage = StbImageSharp.ImageResultFloat.FromStream(stream, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
+                    }
+
+                    // HdrMips > Face0 > HdrMip0 (未压缩 float, 存的仍是 .hdr 字节流)
+                    if (exrBytes == null && hdrImage == null)
+                    {
+                        var hdrMips = root.TryGetChildNode("HdrMips");
+                        if (hdrMips.IsValidPointer)
+                        {
+                            var face0 = hdrMips.TryGetChildNode("Face0");
+                            var mip0 = (face0.IsValidPointer ? face0 : hdrMips).TryGetAttribute("HdrMip0");
+                            if (mip0.IsValidPointer)
+                            {
+                                byte[] data;
+                                using (var ar = mip0.GetReader(null))
+                                {
+                                    ar.ReadNoSize(out data, (int)mip0.GetReaderLength());
+                                }
+                                using (var ms = new System.IO.MemoryStream(data))
+                                    hdrImage = StbImageSharp.ImageResultFloat.FromStream(ms, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
+                            }
+                        }
+                    }
+                    // DxtMips (BC6H)
+                    if (exrBytes == null && hdrImage == null)
+                    {
+                        var dxtMips = root.TryGetChildNode("DxtMips");
+                        if (dxtMips.IsValidPointer)
+                            hdrImage = DecodeDxtMip0HdrFromXnd(dxtMips, desc);
+                    }
+                    // PngMips 提为 float
+                    if (exrBytes == null && hdrImage == null)
+                    {
+                        var pngMips = root.TryGetChildNode("PngMips");
+                        if (pngMips.IsValidPointer)
+                        {
+                            var face0 = pngMips.TryGetChildNode("Face0");
+                            var mip0 = (face0.IsValidPointer ? face0 : pngMips).TryGetAttribute("PngMip0");
+                            if (mip0.IsValidPointer)
+                            {
+                                byte[] data;
+                                using (var ar = mip0.GetReader(null))
+                                {
+                                    ar.ReadNoSize(out data, (int)mip0.GetReaderLength());
+                                }
+                                using (var ms = new System.IO.MemoryStream(data))
+                                {
+                                    var ldr = StbImageSharp.TtMemImage.FromStream(ms, StbImageSharp.ColorComponents.Default);
+                                    if (ldr != null)
+                                        hdrImage = ConvertLdrToFloat(ldr);
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    if (srcPath != null)
+                    {
+                        using (var stream = System.IO.File.OpenRead(srcPath))
+                            ldrImage = StbImageSharp.TtMemImage.FromStream(stream, StbImageSharp.ColorComponents.Default);
+                    }
+                    if (ldrImage == null)
+                    {
+                        var pngMips = root.TryGetChildNode("PngMips");
+                        if (pngMips.IsValidPointer)
+                        {
+                            var face0 = pngMips.TryGetChildNode("Face0");
+                            var mip0 = (face0.IsValidPointer ? face0 : pngMips).TryGetAttribute("PngMip0");
+                            if (mip0.IsValidPointer)
+                            {
+                                byte[] data;
+                                using (var ar = mip0.GetReader(null))
+                                {
+                                    ar.ReadNoSize(out data, (int)mip0.GetReaderLength());
+                                }
+                                using (var ms = new System.IO.MemoryStream(data))
+                                    ldrImage = StbImageSharp.TtMemImage.FromStream(ms, StbImageSharp.ColorComponents.Default);
+                            }
+                        }
+                    }
+                    if (ldrImage == null)
+                    {
+                        var dxtMips = root.TryGetChildNode("DxtMips");
+                        if (dxtMips.IsValidPointer)
+                            ldrImage = DecodeDxtMip0FromXnd(dxtMips, desc);
+                    }
+                }
+            }
+
+            if (exrBytes == null && hdrImage == null && ldrImage == null)
+            {
+                message = "no decodable source in .srv (ExrMips is not supported); reimport needed";
+                return ESrvRawSourceConvertResult.Skipped;
+            }
+
+            using (var outXnd = new IO.TtXndHolder("TtSrView", 0, 0))
+            {
+                var outRoot = outXnd.RootNode.mCoreObject;
+                if (exrBytes != null)
+                    TtTextureCookManager.SaveExrToRawNode(outRoot, exrBytes, desc.Width, desc.Height);
+                else if (hdrImage != null)
+                {
+                    desc.Width = hdrImage.Width;
+                    desc.Height = hdrImage.Height;
+                    TtTextureCookManager.SaveHdrToRawNode(outRoot, hdrImage);
+                }
+                else
+                {
+                    desc.Width = ldrImage.Width;
+                    desc.Height = ldrImage.Height;
+                    TtTextureCookManager.SaveLdrToRawNode(outRoot, ldrImage);
+                }
+
+                // 清掉 legacy 压缩期遗留的 mip 记账, 让 cook 侧按单张源图重算
+                desc.MipLevel = 0;
+                desc.MipSizes.Clear();
+                desc.BlockDimenstions.Clear();
+                desc.BlockSize = 0;
+
+                TtTextureHelper.SaveDescToNode(outRoot, desc);
+                outXnd.SaveXnd(rn.Address);
+            }
+
+            if (bCook)
+            {
+                // 没有 .srv.ameta 的孤儿资产拿不到 AssetId, 也就没有 cooked 路径,
+                // 这不是 cook 本身失败, 报告准确原因而不是让人去查 Desc。
+                if (TtTextureCookManager.GetCookedPath(rn) == null)
+                    message = "converted, but no .srv.ameta so the asset is not registered; cook skipped";
+                else if (TtTextureCookManager.Cook(rn) == false)
+                    message = "converted, but cook failed (check Desc.Format / source image)";
+            }
+
+            return ESrvRawSourceConvertResult.Converted;
+        }
+
+        static bool IsRawSourceAsset(RName rn)
+        {
+            using (var xnd = IO.TtXndHolder.LoadXnd(rn.Address))
+                return xnd != null && TtTextureCookManager.HasRawSource(xnd.RootNode);
+        }
+
+        static bool HasFace1(IO.TtXndNode root)
+        {
+            foreach (var name in new[] { "DxtMips", "PngMips", "HdrMips", "ExrMips" })
+            {
+                var mips = root.TryGetChildNode(name);
+                if (mips.IsValidPointer && mips.TryGetChildNode("Face1").IsValidPointer)
+                    return true;
+            }
+            return false;
+        }
+
+        #endregion
 
         public void SaveAssetTo_Deprecated(RName name)
         {

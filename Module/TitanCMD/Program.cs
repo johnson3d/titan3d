@@ -50,6 +50,9 @@ namespace ProjectCooker
                     return await new Command.TtSaveAsLastest().ExecuteCommand(args);
                 case "Cook":
                     return await new Command.TtCookAsset().ExecuteCommand(args);
+                case "TextureToRawSource":
+                    // legacy .srv(PngMips/DxtMips/HdrMips) → 新格式(RawSource) 批量迁移, 并立即 cook
+                    return await new Command.TtTextureToRawSource().ExecuteCommand(args);
                 case "CookServer":
                     // 常驻 cook worker, 供编辑器侧 CookManager 派活, 行为见 Command.TtCookServer
                     return await new Command.TtCookServer().ExecuteCommand(args);

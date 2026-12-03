@@ -11,6 +11,7 @@
 - [命令详情](#命令详情)
   - [SaveAsLastest](#saveaslastest)
   - [Cook](#cook)
+  - [TextureToRawSource](#texturetorousource)
   - [RunTests](#runtests)
   - [MakeSln](#makesln)
   - [LoadPlugin / StartRobot / StartRootServer / StartLoginServer / StartLevelServer / StartGateServer](#loadplugin--startrobot--startrootserver--startloginserver--startlevelserver--startgateserver)
@@ -64,6 +65,7 @@ native 库，连 `engine.jscfg` 都不读。因此它不受“工作目录必须
 |---|---|---|
 | `SaveAsLastest` | one-shot | 按资产类型批量重新加载并保存资产（升级资产格式到最新） |
 | `Cook` | one-shot | 按资产类型批量 cook，或 cook 单个指定资产（产出缓存侧派生数据） |
+| `TextureToRawSource` | one-shot | 把老格式 `.srv`（PngMips/DxtMips/HdrMips）就地升级为新格式（RawSource），并按当前平台 cook |
 | `CookServer` | service | 常驻 cook worker，从 stdin 收 `[TITAN-COOK]` 指令逐 job 干活并向 stdout 回报进度（供编辑器 CookManager 派活） |
 | `RunTests` | one-shot | 运行引擎单元测试并输出 JUnit 报告 |
 | `MakeSln` | one-shot | 占位命令（直接返回 0） |
@@ -130,6 +132,9 @@ ExeCmd=Cook Asset=<相对路径>
 各资产类型的 cook 内容全部实现于引擎侧对应 `TtXxxAMeta.CookAsset` 重写，命令层不含任何类型专有流程；
 新增类型只需在引擎侧实现 `CookAsset`，本命令零改动。当前已实现：
 
+- **Texture**（`TtSrViewAMeta.CookAsset`）：只对**新格式** `.srv`（含 `RawSource` 节点）生效，按当前平台压缩配置
+  产出 `cache/cookedassets/texture/{AssetId}.dxt|etc2|astc|raw`。老格式 `.srv` 没有 `RawSource`，
+  `Cook` 会直接返回 false，需先跑 [TextureToRawSource](#texturetorousource) 升级格式
 - **Scene**（`TtSceneAMeta.CookAsset`）：取物化好的场景 → `IterateNodes` 收集全树节点快照 →
   逐节点调用 `TtNode.CookAsset()` 虚方法。默认实现直接返回 true；
   `TtTerrainNode` 重写后执行完整地形 cook：
@@ -150,6 +155,70 @@ ExeCmd=Cook Asset=<相对路径>
 
 实现主体在引擎侧 `CSharpCode\Base\IO\CookDriver.cs`（`TtCookDriver`），本命令只是参数解析的薄壳；
 `CookServer` 与编辑器侧 CookManager 走的都是同一个 Driver，行为同源。
+
+### TextureToRawSource
+
+把**老格式** `.srv`（`PngMips` / `DxtMips` / `HdrMips`）就地升级为**新格式**（`Desc` + `RawSource`），
+并按当前平台的压缩配置顺带 cook 出 `cache/cookedassets/texture/{AssetId}.{dxt|etc2|astc|raw}`。
+
+```
+:: 全量：扫 Game + Engine 两个 root 下所有 *.srv
+ExeCmd=TextureToRawSource
+
+:: 单个资产
+ExeCmd=TextureToRawSource Asset=utest/texture/t_cliff_04_n.srv
+
+:: 只改 .srv 不 cook；或只打印 Desc（原始像素格式/位深/尺寸/mips）不落盘
+ExeCmd=TextureToRawSource NoCook=1
+ExeCmd=TextureToRawSource DumpDesc=1 [Asset=...]
+```
+
+| 参数 | 说明 |
+|---|---|
+| `Asset=` | 单资产相对路径（Game/Engine root 下自动定位）。缺省时扫描全部 |
+| `Roots=` | 只扫这些目录，`;` 分隔（默认 Game + Engine） |
+| `NoCook=` | `1` = 只重写 `.srv`，不生成 cooked 缓存 |
+| `DumpDesc=` | `1` = 只输出每个 `.srv` 的 Desc 摘要，不转换不 cook |
+
+为什么需要它：新格式 `.srv` 只存一张未压缩源图（`RawSource`），BC/ETC2/ASTC 等平台数据全部下沉到
+`cache/cookedassets/texture`；老格式把压缩数据（`DxtMips`/`HdrMips`）留在 `.srv` 里，形成
+“资产里既存平台数据、运行期又会按当前平台重新选格式”的双份状态。迁移后每个平台的贴图只有一个来源。
+
+行为要点：
+
+- **幂等**：已经是新格式的资产直接跳过，只补缺失/过期的 cooked，重复执行安全。
+- **源图优先级**与运行时 `LoadUncompressImageLDR/HDR` 一致：同目录 `.png/.hdr/.exr` 兄弟文件 →
+  `ameta.OriginImageAddress` 记录的原始路径 → `PngMips` → `DxtMips`（BC 解码）→ `HdrMips`。
+  一个都解不出来时标记 `Skipped` 并**不动原文件**。
+- **单图模型表达不了的一律跳过**（原文件逐字节不变）：cube（`CubeFaces>1` 或 `Face1` 节点）、
+  3D（`Depth>1`）、以及只有 `ExrMips` 的资产（引擎当前不支持该 payload）。
+- **格式选择**读的是 `.srv` 里 `Desc` 记录的原始像素格式/位深，不是猜文件名：`BC5` → 继续 BC5（法线）、
+  `BC4` → 单通道、`BC2`/带 alpha → BC3、`BC6H`/浮点 → BC6、非 4 倍数尺寸 → 不压缩（`TCF_None`）。
+  该推导在**每次 cook** 时重新执行（`IsNormal` 这类语义不落在 `FPictureDesc` 里，写进 xnd 也会丢）。
+- **有损代价**：没有独立源图的老资产只能把 BC 数据解成 RGBA 再存 PNG，相当二次编码，画质不会变好；
+  想要原始质量请走重新导入（把源图放回 `OriginImageAddress` 指向的位置再跑本命令）。
+- **无 `.srv.ameta` 的孤儿资产**拿不到 `AssetId`，转换会成功但报告
+  `no .srv.ameta so the asset is not registered; cook skipped`；在编辑器里打开一次即可自愈。
+
+返回码：0 = 无失败；1 = 有 `Failed`（含异常）。控制台逐资产打印结果，末尾汇总：
+
+```
+[srv] done: converted=303 alreadyNew=29 skipped=10 failed=0 in 1513s
+[srv] cookedFormat TCF_BC3 = 170
+```
+
+跑完的核对口径：
+
+```powershell
+# 还是老格式的资产（预期只剩 cube/3D/ExrMips 那一小批，以及之后新导入的）
+Get-ChildItem content,enginecontent -Recurse -Filter *.srv |
+  Where-Object { -not ([IO.File]::ReadAllText($_.FullName)).Contains("RawSource") }
+
+# cooked 产物数量（分母应该是 *.srv.ameta 而非 *.srv，孤儿 srv 本来就不参与 cook）
+(Get-ChildItem cache\cookedassets\texture -File).Count
+```
+
+> 参考量级：343 个资产、Debug 原生库、单线程逐张编码，全量约 25 分钟。
 
 ### CookServer
 
@@ -358,5 +427,13 @@ ExeCmd=eval Project=Core.Mac/Core.Mac.vcxproj Platform=Mac [Configuration=Debug]
 - **引擎初始化完整**：TitanCMD 会完整启动引擎（含 GfxDevice），资产 cook 过程中材质/RVT 等 GPU 资源
   会照常创建 —— 保真但比纯 CPU 处理慢。
 - **`AssetType=` 可能被配置覆盖**：见上文 `engine.jscfg` 的 `CookAssetType`。
+- **贴图 cooked 缓存**：产物在 `cache/cookedassets/texture/{AssetId}.{dxt|etc2|astc|raw}`，扩展名由
+  `TextureAssetCompressType` 决定。有效性 = `SourceTimestamp`（`.srv` 最后修改时间）+ `CookFingerprint`
+  （压缩类型 + 规则版本号），两个属性都没有的旧缓存会被当成过期重建一次。
+  改动 `SelectDxtFormat`/`SelectEtc2Format`/`SelectAstcFormat` 的选型规则后必须把
+  `TextureCookManager.CookRuleVersion` +1，否则同扩展名下的旧缓存会被继续当作有效。
+- **原生库查找**：native 集只认 `cache/config/engine.jscfg` 里的 `NativeDll`（命令行 `NativeDLL=` 不生效）。
+  若启动即报 `Unable to load DLL 'Core.Window.dll'`，把 `binaries\<NativeDll>` 加入 `PATH` 后再执行——
+  实测仅靠 `SetDllDirectoryA` 不足以覆盖 codegen 生成的 P/Invoke 搜索。
 - **不要用 `dotnet build` 直接编译引擎工程**：analyzer/source generator 加载引擎程序集会报
   Fatal error，构建请走仓库既定的构建脚本/VS。
