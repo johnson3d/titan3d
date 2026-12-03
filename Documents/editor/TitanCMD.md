@@ -67,6 +67,7 @@ native 库，连 `engine.jscfg` 都不读。因此它不受“工作目录必须
 | `Cook` | one-shot | 按资产类型批量 cook，或 cook 单个指定资产（产出缓存侧派生数据） |
 | `TextureToRawSource` | one-shot | 把老格式 `.srv`（PngMips/DxtMips/HdrMips）就地升级为新格式（RawSource），并按当前平台 cook |
 | `CookServer` | service | 常驻 cook worker，从 stdin 收 `[TITAN-COOK]` 指令逐 job 干活并向 stdout 回报进度（供编辑器 CookManager 派活） |
+| `CookAudit` | one-shot | 只体检不干活：打印 asset-type 表与每个类型扫到的资产数（与 `Cook` / 编辑器菜单同一枚举逻辑） |
 | `RunTests` | one-shot | 运行引擎单元测试并输出 JUnit 报告 |
 | `MakeSln` | one-shot | 占位命令（直接返回 0） |
 | `LoadPlugin` | service | 加载 `SourceGit` 插件 |
@@ -86,20 +87,25 @@ native 库，连 `engine.jscfg` 都不读。因此它不受“工作目录必须
 按资产类型批量加载资产并 `SaveAssetTo` 回写源文件，用于把存量资产升级到当前引擎格式。
 
 ```
-ExeCmd=SaveAsLastest [AssetType=Scene+Mesh+Material ...] [Blacklist=<黑名单文件>]
+ExeCmd=SaveAsLastest [AssetType=Scene+SrView+Material ...] [Blacklist=<黑名单文件>]
 ```
 
 | 参数 | 说明 |
 |---|---|
-| `AssetType=` | 资产类型列表，`+` 分隔（如 `Scene+Mesh`）。缺省时执行全部已注册类型 |
+| `AssetType=` | 资产类型列表，`+` 分隔（如 `Scene+SrView`）。缺省时执行全部已注册类型 |
 | `Blacklist=` | 黑名单文件路径（每行一个相对路径，`#` 开头为注释）。未指定时尝试读 DynConfig 的 `Blacklist` 配置 |
 
-已专门实现的类型：`Texture`、`UVAnim`、`Mesh`、`MeshPrimitive`、`Material`、`MaterialInst`、
-`Scene`、`Prefab`、`AnimClip`、`UI`、`Macross`；其余类型走 `ProcAssets` 通用逻辑
+已专门实现的类型：`SrView`（纹图）、`UVAnim`、`UMS`（网格）、`VMS`（MeshPrimitive）、`Material`、
+`MaterialInstance`、`Scene`、`Prefab`、`AnimationClip`、`UI`、`Macross`；其余类型走 `ProcAssets` 通用逻辑
 （对每个 `.meta` 文件 `GetAsset` 后 `SaveAssetTo`）。
 
-> 注意：`AssetType=` 的值可能被 `cache/config/engine.jscfg` 中的 `CookAssetType` 覆盖
-> （启动时若发现参数列表里有 `AssetType=` 项，会整体替换为配置值）。
+> **类型名取 `IAssetMeta.GetAssetTypeName()`，不是类名也不是扩展名**：纹图是 `SrView`（不是 `Texture`）、
+> 网格是 `UMS`/`VMS`（不是 `Mesh`/`MeshPrimitive`）、材质实例是 `MaterialInstance`（不是 `MaterialInst`）。
+> 写错名字不会报错，只会被当成“未知类型”跳过——不确定时先跑 [CookAudit](#cookaudit) 看这张表。
+> 历史上 `TtEngineConfig.CookAssetType` 默认值里就藏着一批这种旧名字，导致默认批量 cook 从来没跑过纹图。
+
+> `AssetType=` **显式指定时以命令行为准**；只有完全不给这个参数时才用 `cache/config/engine.jscfg` 里的
+> `CookAssetType`（该配置为空时用代码里的默认类型表）回填。
 
 ### Cook
 
@@ -108,7 +114,7 @@ ExeCmd=SaveAsLastest [AssetType=Scene+Mesh+Material ...] [Blacklist=<黑名单�
 
 ```
 :: 批量：按类型 cook
-ExeCmd=Cook AssetType=Scene[+Texture...] [Blacklist=<黑名单文件>]
+ExeCmd=Cook AssetType=Scene+SrView [Blacklist=<黑名单文件>]
 
 :: 单个：指定资产相对路径（优先于 AssetType，可带扩展名，自动在 Game/Engine root 下定位）
 ExeCmd=Cook Asset=<相对路径>
@@ -116,7 +122,7 @@ ExeCmd=Cook Asset=<相对路径>
 
 | 参数 | 说明 |
 |---|---|
-| `AssetType=` | 资产类型列表，`+` 分隔。必须显式指定（缺省报错） |
+| `AssetType=` | 资产类型列表，`+` 分隔（类型名规则同上节）。不给时用配置的 `CookAssetType` 回填 |
 | `Asset=` | 单资产标识，形式见下方“资产标识写法”。给了此参数则跳过类型扫描，只 cook 该资产 |
 | `Blacklist=` | 同 `SaveAsLastest` |
 
@@ -132,7 +138,7 @@ ExeCmd=Cook Asset=<相对路径>
 各资产类型的 cook 内容全部实现于引擎侧对应 `TtXxxAMeta.CookAsset` 重写，命令层不含任何类型专有流程；
 新增类型只需在引擎侧实现 `CookAsset`，本命令零改动。当前已实现：
 
-- **Texture**（`TtSrViewAMeta.CookAsset`）：只对**新格式** `.srv`（含 `RawSource` 节点）生效，按当前平台压缩配置
+- **SrView**（纹图，`TtSrViewAMeta.CookAsset`）：只对**新格式** `.srv`（含 `RawSource` 节点）生效，按当前平台压缩配置
   产出 `cache/cookedassets/texture/{AssetId}.dxt|etc2|astc|raw`。老格式 `.srv` 没有 `RawSource`，
   `Cook` 会直接返回 false，需先跑 [TextureToRawSource](#texturetorousource) 升级格式
 - **Scene**（`TtSceneAMeta.CookAsset`）：取物化好的场景 → `IterateNodes` 收集全树节点快照 →
@@ -156,6 +162,58 @@ ExeCmd=Cook Asset=<相对路径>
 实现主体在引擎侧 `CSharpCode\Base\IO\CookDriver.cs`（`TtCookDriver`），本命令只是参数解析的薄壳；
 `CookServer` 与编辑器侧 CookManager 走的都是同一个 Driver，行为同源。
 
+#### 首次拉取仓库后跑一次
+
+新格式 `.srv` 只存平台无关的源图，平台压缩数据全部派生到 `cache/cookedassets/texture`。缓存缺失时首帧会
+逐张同步 cook（每张 1~6 s），表现为进关卡时偶发卡顿。**刚 clone / 刚清过 `cache/` / 刚切了
+`TextureAssetCompressType` 时，先跑一次全量贴图 cook**：
+
+```bat
+TitanCMD.exe CookCfg=..\..\content\config\engineconfig_windows_cook.jscfg ExeCmd=Cook AssetType=SrView
+```
+
+- cooked 按扩展名分平台（`.dxt` / `.etc2` / `.astc`），每个平台各跑一次，互不覆盖。
+- 参考耗时：341 个资产、单线程逐张编码，约 20~25 分钟。
+- 只想先热身一个目录或单张图，用 `Asset=` 逐个跑；想连转换一起做，用
+  [TextureToRawSource](#texturetorousource)（它转完会顺手 cook）。
+- 旧格式 `.srv`（无 `RawSource` 节点）不在本命令的 cook 范围内，先走一次
+  [TextureToRawSource](#texturetorousource)。
+- `AssetType=SrView` 是纹图的**唯一**正确写法（`Texture` 是历史旧名，会被当未知类型跳过）。
+- **也可以在编辑器里做**：`Tools ▸ Cook Textures` / `Cook Scenes` / `Cook All`。菜单会把该分类下的
+  资产一次性提交给 `TtCookManager` 的异步队列，真正干活的仍是常驻的 TitanCMD CookServer 子进程，
+  与命令行走同一套 `TtCookDriver`；进度看 `Tools ▸ Cook Progress`。好处是不用离开编辑器、可以随时取消，
+  代价是首次提交要等 worker 握手（起进程 + 加载引擎，几秒）。
+  提交阶段就停下来时（没找到资产 / 全在当前批次里 / 抛异常）浮窗不会沉默：它会显示一句原因并在几秒后自动收起。
+
+### CookAudit
+
+只体检不干活：打印已注册的 asset-type 表，以及指定类型（缺省时用配置/默认类型表）在 Game + Engine 两个 root 下
+扫到的资产数。枚举走的是与 `Cook` / 编辑器 `Tools ▸ Cook` 菜单完全相同的 `TtCookDriver.CollectAssetPaths`，
+三者认同一批资产——所以它给出的数字就是“点菜单会提交多少个 job”。
+
+```
+:: 本机有哪些类型、各有多少资产可 cook
+ExeCmd=CookAudit
+
+:: 只看纹图与场景；ShowAssets=1 时逐个列路径
+ExeCmd=CookAudit AssetType=SrView+Scene [ShowAssets=1] [Blacklist=...]
+```
+
+输出形如：
+
+```
+[audit] root Game = d:/titanengine/content/
+[audit] root Engine = d:/titanengine/enginecontent/
+[audit] 35 asset type(s) registered: SDFVolumeData, UI, ..., SrView, ..., Metadata
+[audit] SrView: 341 asset(s)
+[audit] Scene: 31 asset(s)
+[audit] total 372 asset(s) across 2 type(s)
+```
+
+典型用途：菜单/命令“跑了但没反应”时先跑一次，看是**类型名写错**（会打 `unknown asset type`）、
+**本机真的没资产**（数量为 0），还是资产其实都在（那问题在提交/worker 侧）。
+返回码：0 = 所有指定类型均已知；1 = 含未知类型名。
+
 ### TextureToRawSource
 
 把**老格式** `.srv`（`PngMips` / `DxtMips` / `HdrMips`）就地升级为**新格式**（`Desc` + `RawSource`），
@@ -168,7 +226,7 @@ ExeCmd=TextureToRawSource
 :: 单个资产
 ExeCmd=TextureToRawSource Asset=utest/texture/t_cliff_04_n.srv
 
-:: 只改 .srv 不 cook；或只打印 Desc（原始像素格式/位深/尺寸/mips）不落盘
+:: 只改 .srv 不 cook；或只打印 Desc（原始像素格式/位深/尺寸/mips/内嵌 EXR 精度）不落盘
 ExeCmd=TextureToRawSource NoCook=1
 ExeCmd=TextureToRawSource DumpDesc=1 [Asset=...]
 ```
@@ -191,12 +249,20 @@ ExeCmd=TextureToRawSource DumpDesc=1 [Asset=...]
   `ameta.OriginImageAddress` 记录的原始路径 → `PngMips` → `DxtMips`（BC 解码）→ `HdrMips`。
   一个都解不出来时标记 `Skipped` 并**不动原文件**。
 - **单图模型表达不了的一律跳过**（原文件逐字节不变）：cube（`CubeFaces>1` 或 `Face1` 节点）、
-  3D（`Depth>1`）、以及只有 `ExrMips` 的资产（引擎当前不支持该 payload）。
+  3D（`Depth>1`）、以及只有 `ExrMips`（裸浮点像素，运行时直接读 `.srv` 不走 cooked）的 legacy 资产。
 - **格式选择**读的是 `.srv` 里 `Desc` 记录的原始像素格式/位深，不是猜文件名：`BC5` → 继续 BC5（法线）、
   `BC4` → 单通道、`BC2`/带 alpha → BC3、`BC6H`/浮点 → BC6、非 4 倍数尺寸 → 不压缩（`TCF_None`）。
   该推导在**每次 cook** 时重新执行（`IsNormal` 这类语义不落在 `FPictureDesc` 里，写进 xnd 也会丢）。
 - **有损代价**：没有独立源图的老资产只能把 BC 数据解成 RGBA 再存 PNG，相当二次编码，画质不会变好；
   想要原始质量请走重新导入（把源图放回 `OriginImageAddress` 指向的位置再跑本命令）。
+- **HDR 的存储形态**：HDR 源图以 **OpenEXR（ZIP）** 内嵌（`SaveHdrToRawNode` → `WriteExrBytes`），
+  编解码走 Jither.OpenEXR 的纯托管实现，Windows/macOS/Linux 行为一致，无原生库依赖。
+  通道精度**自适应**：整图每个值都能被 half 逐比特表达就写 `HALF`（体积一半），否则写 `FLOAT`（无损）；
+  RGBE / BC6H 解出的数据必然落在 `HALF`，真正的 f32 源（程序化 HDR、超 65504 的亮部、精细尾数）自动升到 `FLOAT`，
+  不会再被静默截断。`DumpDesc=1` 的 `exr=` 字段可核对落盘精度（如 `exr=Half/ZIP/3ch`）。
+  早期版本这类资产存的是 Radiance `.hdr`（RGBE + RLE），本命令会识别 `RawSource.Format == "HDR"`
+  并原地重编码为 EXR，**不需要手工回滚或重新导入**，重跑一次全量即可完成升级。
+  实测 6 张 2K 环境图（共 34.9 MB）压到 24.7 MB，省 29%；alpha 恒为 1 的 4 通道源图会自动降为 3 通道落盘。
 - **无 `.srv.ameta` 的孤儿资产**拿不到 `AssetId`，转换会成功但报告
   `no .srv.ameta so the asset is not registered; cook skipped`；在编辑器里打开一次即可自愈。
 
@@ -256,9 +322,9 @@ TitanCMD.exe CookCfg=..\..\content\config\<cook 配置>.jscfg ExeCmd=CookServer 
 
 返回码：0 = 优雅退出（`idle` / `restart` / `manual` / `pipe`），1 = 致命错误（取消后 job 仍不收尾）。
 
-手工冒烟（PowerShell，无需编辑器）。**工作目录必须是 `binaries`**：命令靠
-`Directory.GetCurrentDirectory()` 拼 `SetDllDirectoryA(cwd/<NativeDLL>)` 定位 native 集，
-在 `binaries\net10.0` 下直接跑会得到 `DllNotFoundException: Unable to load DLL 'Core.Window.dll'`：
+手工冒烟（PowerShell，无需编辑器）。**工作目录必须是 `binaries`**：`CookCfg=` 是相对 cwd 的路径，
+在其他目录下起会找不到配置。native 集不用手工处理：`Program.Run` 会按 `Core.Window.dll` 的实际位置
+定位 `binaries\<NativeDll>` 并挂上 `DllImportResolver`，PATH 前置已不再需要。
 
 ```powershell
 cd d:\GitHub\titanengine\binaries
@@ -426,14 +492,41 @@ ExeCmd=eval Project=Core.Mac/Core.Mac.vcxproj Platform=Mac [Configuration=Debug]
   `eval` 不需要引擎，可在仓库根直接跑（根目录自动向上找 `EngineAll.sln`）。
 - **引擎初始化完整**：TitanCMD 会完整启动引擎（含 GfxDevice），资产 cook 过程中材质/RVT 等 GPU 资源
   会照常创建 —— 保真但比纯 CPU 处理慢。
-- **`AssetType=` 可能被配置覆盖**：见上文 `engine.jscfg` 的 `CookAssetType`。
+- **`AssetType=` 只在缺省时被回填**：显式传的值优先；不传才用 `engine.jscfg` 的 `CookAssetType`
+  （为空时用 `TtEngineConfig` 的代码默认值）。
 - **贴图 cooked 缓存**：产物在 `cache/cookedassets/texture/{AssetId}.{dxt|etc2|astc|raw}`，扩展名由
   `TextureAssetCompressType` 决定。有效性 = `SourceTimestamp`（`.srv` 最后修改时间）+ `CookFingerprint`
   （压缩类型 + 规则版本号），两个属性都没有的旧缓存会被当成过期重建一次。
   改动 `SelectDxtFormat`/`SelectEtc2Format`/`SelectAstcFormat` 的选型规则后必须把
   `TextureCookManager.CookRuleVersion` +1，否则同扩展名下的旧缓存会被继续当作有效。
 - **原生库查找**：native 集只认 `cache/config/engine.jscfg` 里的 `NativeDll`（命令行 `NativeDLL=` 不生效）。
-  若启动即报 `Unable to load DLL 'Core.Window.dll'`，把 `binaries\<NativeDll>` 加入 `PATH` 后再执行——
-  实测仅靠 `SetDllDirectoryA` 不足以覆盖 codegen 生成的 P/Invoke 搜索。
+  目录由 `Program.ResolveNativeDir` 按“哪个目录里真有 `Core.Window.dll`”定（`<engineRoot>/binaries/<NativeDll>`
+  或 `<engineRoot>/<NativeDll>`）——因为 `ResolveEngineRoot` 在 cwd=`binaries` 时会返回 `binaries` 自己，
+  死拼 `binaries/<NativeDll>` 会得到 `binaries/binaries/debug`。
+  注册方式用 per-assembly 的 `NativeLibrary.SetDllImportResolver`，**只接管 `Core.Window` 这一个裸名**，
+  不动进程级加载器状态：`SetDefaultDllDirectories` 会清掉宿主按 deps.json 注册的
+  `binaries/net10.0/runtimes/win-x64/native`，而 `SDL3.dll` 就在那里，清掉后长跑的 `CookServer`
+  会在 `TtInputSystem.PullEvent` 抛 `DllNotFoundException('SDL3')`，退化成未处理异常后以 `0xC0000005` 退出。
+  编辑器 spawn 的 worker 就踩这个坑：表现为“worker exited N times without progress”。
+- **SDL3 走 deps.json，任何 exe 都不需要自带一份扁平的 `SDL3.dll`**：`SDL3.dll` 是标准的 NuGet 原生资产，
+  只存在于 `<输出>/runtimes/win-<arch>/native/`（构建产物，不入库；`binaries/debug|release` 下不应也不需要放它），
+  运行时由该 exe 的 `*.deps.json` 的 `runtimeTargets` 驱动，代码不插手。
+  唯一的破坏源是 VS 隐式还原把 exe 的 assets 写成“只剩 ProjectReference”的退化形态 —— deps 随之丢掉
+  `runtimeTargets`。`BuildScript\msbuild\TitanPackageAssetsGuard.targets` 里有一条“引擎闭包哨兵”：assets 里出现
+  `Engine.Window/` 却不含 `ppy.SDL3-CS/` 就判定闭包丢了，构建时用 MSBuild 还原路径强制重还原；重还原后仍丢则
+  直接报错（不会静静地生成一个运行时缺原生库的 exe）。这条判据覆盖了只声明 `PrivateAssets` 开发期包（TitanCMD 的
+  SlnGen）因而前几种判据都看不出来的 exe。
+  万一守卫失效，`Program.EnsureDepsNative` 会在启动时先报一行 `deps: SDL3.dll NOT registered …`，再从
+  `runtimes/<rid>/native` 按绝对路径兜底拉进进程。所以 `cookworker.log` 里 `deps:` 那一行就是“deps 是否健康”的探针：
+  显示 `registered` 就是正常路径，显示 `NOT registered` 就该去查 exe 工程的 assets / `TitanPackageAssetsGuard`。
+- **worker 的 cwd / CookCfg 必须自校正**：引擎把 `cache/...`、`..\content\...` 全按“相对 binaries”解释，
+  而编辑器 spawn worker 时传的是它自己的 cwd。cwd 一旦不是 binaries，`Program.NormalizeWorkingDir`
+  会把 cwd 切到 `AppContext.BaseDirectory/..`（真有 `debug`/`release` 子目录才动手）；
+  `CookCfg` 这种相对路径再由 `Program.ResolveCfgPath` 按“原路径 → `<repo>/content/config/<文件名>`”兜底。
+  不处理的话表现为 `Engine configuration does not exist: …` → exit 1，或者按默认值重写配置时
+  撞 `JsonException: A possible object cycle` → exit 1。
+- **worker 排障看 `binaries/cache/cookworker.log`**：`Program.Diag` 会追写 pid/cwd/engineRoot/args/
+  nativeDir/解析结果/cfgFile/致命异常。编辑器 spawn 的 worker 不在终端里，stderr 只能从面板日志区看，
+  而启动期失败常常连协议行都来不及发，直接看这个文件最快。
 - **不要用 `dotnet build` 直接编译引擎工程**：analyzer/source generator 加载引擎程序集会报
   Fatal error，构建请走仓库既定的构建脚本/VS。

@@ -230,7 +230,8 @@ v1 实现 `TtProcTransport`（`Process` + `RedirectStandardInput/Output/Error` +
 | `CSharpCode\Editor\Cook\CookManager.cs` | `TtCookManager : ITickable`（队列/批次/状态机；静态 `Instance` 自注册进 `TickableManager`，`TickLogic` 调 `Pump`） | M1 已交付 |
 | `CSharpCode\Editor\Cook\CookWorker.cs` | `ITtCookWorkerChannel`（单测注入点）、`TtCookWorker`（子进程 + 哨兵分流 + 线程池只入队） | M1 已交付 |
 | `CSharpCode\Editor\Forms\CookForms.cs` | `TtCookManagerPanel`（扫场景/勾选提交/job 列表/通知/worker 日志）+ `TtCookProgressForm`（UE 风格顶部进度浮窗） | M1/M2 已交付 |
-| `CSharpCode\Editor\MainEditorApplication.cs` | `Tools ▸ Cook Manager / Cook Progress` 菜单 + 两窗体 RegRootForm + `Cleanup` 收 worker | M1/M2 已交付 |
+| `CSharpCode\Editor\MainEditorApplication.cs` | `Tools ▸ Cook Textures / Cook Scenes / Cook All` 手动提交入口（按类型枚举后交给 `SubmitBatch`；菜单文案是 Textures，但提交的类型名取 `IAssetMeta.GetAssetTypeName()`，即 `SrView`）+ `Tools ▸ Cook Manager / Cook Progress` 菜单 + 两窗体 RegRootForm + `Cleanup` 收 worker；提交阶段停在原地（无资产/已在批次/异常）时由 `TtCookProgressForm.SetIdleHint` 把原因显示在浮窗上 | M1/M2 已交付 |
+| `CSharpCode\Base\IO\CookDriver.cs` 的 `CollectAssetPaths` | 按类型枚举 Game/Engine 两个 root 的资产相对路径（已去黑名单），与 `CookAssetTypeAsync` 共用扫描规则，供菜单提交批次 | 已交付 |
 | `Tests\Titan.Tests.Cook\` | 状态机纯逻辑测试（假通道，21 用例）；`run.ps1` 一键编译运行。刻意不进 `EngineAll.sln`（无 ProjectReference，干净构建会先于 Engine.Window） | M1 已交付 |
 | `Module\TitanCMD\Command\CookAsset.cs` | 改薄壳，调 `TtCookDriver` | M0 |
 | `Module\TitanCMD\Command\CookServer.cs` | `TtCookServer : TtCookCommand`，常驻 worker 主循环 | M0 |

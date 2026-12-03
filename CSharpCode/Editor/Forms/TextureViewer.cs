@@ -615,7 +615,6 @@ namespace EngineNS.Editor.Forms
             }
 
             mNtcStage = ENtcStage.Running;
-            mNtcMessage = "training...";
             var png = mNtcTempPng;
             var blob = mNtcTempBlob;
             var size = NtcSettings.TexSize;
@@ -623,7 +622,13 @@ namespace EngineNS.Editor.Forms
             var ch = NtcSettings.LatentCh;
             var hidden = NtcSettings.Hidden;
             var steps = NtcSettings.Steps;
-            System.Threading.Tasks.Task.Run(() => RunNtcTraining(png, blob, size, levels, ch, hidden, steps));
+            var batch = NtcSettings.Batch;
+            // 实际尺寸只取决于 TexSize 规则与 srv 宽高: 先算出来写进状态, 否则 TexSize=0 配 4K 资产
+            // 会默默训到一个多小时, 面板上看不出任何异常
+            CalcTrainSize(TextureSRV != null ? TextureSRV.Width : 0,
+                          TextureSRV != null ? TextureSRV.Height : 0, size, out var trainW, out var trainH);
+            mNtcMessage = $"training {trainW}x{trainH} batch={batch}...";
+            System.Threading.Tasks.Task.Run(() => RunNtcTraining(png, blob, size, levels, ch, hidden, steps, batch));
         }
 
         private void ExportSrvToPng(string path)
@@ -645,6 +650,28 @@ namespace EngineNS.Editor.Forms
                 var writer = new StbImageWriteSharp.ImageWriter();
                 writer.WritePng(img.Data, img.Width, img.Height, cc, fs);
             }
+        }
+
+        /// <summary>
+        /// TexSize 与 srv 宽高换算成训练尺寸: 0 = 跟随 srv, N = 长边上限(等比缩小, 永不放大)。
+        /// 与 train_ntc.py 的 resolve_target_size 同规则。
+        /// </summary>
+        internal static void CalcTrainSize(int srcW, int srcH, int texSize, out int w, out int h)
+        {
+            if (srcW <= 0 || srcH <= 0)
+            {
+                w = h = texSize > 0 ? texSize : 512;
+                return;
+            }
+            if (texSize <= 0 || Math.Max(srcW, srcH) <= texSize)
+            {
+                w = srcW;
+                h = srcH;
+                return;
+            }
+            var scale = (double)texSize / Math.Max(srcW, srcH);
+            w = Math.Max(1, (int)Math.Round(srcW * scale));
+            h = Math.Max(1, (int)Math.Round(srcH * scale));
         }
 
         /// <summary>训练环境的 venv 固定在 cache 下(不入库), 由 BuildScript/setup_ml_python.ps1 安装。</summary>
@@ -675,7 +702,7 @@ namespace EngineNS.Editor.Forms
             return "先跑 BuildScript/setup_ml_python.ps1 安装训练环境";
         }
 
-        private void RunNtcTraining(string png, string outBlob, int size, string levels, int ch, int hidden, int steps)
+        private void RunNtcTraining(string png, string outBlob, int size, string levels, int ch, int hidden, int steps, int batch)
         {
             try
             {
@@ -696,7 +723,7 @@ namespace EngineNS.Editor.Forms
                 // 多通道材质集(9 通道)要同时给多张 --image, 目前没有对应的编辑器入口。
                 var args = $"\"{script}\" --image \"{png}\" --out \"{outBlob}\"" +
                            $" --size {size} --latent-levels \"{levels}\" --latent-ch {ch}" +
-                           $" --hidden {hidden} --steps {steps}";
+                           $" --hidden {hidden} --steps {steps} --batch {batch}";
                 // cwd 用源码根: train_ntc.py 里 resolve_path 遇到相对路径会按仓库根回退
                 var root = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
                 var psi = new System.Diagnostics.ProcessStartInfo(python, args)
@@ -935,6 +962,7 @@ namespace EngineNS.Editor.Forms
         int mLatentCh = 4;
         int mHidden = 64;
         int mSteps = 8000;
+        int mBatch = 16384;
 
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
@@ -947,12 +975,17 @@ namespace EngineNS.Editor.Forms
             }
         }
 
+        /// <summary>
+        /// 训练分辨率。0 = 跟随 srv 原始宽高; >0 = 长边上限。
+        /// 非方形贴图按长宽比等比缩小(永不放大、不裁切), 否则训练只盖到中间方块而运行期
+        /// 按全 UV 采样, 产物会拉伸失真。
+        /// </summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
         public int TexSize
         {
             get => mTexSize;
-            set => mTexSize = Math.Max(64, value);
+            set => mTexSize = Math.Max(0, value);
         }
 
         /// <summary>
@@ -994,12 +1027,39 @@ namespace EngineNS.Editor.Forms
             set => mSteps = Math.Max(1, value);
         }
 
+        /// <summary>
+        /// 每步随机采样的像素数。训练耗时几乎完全由 batch x steps 决定, 与 TexSize 弱相关
+        /// (实测 512² 100 步: batch 32768 = 12s, 16384 = 6s); 代价是同等步数下高频细节收敛稍慢。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("NTC")]
+        public int Batch
+        {
+            get => mBatch;
+            set => mBatch = Math.Clamp(value, 256, 262144);
+        }
+
         /// <summary>预估每通道 bpp(含 decoder 权重)。以单张 srv 为前提(outCh=3), 训练完成后以资产头为准。</summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("NTC")]
-        public float Bpp => EstimateBpp(mTexSize, mLatentLevels, mLatentCh, mHidden, 3);
+        public float Bpp
+        {
+            get
+            {
+                GetEstimateSize(out var w, out var h);
+                return EstimateBpp(w, h, mLatentLevels, mLatentCh, mHidden, 3);
+            }
+        }
 
-        private static float EstimateBpp(int texSize, string levelsText, int ch, int hidden, int outCh)
+        /// <summary>训练尺寸的估算入口, 规则见 TtTextureViewer.CalcTrainSize。</summary>
+        private void GetEstimateSize(out int w, out int h)
+        {
+            var srv = Owner != null ? Owner.TextureSRV : null;
+            TtTextureViewer.CalcTrainSize(srv != null ? srv.Width : 0,
+                                         srv != null ? srv.Height : 0, mTexSize, out w, out h);
+        }
+
+        private static float EstimateBpp(int texW, int texH, string levelsText, int ch, int hidden, int outCh)
         {
             var levels = new System.Collections.Generic.List<int>();
             foreach (var part in levelsText.Split(','))
@@ -1013,8 +1073,8 @@ namespace EngineNS.Editor.Forms
             long latentBytes = 0;
             foreach (var s in levels)
             {
-                int lw = Math.Max(1, texSize / s);
-                int lh = Math.Max(1, texSize / s);
+                int lw = Math.Max(1, texW / s);
+                int lh = Math.Max(1, texH / s);
                 long blocks = (long)((lw + 3) / 4) * ((lh + 3) / 4);
                 latentBytes += blocks * ch * 8;      // BC4: 8 字节/块/通道
             }
@@ -1029,10 +1089,10 @@ namespace EngineNS.Editor.Forms
             int b3 = Align(b2 + hidden * 2);
             long weightBytes = Align(b3 + outPad * 2);
 
-            if (texSize <= 0 || outCh <= 0)
+            if (texW <= 0 || texH <= 0 || outCh <= 0)
                 return 0;
             long bits = (latentBytes + weightBytes) * 8;
-            return (float)(bits / (double)((long)texSize * texSize * outCh));
+            return (float)(bits / (double)((long)texW * texH * outCh));
         }
 
         /// <summary>训练阶段与错误信息。</summary>

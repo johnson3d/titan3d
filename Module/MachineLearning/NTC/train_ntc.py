@@ -24,6 +24,9 @@
   # 单图 (编辑器入口用的就是这条)
   python train_ntc.py --image <tga> --out cache/temp/ntc/face.ntc --steps 4000
 
+  # 非方形贴图: --size 0 保留原始长宽比 (默认 512 是长边上限, 等比缩小, 永不放大)
+  python train_ntc.py --image 512x768.tga --out cache/temp/ntc/a.ntc --size 0
+
   # 材质集: 多张图共享一个 latent + 一个 decoder
   python train_ntc.py --image RGB.tga --image N.tga --image MASK01.tga@gray \\
       --out cache/temp/ntc/m01.ntc --size 512 --latent-levels 4,8,16,32
@@ -73,26 +76,61 @@ def resolve_path(path):
 
 # ---------------------------------------------------------------- 数据
 
+def resolve_target_size(w, h, size):
+    """把 --size 规格换算成目标 (tw, th), 永不放大。
+
+    size: 0/None = 跟随源图; N>0 = 长边上限(等比缩小); (w,h) = 精确尺寸。
+    """
+    if isinstance(size, (tuple, list)):
+        return max(1, int(size[0])), max(1, int(size[1]))
+    if not size:
+        return w, h
+    long_side = max(w, h)
+    if long_side <= size:
+        return w, h
+    s = float(size) / long_side
+    return max(1, int(round(w * s))), max(1, int(round(h * s)))
+
+
+def parse_size(text):
+    """--size: '0' = 跟随源图; '512' = 长边上限; '512x768' = 精确 (WxH)。"""
+    s = str(text).strip().lower()
+    if s in ('', '0', 'auto'):
+        return 0
+    if 'x' in s:
+        a, b = s.split('x', 1)
+        w, h = int(a), int(b)
+        if w < 1 or h < 1:
+            raise ValueError(f'--size 的精确尺寸必须是正数: {text}')
+        return (w, h)
+    n = int(s)
+    if n < 0:
+        raise ValueError(f'--size 不能为负数: {text}')
+    return n
+
+
 def load_texture(path, size, force_gray=False):
-    """居中裁成正方形再缩到 size。返回 (C,H,W) 的 [0,1] 浮点张量。
+    """按 size 缩放到目标尺寸(保持长宽比, 不裁切)。返回 (C,H,W) 的 [0,1] 浮点张量。
+
+    size 见 resolve_target_size: 0 = 原样, N = 长边上限, (w,h) = 精确。
+    以前是居中裁成正方形, 非方形贴图上下/左右的内容会整块丢掉, 而运行期 shader
+    按全 UV 采样, 落盘后就是拉伸失真 —— 所以这里必须等比缩放。
 
     force_gray 时只取 R 通道 —— 仓库里 mask 图是 RGB 容器装的单通道内容,
     按 3 通道训练等于把同一张图算三遍, 白白占掉两个输出通道的码率。
     """
     img = Image.open(path)
+    src_w, src_h = img.size
     mode = img.mode
     if img.mode not in ('RGB', 'RGBA', 'L'):
         img = img.convert('RGB')
     elif img.mode == 'RGBA':
         img = img.convert('RGB')
-    print(f'[data] {path}: {img.size} {mode} -> {img.mode}')
 
-    w, h = img.size
-    side = min(w, h)
-    left, top = (w - side) // 2, (h - side) // 2
-    img = img.crop((left, top, left + side, top + side))
-    if side != size:
-        img = img.resize((size, size), Image.LANCZOS)
+    tw, th = resolve_target_size(src_w, src_h, size)
+    if (tw, th) != img.size:
+        img = img.resize((tw, th), Image.LANCZOS)
+    print(f'[data] {path}: {src_w}x{src_h} {mode} -> {img.mode} {tw}x{th}')
 
     arr = np.asarray(img, dtype=np.float32) / 255.0
     if arr.ndim == 2:
@@ -104,12 +142,22 @@ def load_texture(path, size, force_gray=False):
 
 
 def load_set(specs, size):
-    """多张图按顺序拼接通道。specs 是 'path' 或 'path@gray' 的列表。"""
+    """多张图按顺序拼接通道。specs 是 'path' 或 'path@gray' 的列表。
+
+    通道拼接要求同尺寸: 第一张图决定目标尺寸, 其余图缩到同一尺寸。
+    """
     parts, names = [], []
+    target_wh = None
     for spec in specs:
         force_gray = spec.endswith('@gray')
         path = resolve_path(spec[:-5] if force_gray else spec)
-        t = load_texture(path, size, force_gray)
+        t = load_texture(path, target_wh if target_wh is not None else size, force_gray)
+        wh = (int(t.shape[2]), int(t.shape[1]))
+        if target_wh is None:
+            target_wh = wh
+        elif wh != target_wh:
+            raise SystemExit(f'[error] {path} 缩到 {wh[0]}x{wh[1]}, 与第一张图的 '
+                             f'{target_wh[0]}x{target_wh[1]} 不一致; 通道拼接要求同尺寸')
         parts.append(t)
         names.append({'file': path, 'ch': int(t.shape[0])})
     return torch.cat(parts, dim=0), names
@@ -506,7 +554,8 @@ def main():
     ap = argparse.ArgumentParser(description='NTC 训练 + 导出 .ntc (v2)')
     ap.add_argument('--image', action='append', default=None,
                     help='输入纹理, 可重复; 加 @gray 后缀表示按单通道读')
-    ap.add_argument('--size', type=int, default=512)
+    ap.add_argument('--size', default='512',
+                    help="0 = 跟随源图(不缩放); N = 长边上限(等比缩小, 永不放大); WxH = 精确尺寸")
     ap.add_argument('--latent-levels', default='4,8,16,32',
                     help='latent 金字塔的降采样倍率, 逗号分隔')
     ap.add_argument('--latent-ch', type=int, default=4)
@@ -525,6 +574,7 @@ def main():
     if args.image is None:
         args.image = ['content/project_factory/belica/textures/T_Belica_Face_RGB.tga']
     args.out = resolve_path(args.out)
+    args.size = parse_size(args.size)
     args.levels = parse_levels(args.latent_levels)
     args.quantize = bool(args.quantize)
     args.project_latent = bool(args.project_latent)

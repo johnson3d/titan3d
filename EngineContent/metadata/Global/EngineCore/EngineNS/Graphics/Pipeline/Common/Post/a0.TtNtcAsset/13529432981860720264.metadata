@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_13529432981860720264 Type="EngineNS.Graphics.Pipeline.Common.Post.TtNtcAsset@EngineCore">
+  <AssetName Type="EngineNS.RName@EngineCore" Order="0" />
+  <Bpp Type="System.Single@Unknown" Order="0" />
+  <FileVersion Type="System.UInt32@Unknown" Order="0" />
+  <Flags Type="System.UInt32@Unknown" Order="0" />
+  <Hidden Type="System.UInt32@Unknown" Order="0" />
+  <InCh Type="System.UInt32@Unknown" Order="0" />
+  <KPadded Type="System.UInt32@Unknown" Order="0" />
+  <LatentBytes Type="System.UInt32@Unknown" Order="0" />
+  <LatentOffset Type="System.UInt32@Unknown" Order="0" />
+  <LatentSummary Type="System.String@Unknown" Order="0" />
+  <LayerCount Type="System.UInt32@Unknown" Order="0" />
+  <LevelCount Type="System.UInt32@Unknown" Order="0" />
+  <LevelTableOff Type="System.UInt32@Unknown" Order="0" />
+  <OutCh Type="System.UInt32@Unknown" Order="0" />
+  <TexH Type="System.UInt32@Unknown" Order="0" />
+  <TexW Type="System.UInt32@Unknown" Order="0" />
+  <WeightBytes Type="System.UInt32@Unknown" Order="0" />
+  <WeightOffset Type="System.UInt32@Unknown" Order="0" />
+</Hash_13529432981860720264>

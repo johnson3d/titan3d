@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Root Type="EngineNS.Graphics.Pipeline.Common.Post.TtNtcAssetAMeta@EngineCore">
   <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
-  <AssetId Type="System.Guid@Unknown" Value="3431fd75-e732-4ef2-8099-603b826b9a19" />
-  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,project_factory/belica/textures/t_belica_face_rgb.ntc,3431fd75-e732-4ef2-8099-603b826b9a19" />
+  <AssetId Type="System.Guid@Unknown" Value="2881e8a7-0057-4d36-ac28-e8aa6dc28c31" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/ntc/kodim09.ntc,2881e8a7-0057-4d36-ac28-e8aa6dc28c31" />
   <Description Type="System.String@Unknown" Value="This is a Asset" />
   <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
     <Color Type="System.UInt32@Unknown" Value="4294967295" />

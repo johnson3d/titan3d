@@ -316,6 +316,31 @@ namespace EngineNS.Editor
                     IsTopMenuItem = true,
                     SubMenus = new List<EGui.UIProxy.IUIProxyBase>()
                     {
+                        // 手动 cook: 引擎会在加载时按需同步/异步 cook, 这里只是编辑期主动烧缓存的入口
+                        new EGui.UIProxy.MenuItemProxy()
+                        {
+                            MenuName = TtLocalization.Tr("Cook Textures"),
+                            Action = (EGui.UIProxy.MenuItemProxy item, Support.TtAnyPointer data)=>      
+                            {
+                                SubmitCookAssets("SrView");
+                            },
+                        },
+                        new EGui.UIProxy.MenuItemProxy()
+                        {
+                            MenuName = TtLocalization.Tr("Cook Scenes"),
+                            Action = (EGui.UIProxy.MenuItemProxy item, Support.TtAnyPointer data)=>      
+                            {
+                                SubmitCookAssets("Scene");
+                            },
+                        },
+                        new EGui.UIProxy.MenuItemProxy()
+                        {
+                            MenuName = TtLocalization.Tr("Cook All"),
+                            Action = (EGui.UIProxy.MenuItemProxy item, Support.TtAnyPointer data)=>      
+                            {
+                                SubmitCookAssets(null);
+                            },
+                        },
                         new EGui.UIProxy.MenuItemProxy()
                         {
                             MenuName = TtLocalization.Tr("Cook Manager"),
@@ -1408,6 +1433,78 @@ namespace EngineNS.Editor
             //OnDrawSlate();
         }
         #endregion
+
+        /// <summary>
+        /// 编辑期手动 cook 入口 (Tools 菜单): 按类型枚举资产后提交给 CookManager 的异步队列,
+        /// 真正干活的是常驻的 TitanCMD CookServer worker, 进度看 Tools ▸ Cook Progress。
+        /// 引擎本身会在加载时按需同步/异步 cook, 这里只是让用户主动把某个分类的缓存一次烧出来
+        /// (刚拉仓库、刚改 cook 规则、刚切过 TextureAssetCompressType)。
+        /// 只列 SrView / Scene: 其它类型的 CookAsset 实现未经验证, 误触会直接在 worker 里断言。
+        /// 注意类型名取 IAssetMeta.GetAssetTypeName() 的名字, 不是类名: 纹理会是 "SrView" 而不是 "Texture"。
+        ///
+        /// 注意: 整个 UI 绘制包在 OnDrawUI 的 catch{} 里, 本方法抛异常等于"点了菜单没反应",
+        /// 所以先把浮窗亮起来, 再逐段打日志, 异常在本方法内部消化并显示到浮窗上。
+        /// </summary>
+        void SubmitCookAssets(string assetType)
+        {
+            Forms.TtCookProgressForm.ShowProgress();
+
+            var types = new List<string>();
+            if (string.IsNullOrEmpty(assetType))
+            {
+                types.Add("SrView");
+                types.Add("Scene");
+            }
+            else
+            {
+                types.Add(assetType);
+            }
+
+            int found = 0;
+            int added = 0;
+            try
+            {
+                // 共用进程级实例: 它已经建过类型表就不必每次点菜单都重新反射一遍全部 IAssetMeta 子类
+                var driver = IO.TtCookDriver.Instance;
+                foreach (var t in types)
+                {
+                    if (driver.TryGetAssetType(t, out var metaType) == false)
+                    {
+                        Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Warning, $"Cook menu: unknown asset type '{t}'");
+                        continue;
+                    }
+                    var paths = driver.CollectAssetPaths(t, metaType);
+                    found += paths.Count;
+                    var n = paths.Count == 0 ? 0 : Cook.TtCookManager.Instance.SubmitBatch(paths, t);
+                    added += n;
+                    Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Info, $"Cook menu: {t} -> {paths.Count} asset(s), {n} submitted");
+                }
+
+                if (added > 0)
+                {
+                    mCookPanel.Visible = true;
+                    Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Info, $"Cook menu: {added} asset(s) queued, worker starts in background");
+                }
+                else if (Cook.TtCookManager.Instance.IsStopping)
+                {
+                    Forms.TtCookProgressForm.SetIdleHint("worker is stopping; submit again after it exits");
+                }
+                else if (found == 0)
+                {
+                    Forms.TtCookProgressForm.SetIdleHint($"no cookable asset found ({string.Join(", ", types)})");
+                    Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Warning, $"Cook menu: no asset found for {string.Join(", ", types)}");
+                }
+                else
+                {
+                    Forms.TtCookProgressForm.SetIdleHint($"{found} asset(s) already in the current batch");
+                }
+            }
+            catch (Exception ex)
+            {
+                Profiler.Log.WriteException(ex);
+                Forms.TtCookProgressForm.SetIdleHint($"cook submit failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
 
         public EngineNS.Profiler.TtNativeMemCapture PrevMemCapture;
     }

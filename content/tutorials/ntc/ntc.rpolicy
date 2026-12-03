@@ -10,9 +10,10 @@
       <NodeId Type="System.Guid@Unknown" Value="317a02b3-13b2-4ce7-a881-17f9eb9cc3f0" />
       <Position Type="EngineNS.Vector2@EngineCore" Value="2189.8,429.9" />
       <GraphNode Type="EngineNS.Graphics.Pipeline.Common.Post.TtNtcProbeNode@EngineCore">
+        <ChannelBase Type="System.UInt32@Unknown" Value="0" />
         <Enable Type="System.Boolean@Unknown" Value="True" />
-        <NtcName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/ntc/t_belica_face_rgb.ntc,8816b8ee-6f43-4ad7-8b1a-41d69e317cf9" />
-        <RefName Type="EngineNS.RName@EngineCore" Value="Game,project_factory/belica/textures/t_belica_face_rgb.srv,6549a19f-8d0d-455c-a19c-99873eb11070" />
+        <NtcName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/ntc/kodim09.ntc,2881e8a7-0057-4d36-ac28-e8aa6dc28c31" />
+        <RefName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/ntc/kodim09.srv,137e81ec-0dd2-4680-941e-81f4e40d1db2" />
         <UniqueId Type="System.Guid@Unknown" Value="19cf44d9-14c9-4d26-a050-2bb74aab94e5" />
       </GraphNode>
       <InputEditableValues Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtNodeBase.UInputEditableValueInfo@EngineCore,&gt;@Unknown" Count="0" />

@@ -202,8 +202,24 @@ namespace EngineNS.Editor.Cook
             {
                 if (string.IsNullOrEmpty(path))
                     continue;
-                if (FindByUrl(path) != null)
+                var exist = FindByUrl(path);
+                if (exist != null)
+                {
+                    // 在队/在飞: 合并, 不重复 cook
+                    if (exist.IsFinal == false)
+                        continue;
+                    // 已了结 (Done/Failed/Cancelled) 的重新排队: 用户再点一次菜单就是想重跑。
+                    // 不复位的话上一批失败后重按只会得到 "already in the current batch",
+                    // 表现就是"点了没反应"——只能先手动 Clear Batch 才能再跑。
+                    exist.State = ECookJobState.Queued;
+                    exist.Error = null;
+                    exist.Artifacts = null;
+                    exist.CancelRequested = false;
+                    exist.ResetRuntimeProgress();
+                    mCrashRetry.Remove(exist.Id);
+                    added++;
                     continue;
+                }
                 var entry = new FJobEntry
                 {
                     Id = mNextId++,
@@ -595,7 +611,7 @@ namespace EngineNS.Editor.Cook
                 mUnattributedExits++;
             if (requeued > 0 && mUnattributedExits >= MaxUnattributedExits)
             {
-                FailBatch($"worker exited {mUnattributedExits} times without progress (last exit={exitCode}), see worker log");
+                FailBatch($"worker exited {mUnattributedExits} times without progress (last exit={exitCode}){WorkerLogTailHint()}");
                 return;
             }
             if (requeued > 0 && mBatchClosed == false)
@@ -665,6 +681,35 @@ namespace EngineNS.Editor.Cook
             entry.State = state;
             entry.Error = error;
             entry.Stage = null;
+        }
+
+        /// <summary>
+        /// worker 秒退时最有用的就是它最后几行日志 (多半是 DllNotFound / 配置路径 / 协议版本)。
+        /// 面板的日志区在下方, 用户往往看不到, 所以把尾巴直接拼进失败原因里。
+        /// </summary>
+        string WorkerLogTailHint(int maxLines = 3, int maxCharsPerLine = 200)
+        {
+            var lines = mWorker?.GetLogSnapshot();
+            if (lines == null || lines.Length == 0)
+                return "";
+
+            var picked = new List<string>();
+            for (int i = lines.Length - 1; i >= 0 && picked.Count < maxLines; i--)
+            {
+                var text = lines[i]?.Trim();
+                if (string.IsNullOrEmpty(text))
+                    continue;
+                if (text.Length > maxCharsPerLine)
+                    text = text.Substring(0, maxCharsPerLine) + "...";
+                picked.Insert(0, text);
+            }
+            if (picked.Count == 0)
+                return "";
+
+            // 同一份尾巴也落到 notice 区, 方便复制粘贴
+            foreach (var i in picked)
+                Notice(i);
+            return "; last log: " + string.Join(" | ", picked);
         }
 
         /// <summary>worker 根本起不来时把批次一次性判掉, 否则面板永远卡在运行中</summary>

@@ -1844,6 +1844,28 @@ namespace EngineNS.NxRHI
             if (desc == null)
                 return false;
 
+            // legacy 3D volume 的全部 mip / depth slice 本来就完整内嵌在 .srv 里, 运行时走 legacy 路径
+            // 直接从 .srv 读, 不读 cooked; 而 cook 的产物是按单张源图重算 2D mip 链, 表达不了 volume。
+            // 这类资产没有可派生的缓存, 按“无需 cook”处理并明确记录, 不要报成失败。
+            if (desc.Depth > 1)
+            {
+                Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Info,
+                    $"CookAsset({name}): legacy 3D volume (depth={desc.Depth}) is self-contained, no cooked cache is needed (skipped)");
+                return true;
+            }
+
+            // legacy ExrMips (裸浮点像素): 运行时直接从 .srv 上传原始浮点, 不读 cooked;
+            // 再压一遍只会掉精度 (PivotPainter 把 parent index 编码在浮点里), 所以不产出缓存。
+            using (var srvXnd = IO.TtXndHolder.LoadXnd(name.Address))
+            {
+                if (srvXnd != null && TtTextureCookManager.HasLegacyExrMips(srvXnd.RootNode))
+                {
+                    Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Info,
+                        $"CookAsset({name}): legacy ExrMips raw-float texture is self-contained, no cooked cache is needed (skipped)");
+                    return true;
+                }
+            }
+
             desc.CompressFormat = SelectCompressFormat(desc);
             var cookedPath = TtTextureCookManager.GetCookedPath(name);
             if (cookedPath == null)

@@ -26,6 +26,9 @@ namespace EngineNS.Editor.Forms
         /// <summary>批次全部了结的时刻 (TickCount64); 0 = 未了结</summary>
         long mSettledTick;
         bool mPosSet;
+        /// <summary>没提交成任何东西时的一句人话 (没找到资产/已在批次里/启动失败), 让菜单点击永远有反馈</summary>
+        string mIdleHint;
+        long mIdleTick;
 
         public TtCookProgressForm()
         {
@@ -47,6 +50,21 @@ namespace EngineNS.Editor.Forms
                 return;
             Instance.mVisible = true;
             Instance.mSettledTick = 0;
+            Instance.mIdleHint = null;
+            Instance.mIdleTick = 0;
+        }
+
+        /// <summary>
+        /// 提交阶段就停下来了 (没找到资产 / 全在批次里 / 抛异常): 浮窗不进入 cook 态,
+        /// 而是显示一句原因并在 AutoHideMs 后自动收起。
+        /// </summary>
+        public static void SetIdleHint(string text)
+        {
+            if (Instance == null)
+                return;
+            Instance.mVisible = true;
+            Instance.mIdleHint = text;
+            Instance.mIdleTick = Environment.TickCount64;
         }
 
         public unsafe void OnDraw()
@@ -83,6 +101,10 @@ namespace EngineNS.Editor.Forms
 
             ImGuiAPI.ProgressBar(fraction, new EngineNS.Vector2(-1f, 0f),
                 total > 0 ? $"资产已结束 {settled}/{total}  ({(int)(fraction * 100)}%)" : "");
+
+            // 一次提交没起来任何 job: 把原因写在这里, 否则用户看到的就是"点了菜单没反应"
+            if (total == 0 && string.IsNullOrEmpty(mIdleHint) == false)
+                ImGuiAPI.TextUnformatted(mIdleHint);
 
             if (running != null)
             {
@@ -151,6 +173,12 @@ namespace EngineNS.Editor.Forms
                 if (mSettledTick == 0)
                     mSettledTick = now;
                 else if (now - mSettledTick > AutoHideMs)
+                    mVisible = false;
+            }
+            else if (mgr.TotalCount == 0 && mIdleTick != 0)
+            {
+                // 空提交 (没找到资产) 同样留几秒, 然后自己收起, 不占着屏幕等用户手动关
+                if (Environment.TickCount64 - mIdleTick > AutoHideMs)
                     mVisible = false;
             }
             else

@@ -86,9 +86,11 @@ namespace EngineNS.NxRHI
                 var desc = TtTextureHelper.LoadPictureDesc(xnd.RootNode);
                 if (desc == null)
                     return "no Desc";
+                var exrInfo = DescribeEmbeddedExr(xnd.RootNode);
                 return $"Format={desc.Format} Compress={desc.CompressFormat} {desc.Width}x{desc.Height} mips={desc.MipLevel} " +
                        $"bits={desc.BitNumRed}/{desc.BitNumGreen}/{desc.BitNumBlue}/{desc.BitNumAlpha} " +
-                       $"normal={desc.IsNormal} hdr={desc.IsHdr()} raw={HasRawSource(xnd.RootNode)}";
+                       $"normal={desc.IsNormal} hdr={desc.IsHdr()} raw={HasRawSource(xnd.RootNode)}" +
+                       (exrInfo == null ? "" : $" exr={exrInfo}");
             }
         }
 
@@ -189,6 +191,16 @@ namespace EngineNS.NxRHI
         {
             var rawNode = rootNode.TryGetChildNode(RawSourceNodeName);
             return rawNode.IsValidPointer;
+        }
+
+        /// <summary>
+        /// legacy .srv 是否只把浮点像素存在 ExrMips/ExrMip{n} 里。
+        /// 这类资产运行时直接读 .srv 上传原始浮点 (见 TtSrView.LoadExrTexture2DMipLevel),
+        /// 不读 cooked; 再降一次压缩只会掉精度, 所以 cook 侧按“无需缓存”跳过。
+        /// </summary>
+        public static bool HasLegacyExrMips(IO.TtXndNode rootNode)
+        {
+            return rootNode != null && rootNode.TryGetChildNode("ExrMips").IsValidPointer;
         }
 
         /// <summary>
@@ -466,7 +478,10 @@ namespace EngineNS.NxRHI
 
         /// <summary>
         /// Save raw HDR image data to the "RawSource" node in a .srv XND (native node).
-        /// Stores as HDR-encoded bytes.
+        /// 以 EXR(ZIP) 内嵌, 不再用 Radiance .hdr(RGBE+RLE): 动态范围不受 RGBE 的 8bit 尾数限制,
+        /// 同尺寸通常也更小。通道精度由 <see cref="WriteExrBytes"/> 自适应: half 能无损表达就用 half,
+        /// 否则落 FLOAT, 不丢精度。
+        /// 早期资产(Format=HDR)由 ConvertSrvToRawSource 原地升级到这里。
         /// </summary>
         public static unsafe void SaveHdrToRawNode(EngineNS.XndNode parentNode, ImageResultFloat image)
         {
@@ -476,24 +491,18 @@ namespace EngineNS.NxRHI
             var fmtAttr = rawNode.GetOrAddAttribute("Format", 0, 0, true);
             using (var aw = fmtAttr.GetWriter(8))
             {
-                aw.Write("HDR");
+                aw.Write("EXR");
             }
 
-            // Store as HDR bytes
             using (var memStream = new MemoryStream())
             {
-                var writer = new StbImageWriteSharp.ImageWriter();
-                var writeComp = Bricks.ImageDecoder.UStbImageUtility.ConvertColorComponent(image.Comp);
-                fixed (void* ptr = image.Data)
-                {
-                    writer.WriteHdr(ptr, image.Width, image.Height, writeComp, memStream);
-                }
-                var hdrData = memStream.ToArray();
+                WriteExrBytes(image, memStream);
+                var exrData = memStream.ToArray();
 
                 var dataAttr = rawNode.GetOrAddAttribute("Data", 0, 0, true);
-                using (var aw = dataAttr.GetWriter((ulong)hdrData.Length))
+                using (var aw = dataAttr.GetWriter((ulong)exrData.Length))
                 {
-                    aw.WriteNoSize(hdrData, hdrData.Length);
+                    aw.WriteNoSize(exrData, exrData.Length);
                 }
             }
 
@@ -505,6 +514,215 @@ namespace EngineNS.NxRHI
                 aw.Write(image.Height);
                 aw.Write((int)image.Comp);
             }
+        }
+
+        /// <summary>
+        /// 把浮点图编码成 OpenEXR(ZIP) 字节流。
+        /// 走 Jither.OpenEXR 的纯托管实现 —— 无原生库依赖, Windows/macOS/Linux 行为一致,
+        /// 这是 HDR 源图改存 EXR 的跨平台前提。
+        /// 通道布局与 LoadHdrFromRawNode("EXR" 分支) 对称: 3 通道写 RGB, 4 通道写 RGBA;
+        /// 灰度/灰度+alpha 展开成 RGB(A) 后落盘 (与 SaveLdrToRawNode 的展开规则一致)。
+        /// 通道精度自适应: 每个值都能被 half 精确表达就用 HALF(体积一半), 否则用 FLOAT(逐比特无损)。
+        /// RGBE(8bit 尾数)/BC6H 解码出的数据一定落在 HALF; 真正的 f32 源(程序化 HDR、超 65504 的亮部、
+        /// 精细尾数)会自动升到 FLOAT, 不会再被静默截断。
+        /// </summary>
+        public static unsafe void WriteExrBytes(ImageResultFloat image, Stream stream)
+        {
+            int outCh;
+            float[] pixels;
+            switch (image.Comp)
+            {
+                case ColorComponents.RedGreenBlueAlpha:
+                    {
+                        outCh = 4;
+                        pixels = image.Data;
+                        // HDR 环境图通常是解码时展开出来的恒 1 alpha, 落盘省掉 A 通道(体积 -25%)。
+                        // cook 侧 SaveDxtMips_BcEncoder 对 3 通道源图已有兼容(按 Comp 取色)。
+                        bool opaque = true;
+                        for (int i = 3; i < pixels.Length; i += 4)
+                        {
+                            if (pixels[i] != 1.0f)
+                            {
+                                opaque = false;
+                                break;
+                            }
+                        }
+                        if (opaque)
+                        {
+                            var count = image.Width * image.Height;
+                            var rgb = new float[count * 3];
+                            for (int i = 0, s = 0, d = 0; i < count; i++, s += 4, d += 3)
+                            {
+                                rgb[d] = image.Data[s];
+                                rgb[d + 1] = image.Data[s + 1];
+                                rgb[d + 2] = image.Data[s + 2];
+                            }
+                            pixels = rgb;
+                            outCh = 3;
+                        }
+                        break;
+                    }
+                case ColorComponents.RedGreenBlue:
+                    outCh = 3;
+                    pixels = image.Data;
+                    break;
+                case ColorComponents.GreyAlpha:
+                    {
+                        var count = image.Width * image.Height;
+                        outCh = 4;
+                        pixels = new float[count * 4];
+                        for (int i = 0; i < count; i++)
+                        {
+                            var g = image.Data[i * 2];
+                            pixels[i * 4] = g;
+                            pixels[i * 4 + 1] = g;
+                            pixels[i * 4 + 2] = g;
+                            pixels[i * 4 + 3] = image.Data[i * 2 + 1];
+                        }
+                        break;
+                    }
+                default:
+                    {
+                        var count = image.Width * image.Height;
+                        outCh = 3;
+                        pixels = new float[count * 3];
+                        for (int i = 0; i < count; i++)
+                        {
+                            var g = image.Data[i];
+                            pixels[i * 3] = g;
+                            pixels[i * 3 + 1] = g;
+                            pixels[i * 3 + 2] = g;
+                        }
+                        break;
+                    }
+            }
+
+            var names = outCh == 4 ? new[] { "R", "G", "B", "A" } : new[] { "R", "G", "B" };
+
+            // 精度自适应: 全图都能用 half 精确表达就 HALF(体积一半), 否则 FLOAT(无损)
+            bool useHalf = CanStoreExactInHalf(pixels);
+            byte[] bytes;
+            if (useHalf)
+            {
+                bytes = new byte[pixels.Length * 2];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    // EXR 像素为小端半精度。不能用 BitConverter.TryWriteBytes(Half):
+                    // 本命名空间里 Half 解析到 EngineNS.Half, 找不到重载会静默写成全零。
+                    var bits = BitConverter.HalfToUInt16Bits((System.Half)pixels[i]);
+                    bytes[i * 2] = (byte)(bits & 0xFF);
+                    bytes[i * 2 + 1] = (byte)(bits >> 8);
+                }
+            }
+            else
+            {
+                // EXR 的 FLOAT 载荷就是小端原生 float; 目标平台均为小端, 整块拷即可
+                bytes = new byte[pixels.Length * 4];
+                Buffer.BlockCopy(pixels, 0, bytes, 0, bytes.Length);
+            }
+            var dataType = useHalf ? Jither.OpenEXR.EXRDataType.Half : Jither.OpenEXR.EXRDataType.Float;
+
+            var file = new Jither.OpenEXR.EXRFile();
+            var part = new Jither.OpenEXR.EXRPart(new Jither.OpenEXR.Drawing.Bounds<int>(0, 0, image.Width, image.Height));
+            part.Compression = Jither.OpenEXR.EXRCompression.ZIP;
+            var channels = new Jither.OpenEXR.ChannelList();
+            foreach (var name in names)
+                channels.Add(new Jither.OpenEXR.Channel(name, dataType, Jither.OpenEXR.PerceptualTreatment.Linear));
+            part.Channels = channels;
+            file.AddPart(part);
+            file.Write(stream);
+            part.DataWriter.WriteInterleaved(bytes, names);
+            file.Dispose();
+        }
+
+        /// <summary>
+        /// 整幅图能否用 half 逐值无损表达。
+        /// half 有 10bit 尾数、指数到 ±65504: RGBE(8bit 尾数) 与 BC6H 量化值永远落得下,
+        /// 只有真 f32 数据(或超出 half 范围的亮部)才返回 false, 让落盘精度升到 FLOAT。
+        /// </summary>
+        static bool CanStoreExactInHalf(float[] pixels)
+        {
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                var v = pixels[i];
+                var h = (System.Half)v;
+                if (float.IsNaN(v))
+                {
+                    if (System.Half.IsNaN(h) == false)
+                        return false;
+                    continue;
+                }
+                if ((float)h != v)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// RawSource 内嵌 EXR 的精度摘要 (通道类型/压缩方式), 没有内嵌 EXR 或解析失败返回 null。
+        /// 用来核对 HDR 源究竟落在 half 还是 float —— 落盘规则见 <see cref="WriteExrBytes"/>。
+        /// </summary>
+        public static string DescribeEmbeddedExr(IO.TtXndNode rootNode)
+        {
+            if (rootNode == null)
+                return null;
+            var rawNode = rootNode.TryGetChildNode(RawSourceNodeName);
+            if (!rawNode.IsValidPointer)
+                return null;
+            var dataAttr = rawNode.TryGetAttribute("Data");
+            if (!dataAttr.IsValidPointer)
+                return null;
+
+            byte[] data;
+            using (var ar = dataAttr.GetReader(null))
+            {
+                ar.ReadNoSize(out data, (int)dataAttr.GetReaderLength());
+            }
+            // 合法 EXR 的 magic 是 0x01312F76 (小端 76 2F 31 01), 其它载荷不是 EXR
+            if (data == null || data.Length < 8)
+                return null;
+            if (data[0] != 0x76 || data[1] != 0x2F || data[2] != 0x31 || data[3] != 0x01)
+                return null;
+
+            try
+            {
+                using (var memStream = new MemoryStream(data))
+                using (var file = new Jither.OpenEXR.EXRFile(memStream))
+                {
+                    if (file.Parts.Count == 0)
+                        return null;
+                    var part = file.Parts[0];
+                    if (part.Channels.Count == 0)
+                        return null;
+                    return $"{part.Channels[0].Type}/{part.Compression}/{part.Channels.Count}ch";
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// RawSource 的 Format 取值 ("LDR" / "HDR" / "EXR"), 没有 RawSource 时返回 null。
+        /// 迁移侧用它判断是否需要把早期的 Radiance .hdr 源升级成 EXR。
+        /// </summary>
+        public static string GetRawSourceFormat(IO.TtXndNode rootNode)
+        {
+            if (rootNode == null)
+                return null;
+            var raw = rootNode.TryGetChildNode(RawSourceNodeName);
+            if (!raw.IsValidPointer)
+                return null;
+            var fmtAttr = raw.TryGetAttribute("Format");
+            if (!fmtAttr.IsValidPointer)
+                return null;
+            string format;
+            using (var ar = fmtAttr.GetReader(null))
+            {
+                ar.Read(out format);
+            }
+            return format;
         }
 
         /// <summary>
@@ -592,8 +810,18 @@ namespace EngineNS.NxRHI
             {
                 using (var memStream = new MemoryStream(data))
                 {
-                    var exrFile = new Jither.OpenEXR.EXRFile(memStream);
-                    return TtSrView.LoadExrToImageFloat(exrFile);
+                    try
+                    {
+                        var exrFile = new Jither.OpenEXR.EXRFile(memStream);
+                        return TtSrView.LoadExrToImageFloat(exrFile);
+                    }
+                    catch (Exception ex)
+                    {
+                        // 载荷不是合法 EXR 时不要让异常打断整批 cook: 报清楚原因即可
+                        Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Warning,
+                            $"LoadHdrFromRawNode: EXR payload of {data.Length} bytes is not a valid EXR file ({ex.Message})");
+                        return null;
+                    }
                 }
             }
 

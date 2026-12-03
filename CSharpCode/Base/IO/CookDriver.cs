@@ -62,10 +62,21 @@ namespace EngineNS.IO
             mAssetTypes.Clear();
             Rtti.TtTypeDescManager.Instance.InterateTypes((cb) =>
             {
-                if (cb.SystemType.IsSubclassOf(typeof(IAssetMeta)))
+                if (cb.SystemType.IsSubclassOf(typeof(IAssetMeta)) == false)
+                    return;
+                // 编辑器里注册的元类型比命令行多 (会带上游戏工程程序集里的类), 其中可能有抽象类或
+                // 无默认构造/构造即抛的类型: 单个类型失败不能把整张表连带整个菜单入口搞死。
+                try
                 {
                     var ameta = Rtti.TtTypeDescManager.CreateInstance(cb) as IAssetMeta;
+                    if (ameta == null)
+                        return;
                     mAssetTypes[ameta.GetAssetTypeName()] = cb.SystemType;
+                }
+                catch (Exception ex)
+                {
+                    Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Warning,
+                        $"Cook: skip asset meta type '{cb.SystemType.FullName}': {ex.Message}");
                 }
             });
         }
@@ -297,6 +308,36 @@ namespace EngineNS.IO
         #endregion
 
         #region 批量
+        /// <summary>
+        /// 枚举某类型在 Game/Engine 两个 root 下的全部资产相对路径 (已去黑名单)。
+        /// 与 CookAssetTypeAsync 共用同一套扫描规则, 保证编辑器里的手动 cook 与命令行 cook 认同一批资产。
+        /// </summary>
+        public List<string> CollectAssetPaths(string typeName, Type metaType)
+        {
+            var result = new List<string>();
+            var proto = Rtti.TtTypeDescManager.CreateInstance(metaType) as IAssetMeta;
+            if (proto == null)
+                return result;
+            var ext = proto.TypeExt;
+            for (var t = TtFileManager.ERootDir.Game; t <= TtFileManager.ERootDir.Engine; t++)
+            {
+                var root = TtEngine.Instance.FileManager.GetRoot(t);
+                // Directory.GetFiles 对不存在的目录直接抛, 而编辑器里未必每个 root 都落过盘
+                if (string.IsNullOrEmpty(root) || System.IO.Directory.Exists(root) == false)
+                    continue;
+                var files = TtFileManager.GetFiles(root, "*" + ext + IAssetMeta.MetaExt, true);
+                foreach (var i in files)
+                {
+                    var rp = TtFileManager.GetRelativePath(root, i);
+                    rp = rp.Substring(0, rp.Length - IAssetMeta.MetaExt.Length);
+                    if (IsBlacklisted(rp))
+                        continue;
+                    result.Add(rp);
+                }
+            }
+            return result;
+        }
+
         /// <summary>
         /// 按类型批量 cook (原 ExeCmd=Cook 的 AssetType 分支), 返回 0 全部成功 / 1 有失败类型。
         /// 未知类型名会报错并计入失败, 与既有行为一致。

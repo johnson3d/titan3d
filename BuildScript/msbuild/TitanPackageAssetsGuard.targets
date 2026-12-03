@@ -16,6 +16,10 @@
          CPS 退化还原后 assets 里同样是 0 条 package，而本工程没有任何 PackageReference 可供校验，
          于是整批报 CS0246: 未能找到类型或命名空间名"Assimp"。
 
+      4) 只声明了 PrivateAssets 开发期包（TitanCMD 的 Microsoft.VisualStudio.SlnGen）的 exe：退化后
+         assets 里恰好还留着这一条 package，前两种判据都看不出来，可 ProjectReference 的传递闭包已经丢了。
+         这种要用下面的“引擎闭包哨兵”判：assets 里出现 Engine.Window/ 却不含 ppy.SDL3-CS 就是丢了。
+
     这里在解析包资源之前做一次一致性校验，三种表现都判为“这份还原结果不可用”，用 MSBuild 的
     还原语义重跑一次 Restore 再复核；复核仍不可用才 fail-fast，把问题收敛成一条可读错误，
     而不是两百条 CS0246 或者运行时才炸。2/3 分支只在 VS 内构建时启用，命令行构建零额外开销。
@@ -53,9 +57,25 @@
       <!-- 只对“自己不声明包”的工程用这条判据：声明了 PackageReference 的工程已有更精确的 _TitanPackageAbsent 校验，
            两条都命中只会重复打印一遍同一件事。 -->
       <_TitanAssetsDegraded Condition="'@(PackageReference)' == '' And '@(ProjectReference)' != '' And '$(_TitanAssetsHasPackage)' != 'true'">true</_TitanAssetsDegraded>
+
+      <!--
+        引擎闭包哨兵（第 4 种表现）：assets 里已经出现 Engine.Window/ 这个 project 条目，就说明本工程引用了引擎，
+        那它必然应该带进 Engine.Window 自己的 PackageReference 闭包。闭包丢失时 project 条目还在、包全没了，
+        上述三条判据都看不出来（自己声明的 SlnGen 还在），但 deps.json 会失去 runtimeTargets。
+        哨兵取 Engine.Window 直接声明的 SDL 绑定包（见 TitanManagedEngine.props），换绑定时同步改这里。
+      -->
+      <_TitanEngineClosureProbe Condition="'$(_TitanEngineClosureProbe)' == ''">ppy.SDL3-CS</_TitanEngineClosureProbe>
+      <_TitanAssetsHasEngine>false</_TitanAssetsHasEngine>
+      <_TitanAssetsHasEngine Condition="'$(_TitanAssetsText)' != ''">$([System.String]::Copy('$(_TitanAssetsText)').Contains('"Engine.Window/'))</_TitanAssetsHasEngine>
+      <_TitanAssetsHasClosure>false</_TitanAssetsHasClosure>
+      <_TitanAssetsHasClosure Condition="'$(_TitanAssetsHasEngine)' == 'true'">$([System.String]::Copy('$(_TitanAssetsText)').Contains('"$(_TitanEngineClosureProbe)/'))</_TitanAssetsHasClosure>
+      <_TitanAssetsClosureLost>false</_TitanAssetsClosureLost>
+      <_TitanAssetsClosureLost Condition="'$(_TitanAssetsHasEngine)' == 'true' And '$(_TitanAssetsHasClosure)' != 'true'">true</_TitanAssetsClosureLost>
+
       <_TitanNeedsRestore>false</_TitanNeedsRestore>
       <_TitanNeedsRestore Condition="'@(_TitanPackageAbsent)' != ''">true</_TitanNeedsRestore>
       <_TitanNeedsRestore Condition="'$(_TitanAssetsDegraded)' == 'true'">true</_TitanNeedsRestore>
+      <_TitanNeedsRestore Condition="'$(_TitanAssetsClosureLost)' == 'true'">true</_TitanNeedsRestore>
     </PropertyGroup>
 
     <Message Condition="'@(_TitanPackageAbsent)' != ''" Importance="high"
@@ -63,6 +83,9 @@
 
     <Message Condition="'$(_TitanAssetsDegraded)' == 'true'" Importance="high"
              Text="TitanPackageAssets: $(MSBuildProjectName) 带 ProjectReference 但 $(_TitanAssetsPath) 里没有任何 package 条目 —— 判定为不完整的还原结果（VS 隐式还原的退化产物，deps.json 会因此丢掉 runtimeTargets，依赖方的传递包也会一起丢），改用 MSBuild 还原路径重新还原。" />
+
+    <Message Condition="'$(_TitanAssetsClosureLost)' == 'true'" Importance="high"
+             Text="TitanPackageAssets: $(MSBuildProjectName) 的 $(_TitanAssetsPath) 里有 Engine.Window 却缺 $(_TitanEngineClosureProbe) —— ProjectReference 的传递闭包丢了（VS 隐式还原的退化产物，deps.json 会因此没有 runtimeTargets，DllImport(&quot;SDL3&quot;) 运行时找不到），改用 MSBuild 还原路径重新还原。" />
 
     <MSBuild Condition="'$(_TitanNeedsRestore)' == 'true'"
              Projects="$(MSBuildProjectFullPath)"
@@ -74,6 +97,12 @@
       <_TitanAssetsText>$([System.IO.File]::ReadAllText('$(_TitanAssetsPath)'))</_TitanAssetsText>
       <_TitanAssetsHasPackage>false</_TitanAssetsHasPackage>
       <_TitanAssetsHasPackage Condition="'$(_TitanAssetsText)' != ''">$([System.String]::Copy('$(_TitanAssetsText)').Contains('"type": "package"'))</_TitanAssetsHasPackage>
+      <_TitanAssetsHasEngine>false</_TitanAssetsHasEngine>
+      <_TitanAssetsHasEngine Condition="'$(_TitanAssetsText)' != ''">$([System.String]::Copy('$(_TitanAssetsText)').Contains('"Engine.Window/'))</_TitanAssetsHasEngine>
+      <_TitanAssetsHasClosure>false</_TitanAssetsHasClosure>
+      <_TitanAssetsHasClosure Condition="'$(_TitanAssetsHasEngine)' == 'true'">$([System.String]::Copy('$(_TitanAssetsText)').Contains('"$(_TitanEngineClosureProbe)/'))</_TitanAssetsHasClosure>
+      <_TitanAssetsClosureLost>false</_TitanAssetsClosureLost>
+      <_TitanAssetsClosureLost Condition="'$(_TitanAssetsHasEngine)' == 'true' And '$(_TitanAssetsHasClosure)' != 'true'">true</_TitanAssetsClosureLost>
     </PropertyGroup>
 
     <ItemGroup Condition="'@(_TitanPackageAbsent)' != ''">
@@ -85,6 +114,10 @@
 
     <Error Condition="'@(_TitanPackageAbsentStill)' != ''"
            Text="TitanPackageAssets: 用 MSBuild 还原路径重新还原后，$(_TitanAssetsPath) 仍缺少 @(_TitanPackageAbsentStill, ', ')。请在命令行执行 msbuild $(MSBuildProjectFullPath) -t:Restore 排查。" />
+
+    <!-- 重新还原后引擎闭包仍丢，说明不是还原路径能自愈的问题，继续生成只会得到一个运行时缺原生库的 exe，直接 fail-fast。 -->
+    <Error Condition="'$(_TitanAssetsClosureLost)' == 'true'"
+           Text="TitanPackageAssets: $(MSBuildProjectName) 重新还原后，$(_TitanAssetsPath) 里依然有 Engine.Window 却缺 $(_TitanEngineClosureProbe)。deps.json 将没有 runtimeTargets（SDL3 等原生资产），运行时 DllImport(&quot;SDL3&quot;) 会失败。请检查 Engine.Window 的 PackageReference，或临时用 -p:SkipTitanPackageAssetsVerify=true 跳过校验。" />
 
     <!--
       2/3 分支复核后仍无 package 不报错：要么确实是闭包里不含任何包的纯本地工程，

@@ -92,6 +92,15 @@ namespace EngineNS.NxRHI
             return await TtEngine.Instance.GfxDevice.TextureManager.GetTexture(GetAssetName());
         }
         /// <summary>
+        /// TtCookDriver 的两段式 (CreateAsset → CookAsset) 的前半段。基类 CreateAsset 是
+        /// <c>Debug.Assert(false)</c> 的空实现, 不重写的话 ExeCmd=Cook / CookServer 碰贴图会直接断言终止。
+        /// 贴图的“物化”就是 TextureManager 加载一份实例 (已加载则复用), 与 GetAsset 同义。
+        /// </summary>
+        public override async Thread.Async.TtTask<IO.IAsset> CreateAsset(params object[] args)
+        {
+            return await GetAsset(args);
+        }
+        /// <summary>
         /// TtCookDriver 的两段式 (CreateAsset → CookAsset) 落点。基类默认实现只是
         /// <c>return asset != null</c>, 什么都不做 —— 不重写的话, 批量 cook (TitanCMD Cook /
         /// CookServer) 对贴图只会加载一遍就报成功, 出包里不会有任何 cooked 产物。
@@ -1094,6 +1103,15 @@ namespace EngineNS.NxRHI
                         return image;
                 }
 
+                // 2c) ExrMips node — 老格式的裸浮点像素 (像素格式见 Desc.Format, 不是 EXR 文件)
+                var exrMipsNode = xnd.RootNode.TryGetChildNode("ExrMips");
+                if (exrMipsNode.IsValidPointer)
+                {
+                    var exrImage = DecodeExrMipToImageFloat(PicDesc, ReadExrMipBytes(xnd.RootNode, 0), 0);
+                    if (exrImage != null)
+                        return exrImage;
+                }
+
                 // 2b) PngMips node — decode mip 0 PNG and convert to float
                 var pngMipsNode = xnd.RootNode.TryGetChildNode("PngMips");
                 if (pngMipsNode.IsValidPointer)
@@ -1194,7 +1212,9 @@ namespace EngineNS.NxRHI
             int channelCount = Math.Min(totalChannels, 4);
 
             byte[] pixelData = new byte[part.DataReader.GetTotalByteCount()];
-            part.DataReader.ReadInterleaved(pixelData, new[] { "R", "G", "B", "A" });
+            // 通道顺序必须与文件实际通道匹配: 缺 A 时传 4 名会被 PixelInterleaveConverter 直接拒。
+            var channelNames = totalChannels >= 4 ? new[] { "R", "G", "B", "A" } : new[] { "R", "G", "B" };
+            part.DataReader.ReadInterleaved(pixelData, channelNames);
 
             var imageFloat = new StbImageSharp.ImageResultFloat()
             {
@@ -1215,6 +1235,129 @@ namespace EngineNS.NxRHI
                     imageFloat.Data[destIdx] = bytesPerChannel == 4
                         ? BitConverter.ToSingle(pixelData, srcIdx)
                         : (float)BitConverter.ToHalf(pixelData, srcIdx);
+                }
+            }
+            return imageFloat;
+        }
+
+        /// <summary>
+        /// 读出 legacy .srv 的 ExrMips/ExrMip{level} 属数据。
+        /// 老格式存的是 <b>未压缩的裸像素</b>(ReadInterleaved 的结果), 不是 EXR 文件;
+        /// 像素格式记录在 Desc.Format, 行跨度记录在 Desc.MipSizes[level].Z。
+        /// </summary>
+        internal static byte[] ReadExrMipBytes(IO.TtXndNode rootNode, int level)
+        {
+            if (rootNode == null)
+                return null;
+            var exrMipsNode = rootNode.TryGetChildNode("ExrMips");
+            if (!exrMipsNode.IsValidPointer)
+                return null;
+
+            var mipAttr = exrMipsNode.TryGetAttribute($"ExrMip{level}");
+            if (!mipAttr.IsValidPointer)
+                return null;
+
+            using (var ar = mipAttr.GetReader(null))
+            {
+                ar.ReadNoSize(out var data, (int)mipAttr.GetReaderLength());
+                return data;
+            }
+        }
+
+        /// <summary>ExrMips 裸像素的每像素字节数; 非浮点格式返回 0。</summary>
+        internal static int GetExrBytesPerPixel(EPixelFormat fmt)
+        {
+            switch (fmt)
+            {
+                case EPixelFormat.PXF_R32_FLOAT: return 4;
+                case EPixelFormat.PXF_R32G32B32_FLOAT: return 12;
+                case EPixelFormat.PXF_R32G32B32A32_FLOAT: return 16;
+                case EPixelFormat.PXF_R16_FLOAT: return 2;
+                case EPixelFormat.PXF_R16G16B16A16_FLOAT: return 8;
+                default: return 0;
+            }
+        }
+
+        private static int GetExrChannelCount(EPixelFormat fmt)
+        {
+            switch (fmt)
+            {
+                case EPixelFormat.PXF_R32_FLOAT:
+                case EPixelFormat.PXF_R16_FLOAT: return 1;
+                case EPixelFormat.PXF_R32G32B32_FLOAT: return 3;
+                case EPixelFormat.PXF_R32G32B32A32_FLOAT:
+                case EPixelFormat.PXF_R16G16B16A16_FLOAT: return 4;
+                default: return 0;
+            }
+        }
+
+        private static int GetExrMipWidth(TtPicDesc desc, int level)
+        {
+            if (desc.MipSizes != null && level < desc.MipSizes.Count && desc.MipSizes[level].X > 0)
+                return desc.MipSizes[level].X;
+            return Math.Max(1, desc.Width >> level);
+        }
+
+        private static int GetExrMipHeight(TtPicDesc desc, int level)
+        {
+            if (desc.MipSizes != null && level < desc.MipSizes.Count && desc.MipSizes[level].Y > 0)
+                return desc.MipSizes[level].Y;
+            return Math.Max(1, desc.Height >> level);
+        }
+
+        /// <summary>ExrMips 裸像素的行跨度: 优先用 Desc.MipSizes[level].Z, 缺省按 Format 推算。</summary>
+        private static int GetExrRowPitch(TtPicDesc desc, int level)
+        {
+            if (desc.MipSizes != null && level < desc.MipSizes.Count && desc.MipSizes[level].Z > 0)
+                return desc.MipSizes[level].Z;
+            return GetExrMipWidth(desc, level) * GetExrBytesPerPixel(desc.Format);
+        }
+
+        /// <summary>
+        /// 把 ExrMips 的裸浮点像素解成 RGBA 浮点图 (供 cook 取源)。
+        /// </summary>
+        internal static StbImageSharp.ImageResultFloat DecodeExrMipToImageFloat(TtPicDesc desc, byte[] data, int level)
+        {
+            if (desc == null || data == null || data.Length == 0)
+                return null;
+
+            int channels = GetExrChannelCount(desc.Format);
+            int bpp = GetExrBytesPerPixel(desc.Format);
+            if (channels == 0 || bpp == 0)
+                return null;
+
+            int width = GetExrMipWidth(desc, level);
+            int height = GetExrMipHeight(desc, level);
+            int pitch = GetExrRowPitch(desc, level);
+            if (width <= 0 || height <= 0 || pitch <= 0 || (long)pitch * height > data.Length)
+                return null;
+
+            int channelBytes = bpp / channels;
+            bool isHalf = channelBytes == 2;
+            var imageFloat = new StbImageSharp.ImageResultFloat()
+            {
+                Width = width,
+                Height = height,
+                Comp = StbImageSharp.ColorComponents.RedGreenBlueAlpha,
+                Data = new float[width * height * 4]
+            };
+
+            for (int y = 0; y < height; y++)
+            {
+                int rowStart = y * pitch;
+                for (int x = 0; x < width; x++)
+                {
+                    int srcIdx = rowStart + x * bpp;
+                    int destIdx = (y * width + x) * 4;
+                    for (int c = 0; c < channels; c++)
+                    {
+                        int src = srcIdx + c * channelBytes;
+                        imageFloat.Data[destIdx + c] = isHalf
+                            ? (float)BitConverter.ToHalf(data, src)
+                            : BitConverter.ToSingle(data, src);
+                    }
+                    for (int c = channels; c < 4; c++)
+                        imageFloat.Data[destIdx + c] = c == 3 ? 1.0f : 0.0f;
                 }
             }
             return imageFloat;
@@ -1345,7 +1488,15 @@ namespace EngineNS.NxRHI
 
             // 已是新格式的资产不重写; 但缓存可能缺失/过期/cook 规则变了, 顺手补一次,
             // 让批量迁移跑完就能拿到一套完整的 cooked (否则首次加载还得同步 cook)。
-            if (IsRawSourceAsset(rn))
+            // 例外: 早期把 HDR 存成 Radiance .hdr(Format=HDR) 的资产要重转一次, 升级成 EXR。
+            string existingRawFormat = null;
+            bool alreadyRawSource = IsRawSourceAsset(rn);
+            if (alreadyRawSource)
+            {
+                using (var probe = IO.TtXndHolder.LoadXnd(rn.Address))
+                    existingRawFormat = probe == null ? null : TtTextureCookManager.GetRawSourceFormat(probe.RootNode);
+            }
+            if (alreadyRawSource && existingRawFormat != "HDR")
             {
                 if (bCook && TtTextureCookManager.IsCookValid(rn) == false)
                 {
@@ -1366,7 +1517,8 @@ namespace EngineNS.NxRHI
                 }
 
                 var root = xnd.RootNode;
-                if (TtTextureCookManager.HasRawSource(root))
+                // 已经转过的资产仍然跳转, 除非是待升级的 HDR(Format=HDR) 源
+                if (TtTextureCookManager.HasRawSource(root) && existingRawFormat != "HDR")
                     return ESrvRawSourceConvertResult.AlreadyRawSource;
 
                 desc = TtTextureHelper.LoadPictureDesc(root);
@@ -1418,6 +1570,20 @@ namespace EngineNS.NxRHI
                             hdrImage = StbImageSharp.ImageResultFloat.FromStream(stream, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
                     }
 
+                    // 早期格式: 浮点源就存在 RawSource(Format=HDR) 里。从这里解码后按新规则重存成 EXR。
+                    if (exrBytes == null && hdrImage == null && existingRawFormat == "HDR")
+                    {
+                        hdrImage = TtTextureCookManager.LoadHdrFromRawNode(root.TryGetChildNode("RawSource"));
+                    }
+
+                // ExrMips: ExrMip{n} 存的是未压缩的裸浮点像素 (格式见 Desc.Format), 不是 EXR 文件。
+                // 转成 EXR/BC6H 都会掉精度 —— PivotPainter 把 parent index 编码在浮点里, 掉一位就错,
+                // 所以这类资产保持 legacy, 运行时直接把原始浮点上传到 GPU, cook 侧也跳过压缩。
+                if (root.TryGetChildNode("ExrMips").IsValidPointer)
+                {
+                    message = "legacy ExrMips stores raw float pixels; kept as-is (runtime reads it natively)";
+                    return ESrvRawSourceConvertResult.Skipped;
+                }
                     // HdrMips > Face0 > HdrMip0 (未压缩 float, 存的仍是 .hdr 字节流)
                     if (exrBytes == null && hdrImage == null)
                     {
@@ -2989,8 +3155,10 @@ namespace EngineNS.NxRHI
             BcEncoder encoder = new BcEncoder();
             bool IsKtx = false;
             desc.CubeFaces = 1;
+            // 非 2 幂尺寸（如 12x16）会让 CalcMipLevel 第一轮就 return 0，
+            // 后面一个 mip 都不写，产物只剩头——加载侧看到空 cook 直接失败。至少保留 mip0。
             if (desc.MipLevel == 0)
-                desc.MipLevel = CalcMipLevel(curImage.Width, curImage.Height, true, 4);
+                desc.MipLevel = Math.Max(CalcMipLevel(curImage.Width, curImage.Height, true, 4), 1);
             EPixelFormat descPixelFormat = EPixelFormat.PXF_UNKNOWN;
             switch (desc.CompressFormat)
             {
@@ -3269,10 +3437,7 @@ namespace EngineNS.NxRHI
                             {
                                 var exrNode = node.TryGetChildNode("ExrMips");
                                 if (exrNode.IsValidPointer)
-                                {
-                                    Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Warning, $"Exr format is not supported");
-                                    return null;
-                                }
+                                    return LoadExrTexture2DMipLevel(rn, node, desc, level);
                             }
                         }
                         return null;
@@ -3294,6 +3459,65 @@ namespace EngineNS.NxRHI
             }
         }
         #region Load Mips
+        /// <summary>
+        /// legacy ExrMips: ExrMip{n} 里是未压缩的裸像素 (浮点), 直接把字节上传到 GPU,
+        /// 行跨度取 Desc.MipSizes[n].Z。迁不回 RawSource 的浮点数据贴图走这条路, 避免被有损重压。
+        /// </summary>
+        private static unsafe TtTexture LoadExrTexture2DMipLevel(RName rn, TtXndNode node, TtPicDesc desc, int mipLevel)
+        {
+            if (mipLevel == 0)
+                return null;
+            var rc = TtEngine.Instance.GfxDevice.RenderContext;
+
+            var exrNode = node.TryGetChildNode("ExrMips");
+            if (exrNode.NativePointer == IntPtr.Zero)
+                return null;
+
+            desc.CubeFaces = Math.Max(desc.CubeFaces, 1);
+            int totalDataUnits = (int)desc.CubeFaces * mipLevel;
+            if (totalDataUnits == 0)
+                return null;
+
+            using var guard = new UMipmapResourceGuard(totalDataUnits);
+            var pInitData = stackalloc FMappedSubResource[totalDataUnits];
+
+            for (uint i = 0; i < mipLevel; i++)
+            {
+                var realLevel = desc.MipLevel - mipLevel + i;
+                var mipAttr = exrNode.TryGetAttribute($"ExrMip{realLevel}");
+                if (mipAttr.NativePointer == IntPtr.Zero)
+                    return null;
+
+                byte[] data;
+                using (var ar = mipAttr.GetReader(null))
+                {
+                    ar.ReadNoSize(out data, (int)mipAttr.GetReaderLength());
+                }
+
+                int rowPitch = GetExrRowPitch(desc, (int)realLevel);
+                if (rowPitch <= 0)
+                    return null;
+
+                pInitData[i].m_pData = guard.SetData((int)i, data);
+                pInitData[i].m_RowPitch = (uint)rowPitch;
+                pInitData[i].m_DepthPitch = (uint)rowPitch * (uint)GetExrMipHeight(desc, (int)realLevel);
+            }
+
+            var texDesc = new FTextureDesc();
+            texDesc.SetDefault();
+            texDesc.Width = (uint)GetExrMipWidth(desc, desc.MipLevel - mipLevel);
+            texDesc.Height = (uint)GetExrMipHeight(desc, desc.MipLevel - mipLevel);
+            texDesc.MipLevels = (uint)mipLevel;
+            texDesc.InitData = pInitData;
+            texDesc.Format = desc.Format;
+
+            var result = rc.CreateTexture(in texDesc);
+            if (result == null)
+                return null;
+            CoreSDK.SetMemDebugText(result.mCoreObject, rn.ToString());
+            return result;
+        }
+
         private static unsafe TtTexture LoadHdrTexture2DMipLevel(RName rn, TtXndNode node, TtPicDesc desc, int mipLevel)
         {
             if (mipLevel == 0)

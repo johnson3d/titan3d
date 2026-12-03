@@ -6,7 +6,8 @@ namespace ProjectCooker.Command
     /// <summary>
     /// 把 legacy 格式的 .srv (PngMips / DxtMips / HdrMips) 批量重写成新格式 (RawSource + Desc),
     /// 转换后立即按当前平台 cook 出 cache/cookedassets/texture 缓存。
-    /// 已经是新格式的资产跳过; cube / 3D / 只有 ExrMips 的资产跳过并报告 (结构上表达不了, 需要重导入)。
+    /// 已经是新格式的资产跳过; cube / 3D 无法表达成单张 RawSource, 只有 ExrMips (裸浮点像素、
+    /// 转了会掉精度) 的资产保持 legacy —— 两者都跳过并报告。
     /// 判定与执行逻辑全部在引擎内 TtSrView.ConvertSrvToRawSource, 这里只做参数解析与目录扫描。
     /// 用法: TitanCMD.exe CookCfg=... ExeCmd=TextureToRawSource
     ///          [Asset=utest/x.srv] [Roots=content;enginecontent] [NoCook=1]
