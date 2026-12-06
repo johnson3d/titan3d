@@ -824,6 +824,9 @@ namespace EngineNS.Graphics.Pipeline.GI.ReSTIR
             var cmd = TtCommandList.GetCmdList();
             using (new TtCmdListScope(cmd, "ReSTIRGI"))
             {
+                // compute 派发没有 BeginPass, 不加这一对采样在 Timeline 上就是一段无名空洞。
+                // 必须写在 TtCmdListScope 内部: BeginCommand 是它构造时开的, 在外面记的 query 不会进命令行
+                cmd.BeginGpuScope("ReSTIRGI");
                 cmd.PushGpuDraw(mInitialDraw);
                 if (runTemporal)
                     cmd.PushGpuDraw(mTemporalDraw);
@@ -831,6 +834,8 @@ namespace EngineNS.Graphics.Pipeline.GI.ReSTIR
                     cmd.PushGpuDraw(mSpatialDraw);
                 cmd.PushGpuDraw(mResolveDraw);
                 cmd.FlushDraws();
+
+                cmd.EndGpuScope();
             }
             policy.CommitCommandList(cmd, "ReSTIRGI");
             if (mSuppressAfterResizeFrameCount > 0)

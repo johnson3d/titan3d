@@ -322,6 +322,9 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
             var cmd = TtCommandList.GetCmdList();
             using (new NxRHI.TtCmdListScope(cmd, "SSAO"))
             {
+                // compute 派发没有 BeginPass, 不加这一对采样在 Timeline 上就是一段无名空洞。
+                // 必须写在 TtCmdListScope 内部: BeginCommand 是它构造时开的, 在外面记的 query 不会进命令行
+                cmd.BeginGpuScope("SSAO");
                 // Pass 1: Horizon-based AO → raw intermediate texture
                 mSSAOShading.SetDrawcallDispatch(this, policy, mSSAODrawCall,
                     width, height, 1, true);
@@ -333,6 +336,8 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
                     width, height, 1, true);
                 cmd.PushGpuDraw(mFilterDrawCall);
                 cmd.FlushDraws();
+
+                cmd.EndGpuScope();
             }
             policy.CommitCommandList(cmd, "SSAO");
         }

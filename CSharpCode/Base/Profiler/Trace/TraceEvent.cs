@@ -156,52 +156,39 @@ namespace EngineNS.Profiler.Trace
         /// <summary>
         /// 封帧时把 GPU 事件放到时间轴上。
         ///
-        /// 有真实时间戳: StartUS 存的是 GPU 时钟的绝对微秒, 加上 clockOffsetUS(CPU 锚点 - GPU 终点)
-        /// 就归到 capture 时间轴, pass 间的真实间隔/并行关系都能看见。
-        /// 没有真实时间戳(后端不支持): 退回旧行为, 从 frameOriginUS 起按提交顺序首尾相接累加。
+        /// 逐条判定, 不做整条泳道的降级: 有真实时间戳的事件加 clockOffsetUS 归到 capture 时间轴,
+        /// 没拿到时间戳的那几条贴在前一条事件的末尾。以前是"一条缺失就整条退回按提交顺序累加",
+        /// 后果是 pass 之间的真实间隔被全部抹平, 看起来像 GPU 从帧起点开始一路无缝干到帧末,
+        /// 分析侧再也区分不出"GPU 真忙"和"GPU 在等"。
         /// </summary>
-        public void FinalizeGpuStartTimes(long frameOriginUS, long clockOffsetUS)
+        /// <returns>本泳道没能拿到 query 时间戳、按前一条末尾补齐的事件数</returns>
+        public int FinalizeGpuStartTimes(long frameOriginUS, long clockOffsetUS)
         {
+            int patched = 0;
             lock (Locker)
             {
-                if (GpuRealTime && AllEventsHaveRealTime())
-                {
-                    for (int i = 0; i < Count; i++)
-                    {
-                        ref var ev = ref Events[i];
-                        if (ev.NameId < 0)
-                            continue;
-                        ev.StartUS += clockOffsetUS;
-                    }
-                    return;
-                }
-
+                // acc 始终在 capture 时间轴上: 真实事件加 offset 后也落在同一坐标系
                 long acc = frameOriginUS;
                 for (int i = 0; i < Count; i++)
                 {
                     ref var ev = ref Events[i];
                     if (ev.NameId < 0)
                         continue;
-                    ev.StartUS = acc;
+                    if (ev.StartUS != 0)
+                    {
+                        ev.StartUS += clockOffsetUS;
+                    }
+                    else
+                    {
+                        // Reserve 时占位为 0: 这条结算时没拿到 begin/end tick
+                        ev.StartUS = acc;
+                        patched++;
+                    }
                     if (ev.DurUS > 0)
-                        acc += ev.DurUS;
+                        acc = ev.StartUS + ev.DurUS;
                 }
             }
-        }
-
-        /// <summary>两种情况(有/无时间戳)混在同一条泳道里时, 只能整条回退到顺序模式</summary>
-        bool AllEventsHaveRealTime()
-        {
-            for (int i = 0; i < Count; i++)
-            {
-                ref var ev = ref Events[i];
-                if (ev.NameId < 0 || ev.DurUS < 0)
-                    continue;
-                // Reserve 时 StartUS 占位为 0, 真实 GPU 时钟不可能恰好是 0
-                if (ev.StartUS == 0)
-                    return false;
-            }
-            return true;
+            return patched;
         }
     }
 

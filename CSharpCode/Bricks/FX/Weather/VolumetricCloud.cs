@@ -475,15 +475,75 @@ namespace EngineNS.Bricks.FX.Weather
         }
     }
 
+    // 全分辨率合成 pass: 与 raymarch pass 共用同一个 shader, 靠 ENV_CLOUD_COMPOSITE 编译出另一条分支。
+    // 必须走 permutation 而不是 EnvShadingDefines 里的裸 define: EffectManager 的缓存键是
+    // {CodeName}:{PermutationId} + Material + Mdf, 不包含 shading 类型; 只有 permutation id
+    // 不同, 两个 pass 才能各自拿到正确编译的 effect (否则第二个会命中第一个的 hash)。
+    public class TtVolumetricCloudCompositeShading : TtVolumetricCloudShading
+    {
+        public TtVolumetricCloudCompositeShading()
+        {
+            CompositePermutation = this.PushPermutation<Graphics.Pipeline.Shader.EPermutation_Bool>(
+                "ENV_CLOUD_COMPOSITE", (int)Graphics.Pipeline.Shader.EPermutation_Bool.BitWidth);
+            CompositePermutation.SetValue(true);
+            this.UpdatePermutation().AddWaitTask();
+        }
+        public TtPermutationItem CompositePermutation { get; private set; }
+        public override void OnDrawCall(NxRHI.ICommandList cmd, NxRHI.TtGraphicDraw drawcall, Graphics.Pipeline.TtRenderPolicy policy, Graphics.Mesh.TtRenderMesh.TtAtom atom)
+        {
+            var cloudNode = drawcall.TagObject as TtVolumetricCloudNode;
+            if (cloudNode == null)
+                return;
+
+            // 基类的绑定(ColorBuffer/DepthBuffer/cbShadingEnv ...) 照旧
+            base.OnDrawCall(cmd, drawcall, policy, atom);
+
+            var index = drawcall.FindBinder("CloudSourceTex");
+            if (index.IsValidPointer)
+            {
+                var attachBuffer = cloudNode.GetRaymarchAttachBuffer();
+                if (attachBuffer != null && attachBuffer.Srv != null)
+                    drawcall.BindSRV(index, attachBuffer.Srv);
+            }
+            index = drawcall.FindBinder("Samp_CloudSourceTex");
+            if (index.IsValidPointer)
+                drawcall.BindSampler(index, TtEngine.Instance.GfxDevice.SamplerStateManager.LinearClampState);
+        }
+    }
+
     [Bricks.CodeBuilder.ContextMenu("VolumetricCloud", "Post\\VolumetricCloud", Bricks.RenderPolicyEditor.TtPolicyGraph.RGDEditorKeyword)]
     [Rtti.Meta("", NameAlias = new string[] { "EngineNS.Bricks.FX.Weather.TtVolumeCloudNode@EngineCore", "EngineNS.Bricks.FX.Weather.TtVolumeCloudNode" })]
     public class TtVolumetricCloudNode : Graphics.Pipeline.Common.TAuxSceenSpaceNode<TtVolumetricCloudNode>
     {
         public Graphics.Pipeline.TtRenderGraphPin ColorPinIn = Graphics.Pipeline.TtRenderGraphPin.CreateInputOutput("Color", NxRHI.EBufferType.BFT_SRV);
         public Graphics.Pipeline.TtRenderGraphPin DepthPinIn = Graphics.Pipeline.TtRenderGraphPin.CreateInput("Depth", NxRHI.EBufferType.BFT_SRV);
+
+        // 半分辨率 raymarch 结果(内部附件, 不对外连线): rgb=预乘入散射, a=透射率
+        private Graphics.Pipeline.TtRenderGraphPin mRaymarchPinOut = Graphics.Pipeline.TtRenderGraphPin.CreateOutput(
+            "CloudRaymarch", false, EPixelFormat.PXF_R16G16B16A16_FLOAT,
+            NxRHI.EBufferType.BFT_RTV | NxRHI.EBufferType.BFT_SRV);
+        private Graphics.Pipeline.TtGraphicsBuffers mRaymarchBuffers = new Graphics.Pipeline.TtGraphicsBuffers();
+        // 必须与 GBuffers 的 TargetViewIdentifier 分开: 两个 pass 的 PerViewportCBuffer(ViewportSizeAndRcp)
+        // 不同, 共用同一个 id 会让 drawcall 缓存把两 pass 合并成一个, 半分辨率的视口信息串到全分辨率 pass
+        private Graphics.Pipeline.TtGraphicsBuffers.TtTargetViewIdentifier mRaymarchViewId = new Graphics.Pipeline.TtGraphicsBuffers.TtTargetViewIdentifier();
+        private NxRHI.TtRenderPass mRaymarchRenderPass;
+        private Graphics.Mesh.TtRenderMesh mCompositeMesh;
+
+        // raymarch pass 的分辨率倍率。体积云是全屏逐像素 raymarch, 成本与像素数线性相关;
+        // 0.4 把 raymarch 像素数降到 1/6.25。实测 3058x835 视口、铺满天空的云下,
+        // raymarch pass 从全分辨率的数十毫秒降到 ~6ms (更大头的采样削减见 cginc 的探针步长与
+        // 天气图提升)。 1.0 = 关闭半分辨率(等价旧全分辨率行为), 想逐帧抠细节时再往上调。
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        [EGui.Controls.PropertyGrid.TtValueChangeStep(0.05f)]
+        public float CloudRenderScale { get; set; } = 0.4f;
+
         public TtVolumetricCloudNode()
         {
             Name = "VolumetricCloud";
+            // 不走 AddOutput 的 pin 名字是空的, 会和其它节点的内部 pin 在 AttachmentCache 里撞同一个键,
+            // 因此手动指定唯一名字
+            mRaymarchPinOut.Attachement.AttachmentName = FHashText.Create($"{UniqueId}->CloudRaymarch");
         }
         // RenderGraphNode.Enable=false 会让 RenderGraph 连 BeforeTick 都跳过，无法建立 Color -> Result 旁路。
         // 场景侧运行期开关必须使用这个字段，保持图结构启用，仅跳过体积云自身的渲染工作。
@@ -495,6 +555,10 @@ namespace EngineNS.Bricks.FX.Weather
         {
             SceneNode = null;
             CoreSDK.DisposeObject(ref ShadingCbv);
+            CoreSDK.DisposeObject(ref mCompositeMesh);
+            mRaymarchBuffers?.Dispose();
+            mRaymarchBuffers = null;
+            mRaymarchRenderPass = null;
             base.Dispose();
         }
         public override void InitNodePins()
@@ -508,14 +572,105 @@ namespace EngineNS.Bricks.FX.Weather
             base.InitNodePins();
         }
         public TtVolumetricCloudShading mBasePassShading;
+        public TtVolumetricCloudCompositeShading mCompositeShading;
         public override Graphics.Pipeline.Shader.TtGraphicsShadingEnv GetPassShading(Graphics.Mesh.TtRenderMesh.TtAtom atom = null)
         {
+            // 两个 pass 各用一个 ScreenMesh: drawcall 按 (atom, TargetView) 缓存, 同一个 atom 只能
+            // 持有一份 effect; 靠 atom 所属 mesh 区分才能保证每个 pass 拿到自己的 shading
+            if (atom != null && mCompositeMesh != null && atom.SubMesh != null && atom.SubMesh.Mesh == mCompositeMesh)
+                return mCompositeShading;
             return mBasePassShading;
         }
         public override async Thread.Async.TtTask Initialize(Graphics.Pipeline.TtRenderPolicy policy, string debugName)
         {
             await base.Initialize(policy, debugName);
             mBasePassShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtVolumetricCloudShading>();
+            mCompositeShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtVolumetricCloudCompositeShading>();
+            mCompositeMesh = CreateScreenMesh(null);
+            CreateRaymarchPassGBuffers(policy);
+        }
+        private unsafe void CreateRaymarchPassGBuffers(Graphics.Pipeline.TtRenderPolicy policy)
+        {
+            var rc = TtEngine.Instance.GfxDevice.RenderContext;
+            var passDesc = new NxRHI.FRenderPassDesc();
+            passDesc.NumOfMRT = 1;
+            passDesc.AttachmentMRTs[0].Format = EPixelFormat.PXF_R16G16B16A16_FLOAT;
+            passDesc.AttachmentMRTs[0].Samples = 1;
+            passDesc.AttachmentMRTs[0].LoadAction = NxRHI.EFrameBufferLoadAction.LoadActionClear;
+            passDesc.AttachmentMRTs[0].StoreAction = NxRHI.EFrameBufferStoreAction.StoreActionStore;
+            mRaymarchRenderPass = TtEngine.Instance.GfxDevice.RenderPassManager.GetPipelineState<NxRHI.FRenderPassDesc>(rc, in passDesc);
+
+            mRaymarchBuffers.Initialize(policy, mRaymarchRenderPass);
+            mRaymarchBuffers.SetRenderTarget(policy, 0, mRaymarchPinOut);
+            mRaymarchBuffers.TargetViewIdentifier = mRaymarchViewId;
+        }
+        // 半分辨率附件尺寸。OnResize 不一定在首帧前被调, 所以每帧 Tick 里再自愈一次
+        private void UpdateRaymarchSize(uint width, uint height)
+        {
+            if (mRaymarchBuffers == null || mRaymarchRenderPass == null)
+                return;
+            float scale = CloudRenderScale;
+            if (scale < 0.1f)
+                scale = 0.1f;
+            else if (scale > 1.0f)
+                scale = 1.0f;
+            uint w = (uint) Math.Max(1.0f, (float) width * scale + 0.5f);
+            uint h = (uint) Math.Max(1.0f, (float) height * scale + 0.5f);
+            if (mRaymarchPinOut.Attachement.Width == w && mRaymarchPinOut.Attachement.Height == h)
+                return;
+            mRaymarchPinOut.Attachement.Width = w;
+            mRaymarchPinOut.Attachement.Height = h;
+            mRaymarchBuffers.SetSize(w, h);
+        }
+        public override void OnResize(Graphics.Pipeline.TtRenderPolicy policy, float x, float y)
+        {
+            base.OnResize(policy, x, y);
+            UpdateRaymarchSize((uint) Math.Max(1.0, x), (uint) Math.Max(1.0, y));
+        }
+        public Graphics.Pipeline.TtAttachBuffer GetRaymarchAttachBuffer()
+        {
+            return GetAttachBuffer(mRaymarchPinOut);
+        }
+        // 诊断入口(供 MCP 工具 render_perf_report 调用): 一次性看到两个 pass 的资源是否就绪。
+        // 只读字段, 不改任何状态, 因此可以在帧循环中途安全调用。
+        public string GetPassDebugInfo()
+        {
+            var raymarch = GetRaymarchAttachBuffer();
+            // atomOwnsMesh 要确认每个 atom 真的指向自己的 mesh: 两个 pass 的分派全靠这一点,
+            // 一旦为 false 就会出现"合成 pass 用了 raymarch 的 shading"这种静默错误。
+            bool atomOwnsMesh = false;
+            if (mCompositeMesh != null && mCompositeMesh.SubMeshes.Count > 0 &&
+                mCompositeMesh.SubMeshes[0].Atoms.Count > 0)
+            {
+                var atom = mCompositeMesh.SubMeshes[0].Atoms[0];
+                atomOwnsMesh = atom.SubMesh != null && atom.SubMesh.Mesh == mCompositeMesh;
+            }
+            return $"enable={RuntimeEnable} sceneNode={(SceneNode != null ? "OK" : "NULL")} scale={CloudRenderScale:0.##} " +
+                   $"compositeMesh={(mCompositeMesh != null ? "OK" : "NULL")} atomOwnsMesh={atomOwnsMesh} " +
+                   $"raymarchPass={(mRaymarchRenderPass != null ? "OK" : "NULL")} " +
+                   $"raymarchRT={(raymarch != null ? $"{raymarch.BufferDesc.Width}x{raymarch.BufferDesc.Height}" : "NULL")} " +
+                   $"outRT={(GBuffers != null ? $"{GBuffers.Viewport.Width}x{GBuffers.Viewport.Height}" : "NULL")} " +
+                   $"baseShading={(mBasePassShading != null ? mBasePassShading.CurrentPermutationId.ToString() : "NULL")} " +
+                   $"compositeShading={(mCompositeShading != null ? mCompositeShading.CurrentPermutationId.ToString() : "NULL")}";
+        }
+        private void DrawScreenQuad(NxRHI.TtCommandList cmdlist, Graphics.Mesh.TtRenderMesh mesh,
+            Graphics.Pipeline.TtGraphicsBuffers buffers, Graphics.Pipeline.TtRenderPolicy policy)
+        {
+            if (mesh == null)
+                return;
+            foreach (var sub in mesh.SubMeshes)
+            {
+                foreach (var atom in sub.Atoms)
+                {
+                    var drawcall = atom.GetDrawCall(cmdlist.mCoreObject, buffers, policy, this, true);
+                    if (drawcall == null)
+                        continue;
+                    drawcall.TagObject = this;
+                    drawcall.BindCBV(drawcall.Effect.BindIndexer.cbPerViewport, buffers.PerViewportCBuffer);
+                    drawcall.BindCBV(drawcall.Effect.BindIndexer.cbPerCamera, policy.DefaultCamera.PerCameraCBuffer);
+                    cmdlist.PushGpuDraw(drawcall);
+                }
+            }
         }
         public override void BeforeTick(Graphics.Pipeline.TtRenderPolicy policy)
         {
@@ -532,7 +687,7 @@ namespace EngineNS.Bricks.FX.Weather
                 ResultPinOut.Attachement.Format = buffer.BufferDesc.Format;
             }
         }
-        public override void Tick(TtWorld world, Graphics.Pipeline.TtRenderPolicy policy, NxRHI.TtCommandList frameCmdList, bool bClear)
+        public override unsafe void Tick(TtWorld world, Graphics.Pipeline.TtRenderPolicy policy, NxRHI.TtCommandList frameCmdList, bool bClear)
         {
             if (IsCloudRenderingEnabled == false)
                 return;
@@ -541,7 +696,54 @@ namespace EngineNS.Bricks.FX.Weather
             {
                 ShadingCbv.SetValue("ShadingStruct", in SceneNode.ShadingStruct);
             }
-            base.Tick(world, policy, frameCmdList, bClear);
+
+            var colorBuffer = FindAttachBuffer(ColorPinIn);
+            if (colorBuffer == null || mRaymarchRenderPass == null || ScreenMesh == null || mCompositeMesh == null)
+                return;
+
+            UpdateRaymarchSize(colorBuffer.BufferDesc.Width, colorBuffer.BufferDesc.Height);
+            GBuffers?.SetViewportCBuffer(world, policy);
+            mRaymarchBuffers.SetViewportCBuffer(world, policy);
+
+            var cmdlist = NxRHI.TtCommandList.GetCmdList();
+            using (new NxRHI.TtCmdListScope(cmdlist, "VolumetricCloud"))
+            {
+                var passClears = new NxRHI.FRenderPassClears();
+                passClears.SetDefault();
+                // 清屏色 = 完全透光(rgb=0, a=1), 与 shader 未命中云时写出的值一致
+                passClears.SetClearColor(0, new Color4f(1, 0, 0, 0));
+
+                // Pass 0: 半分辨率 raymarch -> mRaymarchPinOut
+                var raymarchScissor = new NxRHI.FScissorRect();
+                raymarchScissor.MinX = 0;
+                raymarchScissor.MinY = 0;
+                raymarchScissor.MaxX = (int) mRaymarchBuffers.Viewport.Width;
+                raymarchScissor.MaxY = (int) mRaymarchBuffers.Viewport.Height;
+
+                mRaymarchBuffers.BuildFrameBuffers(policy);
+                cmdlist.SetViewport(in mRaymarchBuffers.Viewport);
+                cmdlist.SetScissor(in raymarchScissor);
+                cmdlist.BeginPass(mRaymarchBuffers.FrameBuffers, in passClears, "VolumetricCloud_Raymarch");
+                DrawScreenQuad(cmdlist, ScreenMesh, mRaymarchBuffers, policy);
+                cmdlist.FlushDraws();
+                cmdlist.EndPass();
+
+                // Pass 1: 全分辨率合成(升采样 + 预乘 alpha 混合) -> ResultPinOut
+                var scissor = new NxRHI.FScissorRect();
+                scissor.MinX = 0;
+                scissor.MinY = 0;
+                scissor.MaxX = (int) GBuffers.Viewport.Width;
+                scissor.MaxY = (int) GBuffers.Viewport.Height;
+
+                GBuffers.BuildFrameBuffers(policy);
+                cmdlist.SetViewport(in GBuffers.Viewport);
+                cmdlist.SetScissor(in scissor);
+                cmdlist.BeginPass(GBuffers.FrameBuffers, in passClears, "VolumetricCloud_Composite");
+                DrawScreenQuad(cmdlist, mCompositeMesh, GBuffers, policy);
+                cmdlist.FlushDraws();
+                cmdlist.EndPass();
+            }
+            policy.CommitCommandList(cmdlist, "VolumetricCloud");
         }
         #region Rhi Resouces
         public NxRHI.TtCbView ShadingCbv;

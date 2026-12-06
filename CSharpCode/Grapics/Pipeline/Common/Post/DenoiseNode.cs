@@ -489,6 +489,9 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
             var cmd = TtCommandList.GetCmdList();
             using (new TtCmdListScope(cmd, "Denoise"))
             {
+                // compute 派发没有 BeginPass, 不加这一对采样在 Timeline 上就是一段无名空洞。
+                // 必须写在 TtCmdListScope 内部: BeginCommand 是它构造时开的, 在外面记的 query 不会进命令行
+                cmd.BeginGpuScope("Denoise");
                 for (int i = 0; i < iterations; i++)
                 {
                     int stepSize = 1 << i;
@@ -557,6 +560,8 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
                 }
 
                 cmd.FlushDraws();
+
+                cmd.EndGpuScope();
             }
             policy.CommitCommandList(cmd, "Denoise");
         }

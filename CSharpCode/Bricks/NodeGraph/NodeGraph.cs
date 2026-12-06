@@ -108,6 +108,246 @@ namespace EngineNS.Bricks.NodeGraph
                 () => AddLink(oPin, iPin, true)));
         }
         #endregion
+        #region 连线走向点(RoutePoints)
+        // 交互设计: 只有按住 Alt 时才做“鼠标 vs 连线”的碰撞检测, 平时不搜线也不改变任何已有操作。
+        //   Alt+左键点连线空闲 -> 在命中位置插入一个走向点并直接进入拖拽
+        //   Alt+左键拖已有走向点 -> 移动该点
+        //   Alt+右键点走向点 -> 删除该点
+        // 三点以上均为一条可撤销命令。走向点存的是相对起点引脚的偏移(见 TtPinLinker.RoutePoints)。
+        TtPinLinker mLinkEditHoverLinker;
+        /// <summary>悬停/拖动中的走向点在 RoutePoints 里的下标, -1 表示没有</summary>
+        public int LinkEditHoverPoint { get; private set; } = -1;
+        public TtPinLinker LinkEditHoverLinker => mLinkEditHoverLinker;
+        /// <summary>悬停在连线本体(而非已有走向点)上时为 true, 渲染器据此画插入预览圈</summary>
+        public bool LinkEditInsertPreview { get; private set; }
+        /// <summary>插入预览位置(Canvas空间)</summary>
+        public Vector2 LinkEditHitPos { get; private set; }
+        public bool IsLinkRouteDragging => mLinkEditDragLinker != null;
+
+        TtPinLinker mLinkEditDragLinker;
+        int mLinkEditDragPoint = -1;
+        bool mLinkEditPressActive;
+        bool mLinkEditRightPressConsumed;
+        bool mLinkEditAddedPoint;
+        int mLinkEditHitSegment = -1;
+        List<Vector2> mLinkEditBefore;
+        Vector2 mLinkEditPressCanvas;
+        Vector2 mLinkEditDragStartOffset;
+        readonly List<Vector2> mLinkEditChainCache = new List<Vector2>();
+
+        bool IsLinkEditKeyDown() => IsKeydown(EKey.Alt);
+
+        /// <summary>
+        /// 每帧调用(在鼠标拖拽处理之后): 维护拖点位置与 Alt 模式下的悬停状态。
+        /// </summary>
+        public void UpdateLinkEdit(in Vector2 screenPos)
+        {
+            if (mLinkEditDragLinker != null)
+            {
+                // 左键已经松开却没收到 LeftRelease(在窗口外松手/失焦)时立刻收尾。
+                // 否则残留的拖动会把这个走向点一直粘着鼠标: 不用按Alt, 鼠标划过哪里点就被拖到哪里,
+                // 看起来就是凭空多出一个不在连线上的控制点, 而且以后还能被移动。
+                if (ImGuiAPI.IsMouseDown(ImGuiMouseButton_.ImGuiMouseButton_Left) == false)
+                {
+                    EndLinkEditPress();
+                    return;
+                }
+                // 拖动中即使松开Alt也继续拖, 松左键时由 EndLinkEditPress 收尾
+                if (mLinkEditDragPoint < 0 || mLinkEditDragPoint >= mLinkEditDragLinker.RoutePoints.Count)
+                {
+                    EndLinkEditPress();
+                    return;
+                }
+                // 按相对按下时的位移移动: 插入瞬间点恰好落在命中点上, 鼠标不动点就不会跳离连线
+                var delta = ViewportRateToCanvas(in screenPos) - mLinkEditPressCanvas;
+                mLinkEditDragLinker.RoutePoints[mLinkEditDragPoint] = mLinkEditDragStartOffset + delta;
+                return;
+            }
+            mLinkEditHoverLinker = null;
+            LinkEditHoverPoint = -1;
+            LinkEditInsertPreview = false;
+            if (!IsLinkEditKeyDown())
+                return;
+            HitLinkForEdit(ViewportRateToCanvas(in screenPos));
+        }
+
+        /// <summary>
+        /// Alt模式下的连线命中: 先查已有走向点(吸附加大), 再查曲线本体。
+        /// </summary>
+        void HitLinkForEdit(in Vector2 canvasPos)
+        {
+            // 每次命中都从空状态重算, 否则上一次的高亮点会在本次未命中时残留, 导致删/拖错点
+            mLinkEditHoverLinker = null;
+            LinkEditHoverPoint = -1;
+            LinkEditInsertPreview = false;
+            mLinkEditHitSegment = -1;
+
+            var styles = UNodeGraphStyles.DefaultStyles;
+            float pointRadius = 9.0f * ScaleVP;
+            float lineRadius = 7.0f * ScaleVP;
+
+            TtPinLinker bestLinker = null;
+            var bestPointDis = pointRadius;
+            foreach (var linker in Linkers)
+            {
+                if (linker.InPin == null || linker.OutPin == null)
+                    continue;
+                if (!linker.InPin.Visible || !linker.OutPin.Visible)
+                    continue;
+                if (linker.RoutePoints.Count == 0)
+                    continue;
+                var anchor = TtLinkRoute.GetOutAnchor(linker);
+                for (int i = 0; i < linker.RoutePoints.Count; i++)
+                {
+                    var dis = (canvasPos - (anchor + linker.RoutePoints[i])).Length();
+                    if (dis < bestPointDis)
+                    {
+                        bestPointDis = dis;
+                        bestLinker = linker;
+                        LinkEditHoverPoint = i;
+                    }
+                }
+            }
+            if (bestLinker != null)
+            {
+                mLinkEditHoverLinker = bestLinker;
+                LinkEditInsertPreview = false;
+                mLinkEditHitSegment = -1;
+                return;
+            }
+
+            TtPinLinker curveLinker = null;
+            var bestLineDis = lineRadius;
+            Vector2 bestPos = Vector2.Zero;
+            int bestSeg = -1;
+            foreach (var linker in Linkers)
+            {
+                if (linker.InPin == null || linker.OutPin == null)
+                    continue;
+                if (!linker.InPin.Visible || !linker.OutPin.Visible)
+                    continue;
+                if (!TtLinkRoute.TryHit(linker, in canvasPos, lineRadius, styles.LinkerMinDelta, styles.LinkerMaxDelta,
+                        styles.BezierPixelPerSegement, mLinkEditChainCache, out var segIndex, out var nearest))
+                    continue;
+                var dis = (canvasPos - nearest).Length();
+                if (dis < bestLineDis)
+                {
+                    bestLineDis = dis;
+                    curveLinker = linker;
+                    bestPos = nearest;
+                    bestSeg = segIndex;
+                }
+            }
+            if (curveLinker != null)
+            {
+                mLinkEditHoverLinker = curveLinker;
+                LinkEditHitPos = bestPos;
+                mLinkEditHitSegment = bestSeg;
+                LinkEditInsertPreview = true;
+            }
+        }
+
+        /// <summary>
+        /// Alt+左键按下: 命中走向点则开始拖, 命中曲线则插入新点并开始拖。返回 true 表示已消费本次按下。
+        /// </summary>
+        bool TryBeginLinkEditPress(in Vector2 canvasPos)
+        {
+            if (!IsLinkEditKeyDown())
+                return false;
+            HitLinkForEdit(in canvasPos);
+            var linker = mLinkEditHoverLinker;
+            if (linker == null)
+                return false;
+
+            mLinkEditBefore = new List<Vector2>(linker.RoutePoints);
+            mLinkEditPressCanvas = canvasPos;
+            if (LinkEditHoverPoint >= 0)
+            {
+                mLinkEditDragPoint = LinkEditHoverPoint;
+                mLinkEditAddedPoint = false;
+                mLinkEditDragStartOffset = linker.RoutePoints[mLinkEditDragPoint];
+            }
+            else
+            {
+                // 段下标 i 的起点是 chain[i](即 RoutePoints[i-1]), 所以新点插在 i 恰好落在命中段的末尾
+                int index = mLinkEditHitSegment;
+                if (index < 0)
+                    index = 0;
+                if (index > linker.RoutePoints.Count)
+                    index = linker.RoutePoints.Count;
+                var offset = LinkEditHitPos - TtLinkRoute.GetOutAnchor(linker);
+                linker.RoutePoints.Insert(index, offset);
+                mLinkEditDragPoint = index;
+                mLinkEditAddedPoint = true;
+                mLinkEditDragStartOffset = offset;
+            }
+            mLinkEditDragLinker = linker;
+            LinkEditHoverPoint = mLinkEditDragPoint;
+            LinkEditInsertPreview = false;
+            return true;
+        }
+
+        /// <summary>
+        /// 左键松开/交互结束: 拖点结束, 整体封为一条可撤销命令。
+        /// </summary>
+        void EndLinkEditPress()
+        {
+            var linker = mLinkEditDragLinker;
+            var before = mLinkEditBefore;
+            mLinkEditDragLinker = null;
+            mLinkEditDragPoint = -1;
+            mLinkEditBefore = null;
+            mLinkEditHitSegment = -1;
+            if (linker == null || before == null)
+                return;
+            RecordLinkRouteCommand(linker, before, mLinkEditAddedPoint ? "Add Link Point" : "Move Link Point");
+            mLinkEditAddedPoint = false;
+        }
+
+        /// <summary>
+        /// Alt+右键按下: 删除命中的走向点。返回 true 表示已消费本次按下(不再弹右键菜单)。
+        /// </summary>
+        bool TryDeleteLinkEditPoint(in Vector2 canvasPos)
+        {
+            if (!IsLinkEditKeyDown())
+                return false;
+            HitLinkForEdit(in canvasPos);
+            if (mLinkEditHoverLinker == null || LinkEditHoverPoint < 0)
+                return false;
+            var linker = mLinkEditHoverLinker;
+            var before = new List<Vector2>(linker.RoutePoints);
+            linker.RoutePoints.RemoveAt(LinkEditHoverPoint);
+            LinkEditHoverPoint = -1;
+            LinkEditInsertPreview = false;
+            RecordLinkRouteCommand(linker, before, "Remove Link Point");
+            return true;
+        }
+
+        void RecordLinkRouteCommand(TtPinLinker linker, List<Vector2> before, string name)
+        {
+            var after = new List<Vector2>(linker.RoutePoints);
+            if (before.Count == after.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < before.Count; i++)
+                {
+                    if (before[i] != after[i])
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same)
+                    return;
+            }
+            var history = HistoryHost;
+            if (history == null || history.IsApplying)
+                return;
+            history.PushCommand(new EngineNS.Editor.Infrastructure.TtDelegateCommand(name,
+                ()=> { linker.RoutePoints.Clear(); linker.RoutePoints.AddRange(after); },
+                ()=> { linker.RoutePoints.Clear(); linker.RoutePoints.AddRange(before); }));
+        }
+        #endregion
         [Rtti.Meta("")]
         [Browsable(false)]
         public RName AssetName { get; set; }
@@ -1100,12 +1340,47 @@ namespace EngineNS.Bricks.NodeGraph
             {
                 ButtonPress[i] = false;
             }
+            mLinkEditPressActive = false;
+            mLinkEditRightPressConsumed = false;
+            mLinkEditDragLinker = null;
+            mLinkEditDragPoint = -1;
+            mLinkEditBefore = null;
+            mLinkEditHoverLinker = null;
+            LinkEditHoverPoint = -1;
+            LinkEditInsertPreview = false;
         }
         public bool MultiSelectionMode = false;
         public void LeftPress(in Vector2 screenPos)
         {
             ButtonPress[(int)EMouseButton.Left] = true;
             PressPosition = ViewportRateToCanvas(in screenPos);
+
+            // Alt+双击连线: 一次清空这条线的手工走向点(双击第一下可能已经插了一个点, 一并清掉)
+            if (IsKeydown(EKey.Alt) && ImGuiAPI.IsMouseDoubleClicked(ImGuiMouseButton_.ImGuiMouseButton_Left) &&
+                HitObject(PressPosition.X, PressPosition.Y) == null)
+            {
+                HitLinkForEdit(in PressPosition);
+                var hoverLinker = mLinkEditHoverLinker;
+                if (hoverLinker != null && hoverLinker.RoutePoints.Count > 0)
+                {
+                    var before = new List<Vector2>(hoverLinker.RoutePoints);
+                    hoverLinker.RoutePoints.Clear();
+                    mLinkEditHoverLinker = null;
+                    LinkEditHoverPoint = -1;
+                    LinkEditInsertPreview = false;
+                    RecordLinkRouteCommand(hoverLinker, before, "Clear Link Points");
+                    return;
+                }
+            }
+
+            // Alt+左键: 只在空白画布区域(不压节点/引脚)上对连线做加/拖走向点, 命中则吞掉本次按下
+            if (IsKeydown(EKey.Alt) && HitObject(PressPosition.X, PressPosition.Y) == null &&
+                TryBeginLinkEditPress(in PressPosition))
+            {
+                mLinkEditPressActive = true;
+                MultiSelectionMode = false;
+                return;
+            }
 
             var hit = HitObject(PressPosition.X, PressPosition.Y);
             MultiSelectionMode = false;
@@ -1164,6 +1439,13 @@ namespace EngineNS.Bricks.NodeGraph
         public void LeftRelease(in Vector2 screenPos)
         {
             DragPosition = ViewportRateToCanvas(in screenPos);
+            if (mLinkEditPressActive)
+            {
+                mLinkEditPressActive = false;
+                ButtonPress[(int)EMouseButton.Left] = false;
+                EndLinkEditPress();
+                return;
+            }
             //if (ButtonPress[EMouseButton::Left])
             TtNodeBase pressNode = null;
             if (CurMenuType == EGraphMenu.None)
@@ -1319,12 +1601,24 @@ namespace EngineNS.Bricks.NodeGraph
         {
             ButtonPress[(int)EMouseButton.Right] = true;
             PressPosition = ViewportRateToCanvas(in screenPos);
+            // Alt+右键删走向点: 消费掉本次按下, 避免右键晚些弹出画布菜单
+            if (HitObject(PressPosition.X, PressPosition.Y) == null && TryDeleteLinkEditPoint(in PressPosition))
+            {
+                mLinkEditRightPressConsumed = true;
+                return;
+            }
             var hit = HitObject(PressPosition.X, PressPosition.Y);
             if (hit == null)
                 return;
         }
         public void RightRelease(in Vector2 screenPos)
         {
+            if (mLinkEditRightPressConsumed)
+            {
+                mLinkEditRightPressConsumed = false;
+                ButtonPress[(int)EMouseButton.Right] = false;
+                return;
+            }
             PopMenuPosition = ViewportRateToCanvas(in screenPos);
             if(PopMenuPressObject != null)
             {

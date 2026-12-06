@@ -105,6 +105,7 @@ namespace EngineNS.NxRHI
         public override void Dispose()
         {
             CurrentGpuScope = null;
+            mManualGpuScopes.Clear();
             base.Dispose();
         }
         public string DebugName
@@ -130,6 +131,37 @@ namespace EngineNS.NxRHI
             mCommandListState = ECommandListState.FinishRecord;
         }
         private NxRHI.TtGpuFrameScope CurrentGpuScope;
+        // 计算派发不经过 BeginPass/EndPass, 光有 BeginPass 的采样覆盖不到它们,
+        // 面板/Timeline 上两个 graphics pass 之间就会凭空多出一段空洞。
+        // 需要计时的 compute pass 用 BeginGpuScope/EndGpuScope 手动包一段。
+        private readonly Stack<NxRHI.TtGpuFrameScope> mManualGpuScopes = new Stack<NxRHI.TtGpuFrameScope>();
+        /// <summary>
+        /// 手动开一段 GPU 采样(用于 compute)。返回 false 表示当前环境不需要/无法采样,
+        /// 但 EndGpuScope 仍然要调, 内部保持配对。
+        /// </summary>
+        public bool BeginGpuScope(string name)
+        {
+            var scope = TtEngine.Instance.ProfilerModule.GpuTimeScopeManager.GetGpuScope(name);
+            var frame = scope == null ? null : scope.AcquireForRecord();
+            if (frame == null)
+            {
+                mManualGpuScopes.Push(null);
+                return false;
+            }
+            frame.BeginRecord(this);
+            mManualGpuScopes.Push(frame);
+            return true;
+        }
+        public void EndGpuScope()
+        {
+            if (mManualGpuScopes.Count == 0)
+                return;
+            var frame = mManualGpuScopes.Pop();
+            if (frame != null)
+            {
+                frame.EndRecord(this, TtEngine.Instance.ProfilerModule.GpuFrameContainerManager.Current);
+            }
+        }
         public unsafe bool BeginPass(TtFrameBuffers fb, in FRenderPassClears passClears, string name)
         {
             var scope = TtEngine.Instance.ProfilerModule.GpuTimeScopeManager.GetGpuScope(name);
@@ -183,7 +215,13 @@ namespace EngineNS.NxRHI
             var scope = CurrentGpuScope;
             CurrentGpuScope = null;
             if (scope != null)
+            {
                 scope.Abandon();
+            }
+            while (mManualGpuScopes.Count > 0)
+            {
+                mManualGpuScopes.Pop()?.Abandon();
+            }
         }
         public void InheritPass(TtCommandList cmdlist)
         {

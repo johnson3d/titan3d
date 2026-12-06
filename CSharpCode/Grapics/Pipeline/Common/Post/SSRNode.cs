@@ -428,6 +428,9 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
             var cmd = TtCommandList.GetCmdList();
             using (new NxRHI.TtCmdListScope(cmd, "SSR"))
             {
+                // compute 派发没有 BeginPass, 不加这一对采样在 Timeline 上就是一段无名空洞。
+                // 必须写在 TtCmdListScope 内部: BeginCommand 是它构造时开的, 在外面记的 query 不会进命令行
+                cmd.BeginGpuScope("SSR");
                 // Pass 1: 屏幕空间步进 -> Trace (rgb 命中颜色 / a 置信度)
                 mTraceShading.SetDrawcallDispatch(this, policy, mTraceDrawCall,
                     width, height, 1, true);
@@ -439,6 +442,8 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
                     width, height, 1, true);
                 cmd.PushGpuDraw(mResolveDrawCall);
                 cmd.FlushDraws();
+
+                cmd.EndGpuScope();
             }
             policy.CommitCommandList(cmd, "SSR");
         }

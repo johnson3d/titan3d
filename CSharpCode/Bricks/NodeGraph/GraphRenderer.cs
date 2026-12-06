@@ -202,6 +202,9 @@ namespace EngineNS.Bricks.NodeGraph
                     }
                 }
 
+                // 走向点手柄画在节点之后, 否则拖动中的点会被节点盖住看不到
+                DrawLinkRoutePoints(cmd);
+
                 //if (tempGraph.LinkingOp.StartPin != null)
                 //{
                 //    var mPos = ImGuiAPI.GetMousePos();
@@ -290,6 +293,8 @@ namespace EngineNS.Bricks.NodeGraph
             if (isHovered)
                 graph.Zoom(screenPt, ImGuiAPI.GetIO().MouseWheel);
             graph.PressDrag(in screenPt);
+            // 连线走向点编辑(Alt+左键加点/拖点, Alt+右键删点)。不按Alt时内部直接返回, 不做任何命中测试
+            graph.UpdateLinkEdit(in screenPt);
 
             var clickPos = Vector2.Zero;
             if (ImGuiAPI.IsMouseDown(ImGuiMouseButton_.ImGuiMouseButton_Left) || ImGuiAPI.IsMouseReleased(ImGuiMouseButton_.ImGuiMouseButton_Left))
@@ -777,18 +782,6 @@ namespace EngineNS.Bricks.NodeGraph
         public void DrawLinker(ImDrawList cmdlist, TtPinLinker linker)
         {
             var styles = UNodeGraphStyles.DefaultStyles;
-            var p1_v = linker.OutPin.HotPosition + linker.OutPin.HotSize * 0.5f;
-            var p4_v = linker.InPin.HotPosition + linker.InPin.HotSize * 0.5f;
-            var p1 = new Vector2(p1_v.X, p1_v.Y);
-            var p4 = new Vector2(p4_v.X, p4_v.Y);
-            var delta = p4_v - p1_v;
-            //auto delta = ImVec2(delta_v.GetX(), delta_v.GetY());
-            var ctDelta = Math.Min(styles.LinkerMaxDelta, Math.Max(styles.LinkerMinDelta, Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) * 0.5f));
-
-            var p2 = new Vector2(p1.X + ctDelta, p1.Y);
-            var p3 = new Vector2(p4.X - ctDelta, p4.Y);
-
-            int num_segs = (int)(delta.Length() / styles.BezierPixelPerSegement + 1);
 
             float thicknessDelta = 1.5f;
             var lineColor = styles.LinkerColor;
@@ -842,15 +835,67 @@ namespace EngineNS.Bricks.NodeGraph
                 }
             }
 
-            p1 = mGraph.CanvasToViewport(in p1);
-            p2 = mGraph.CanvasToViewport(in p2);
-            p3 = mGraph.CanvasToViewport(in p3);
-            p4 = mGraph.CanvasToViewport(in p4);
-            p1 += DrawOffset;
-            p2 += DrawOffset;
-            p3 += DrawOffset;
-            p4 += DrawOffset;
-            cmdlist.AddBezierCubic(in p1, in p2, in p3, in p4, lineColor, thinkness, num_segs);
+            // Alt编辑模式下悬停的连线加亮, 提示"现在对这条线操作"
+            if (mGraph.LinkEditHoverLinker == linker)
+            {
+                lineColor = LinkDesc.GetHighlight(lineColor);
+                thinkness += 1.0f;
+            }
+
+            // 起点引脚 -> 走向点... -> 终点引脚 逐段画; 没有走向点时就是旧版的单段贝塞尔
+            TtLinkRoute.BuildChain(linker, mLinkChainCache);
+            for (int i = 0; i + 1 < mLinkChainCache.Count; i++)
+            {
+                var segStart = mLinkChainCache[i];
+                var segEnd = mLinkChainCache[i + 1];
+                TtLinkRoute.GetChainSegmentCtrl(mLinkChainCache, i, styles.LinkerMinDelta, styles.LinkerMaxDelta, out var ctStart, out var ctEnd);
+
+                int num_segs = TtLinkRoute.CalcSegments(in segStart, in segEnd, styles.BezierPixelPerSegement);
+
+                var pt1 = mGraph.CanvasToViewport(in segStart) + DrawOffset;
+                var pt2 = mGraph.CanvasToViewport(in ctStart) + DrawOffset;
+                var pt3 = mGraph.CanvasToViewport(in ctEnd) + DrawOffset;
+                var pt4 = mGraph.CanvasToViewport(in segEnd) + DrawOffset;
+                cmdlist.AddBezierCubic(in pt1, in pt2, in pt3, in pt4, lineColor, thinkness, num_segs);
+            }
+        }
+        readonly List<Vector2> mLinkChainCache = new List<Vector2>();
+        /// <summary>
+        /// 连线走向点手柄: 已有走向点的连线平时只画一个小点(提示这条线是手工理过的),
+        /// Alt悬停/在拖的那条线画完整手柄, 带线色空心圈为"点这里会加点"的插入预览。
+        /// </summary>
+        void DrawLinkRoutePoints(ImDrawList cmdlist)
+        {
+            var styles = UNodeGraphStyles.DefaultStyles;
+            var hoverLinker = mGraph.LinkEditHoverLinker;
+            for (int li = 0; li < mGraph.Linkers.Count; li++)
+            {
+                var linker = mGraph.Linkers[li];
+                if (linker.RoutePoints.Count == 0 || linker.InPin == null || linker.OutPin == null)
+                    continue;
+                if (!linker.InPin.Visible || !linker.OutPin.Visible)
+                    continue;
+
+                bool hovered = linker == hoverLinker;
+                TtLinkRoute.BuildChain(linker, mLinkChainCache);
+                for (int i = 0; i < linker.RoutePoints.Count; i++)
+                {
+                    var pos = mGraph.CanvasToViewport(mLinkChainCache[i + 1]) + DrawOffset;
+                    if (!hovered)
+                    {
+                        cmdlist.AddCircleFilled(in pos, 2.5f, 0x99FFFFFF, 8);
+                        continue;
+                    }
+                    bool hot = i == mGraph.LinkEditHoverPoint;
+                    cmdlist.AddCircleFilled(in pos, 4.5f, hot ? styles.SelectedColor : 0xFFFFFFFF, 12);
+                    cmdlist.AddCircle(in pos, 6.0f, 0xCC000000, 12, 1.5f);
+                }
+            }
+            if (hoverLinker != null && mGraph.LinkEditInsertPreview)
+            {
+                var pos = mGraph.CanvasToViewport(mGraph.LinkEditHitPos) + DrawOffset;
+                cmdlist.AddCircle(in pos, 5.0f, styles.LinkerColor, 12, 1.5f);
+            }
         }
         public void DrawLinkingOp(ImDrawList cmdlist)
         {

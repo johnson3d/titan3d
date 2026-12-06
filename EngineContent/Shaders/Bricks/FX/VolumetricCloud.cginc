@@ -5,6 +5,15 @@
 #define ENV_CLOUD_CAST_SHADOW 1
 #endif
 
+// 由 C# 端 TtVolumetricCloudCompositeShading 自动注入:
+// 1 = 合成 pass (全分辨率): 把半分辨率 raymarch 结果升采样后与场景色混合
+// 0 = raymarch pass (中间分辨率): 只算云, 输出 rgb=预乘入散射 a=透射率
+// 体积云是全屏逐像素 raymarch, 成本与像素数线性相关; 拆成"低分辨率算云 + 全分辨率合成"
+// 后 raymarch 的像素数直接降到 1/6.25 (默认 0.4 倍), 合成 pass 只有几次纹理采样。
+#ifndef ENV_CLOUD_COMPOSITE
+#define ENV_CLOUD_COMPOSITE 0
+#endif
+
 #ifndef __FX_VOLUMETRICCLOUD_H__
 #define __FX_VOLUMETRICCLOUD_H__
 #include "../../Inc/SysFunction.cginc"
@@ -28,6 +37,12 @@ SamplerState Samp_ColorBuffer;
 // 场景深度(用于遮挡剔除, 云不应画在实体几何前面)
 Texture2D DepthBuffer;
 SamplerState Samp_DepthBuffer;
+
+#if ENV_CLOUD_COMPOSITE
+// 半分辨率 raymarch 结果: rgb=预乘入散射, a=透射率(1=完全透光), 线性升采样
+Texture2D CloudSourceTex;
+SamplerState Samp_CloudSourceTex;
+#endif
 
 // 与 C# 端 TtVolumetricCloudSceneNode.FShadingStruct 逐字段严格对齐(Pack=16)
 struct FShadingStruct
@@ -261,25 +276,46 @@ float LongitudinalNoiseSpan(float3 pos, float3 planetCenter, float3 rayDir,
     return uvSpanPerMeter * (sampleDist * av / gEff);
 }
 
+// 天气图采样结果(每粗格采一次)。天气图是低频的, 而同一个粗格里 xz 只移动
+// 几十~两百米; 原来逐样本采, 一个命中格要多付 8 次向光 + 4 次细分共 12 次
+// 2D 采样。提升到按格采样后命中格的采样指令数从 ~30 降到 ~18。
+// 采样点就是探针位置(带逐像素抖动), 因此覆盖率边界不会被量化成格状台阶。
+struct FCloudWeather
+{
+    float Coverage;     // saturate(weather.r * CloudCoverage)
+    float Type;         // 云型(0=层云 1=积云)
+    float DensityMul;   // CloudDensity * (0.5 + weather.g)
+};
+
+FCloudWeather SampleCellWeather(float3 p)
+{
+    // 天气图: r=coverage g=density b=type
+    float2 wuv = p.xz * ShadingStruct.CloudScale;
+    float4 weather = WeatherTex.SampleLevel(Samp_WeatherTex, SmoothTexCoord2D(wuv, 512.0), 0);
+    FCloudWeather w;
+    w.Coverage = saturate(weather.r * ShadingStruct.CloudCoverage);
+    w.Type = weather.b;
+    w.DensityMul = ShadingStruct.CloudDensity * (0.5 + weather.g);
+    return w;
+}
+
 // 采样某点云密度。noiseUVSpan 是当前样本在基础噪声 UV 空间的 footprint，
 // 同时驱动 mip 预过滤和高频八度淡出。
-float SampleCloudDensity(float3 p, float3 planetCenter, bool bDetail, float noiseUVSpan)
+// 天气参数由调用方按粗格传入(见 SampleCellWeather), 因此这里只剩一次 3D 噪声采样链。
+float SampleCloudDensity(float3 p, float3 planetCenter, bool bDetail, float noiseUVSpan,
+                         FCloudWeather weather)
 {
+    if (weather.Coverage <= 0.0)
+        return 0.0;
+
     float altitude = StableSphericalAltitude(p, planetCenter, ShadingStruct.PlanetRadius);
     float heightFrac = saturate((altitude - ShadingStruct.CloudBottom) /
                                 max(ShadingStruct.CloudTop - ShadingStruct.CloudBottom, 1.0));
     if (heightFrac <= 0.0 || heightFrac >= 1.0)
         return 0.0;
 
-    // 天气图: r=coverage g=density b=type
-    float2 wuv = p.xz * ShadingStruct.CloudScale;
-    float4 weather = WeatherTex.SampleLevel(Samp_WeatherTex, SmoothTexCoord2D(wuv, 512.0), 0);
-    float coverage = saturate(weather.r * ShadingStruct.CloudCoverage);
-    if (coverage <= 0.0)
-        return 0.0;
-    float cloudType = weather.b;
-
-    float grad = CloudHeightGradient(heightFrac, cloudType);
+    float coverage = weather.Coverage;
+    float grad = CloudHeightGradient(heightFrac, weather.Type);
     if (grad <= 0.0)
         return 0.0;
 
@@ -290,9 +326,16 @@ float SampleCloudDensity(float3 p, float3 planetCenter, bool bDetail, float nois
 
     // 高频八度在接近一个周期的 footprint 时平滑淡出，权重同步归一化。
     float midWeight = 0.3 * (1.0 - smoothstep(0.25, 0.5, noiseUVSpan * 3.0));
-    float base = (SampleCloudNoise(baseUV, noiseUVSpan) * 0.7 +
-                  SampleCloudNoise(baseUV * 3.0, noiseUVSpan * 3.0) * midWeight) /
-                 (0.7 + midWeight);
+    float base = SampleCloudNoise(baseUV, noiseUVSpan) * 0.7;
+    float baseNorm = 0.7;
+    // 远离相机时 midWeight 收敛到 0, 此时直接跳过第二次采样。
+    // 早先无条件采样再归一化, 让每个远处的样本白付一次 3D 纹理采样(向光步进的每个样本也走这里)
+    if (midWeight > 0.0)
+    {
+        base += SampleCloudNoise(baseUV * 3.0, noiseUVSpan * 3.0) * midWeight;
+        baseNorm += midWeight;
+    }
+    base /= baseNorm;
 
     // 用覆盖率裁剪基础噪声得到蓬松边缘，垂直剖面在 remap 后应用。
     float density = CloudRemap(base, 1.0 - coverage, 1.0, 0.0, 1.0);
@@ -310,18 +353,20 @@ float SampleCloudDensity(float3 p, float3 planetCenter, bool bDetail, float nois
         density = saturate(CloudRemap(density, erode, 1.0, 0.0, 1.0));
     }
 
-    return density * ShadingStruct.CloudDensity * (0.5 + weather.g);
+    return density * weather.DensityMul;
 }
 
 // 向太阳步进, 返回向光光学厚度.
 // jitter 是逐像素的起点偏移: 固定起点的 6 步采样会在屏幕上给出沿太阳方向的硬条带
 // (就是那些像下雨一样的竖纹), 抖开后退化成背景噪声
 float LightMarch(float3 p, float3 sunDir, float3 planetCenter, float jitter,
-                 float minNoiseUVSpan)
+                 float minNoiseUVSpan, FCloudWeather weather)
 {
-    // 低于 16 步时单步会把 2500m 云层压到 8³/4³ 的粗 mip，
-    // 自阴影会显露成几百米的大块。三线性单 tap 已回收原双 tap 的开销。
-    int steps = max(ShadingStruct.LightSteps, 16);
+    // 步数由 ShadingStruct.LightSteps 决定(默认 8)。以前这里写死 max(LightSteps, 16),
+    // 把属性彻底屏蔽掉了; 16 步是为了压住粗 mip 下的块状自阴影, 但每命中一格就要多付 8 次
+    // 全量密度采样, 而自阴影在云里本来就是低频的。改成尊重属性后可以按画质需要自己在
+    // Details 面板上调: 远处粗 mip 明显发块就往上加, 卡就往下减。
+    int steps = clamp(ShadingStruct.LightSteps, 4, 32);
     // 向光步进的总长度要能穿过整个云层，否则自遮挡不够，云没有明暗对比。
     float stepLen = (ShadingStruct.CloudTop - ShadingStruct.CloudBottom) / (float) steps;
     float3 s = sunDir * stepLen;
@@ -335,8 +380,13 @@ float LightMarch(float3 p, float3 sunDir, float3 planetCenter, float jitter,
     for (int i = 0; i < steps; i++)
     {
         p += s;
-        float d = SampleCloudDensity(p, planetCenter, false, uvSpan);
+        float d = SampleCloudDensity(p, planetCenter, false, uvSpan, weather);
         opticalDepth += d * stepLen;
+        // 光学厚度已饱和时提前退出: 云体内部(LightAbsorption=0.008)OD 两步就过千,
+        // 剩下的样本对 beer 的贡献低于 1/3000(最弱那层多散八度还要再乘 0.25 的 extin),
+        // 继续采只是白付一次 3D 纹理采样。稀疏的云边不受影响, 仍走满 steps。
+        if (opticalDepth * ShadingStruct.LightAbsorption > 8.0)
+            break;
     }
     return opticalDepth;
 }
@@ -453,7 +503,13 @@ float4 RayMarchClouds(float3 rayOrigin, float3 rayDir, float sceneDist, uint2 pi
     // 粗格边界随天顶角连续漂移又高度相干, 被密度梯度显影成绕天底会聚的编织摩尔纹。
     const float growth = 1.015;
     float sumFactor = (pow(growth, (float) steps) - 1.0) / (growth - 1.0);
-    float step0 = clamp(rayLength / sumFactor, thickness * 0.01, thickness * 0.08);
+    // 下限决定探针网格有多细。探针只负责保守判空(命中格再由 SUB 段按 subLen 积分),
+    // 因此它只需细于云的特征尺度: 基础噪声周期约 6.7km, 最小的中间八度也有 1.6km。
+    // 下限写成 thickness*0.01(=25m) 时, 一条 5km 的视线要被切成 ~190 个探针格,
+    // 而探针循环实测占 raymarch 总耗时的 85%(MaxSteps 192->48 直接降了 10.5ms)。
+    // 改成 0.04(=100m) 后同一条视线只要 ~37 个探针格, 探针开销降到 1/5,
+    // 命中格内部仍按 cellLen/4(约 25m) 细分积分, 云边界精度基本不变。
+    float step0 = clamp(rayLength / sumFactor, thickness * 0.04, thickness * 0.08);
     float growthSlope = growth - 1.0;
     // 命中云后把当前粗格就地细分的段数: 单段光学厚度必须远小于 1, 否则进入面被切成硬边
     const int SUB = 4;
@@ -492,13 +548,21 @@ float4 RayMarchClouds(float3 rayOrigin, float3 rayDir, float sceneDist, uint2 pi
         probeSpan = max(probeSpan, FarNoiseUVSpan(probeDist, thickness));
         probeSpan = max(probeSpan, LongitudinalNoiseSpan(
             probePos, planetCenter, rayDir, dpx, dpy, uvSpanPerMeter, probeDist, thickness));
+        // 天气图每粗格只采一次, 下面的探针/向光步进/细分样本共用
+        FCloudWeather cellWeather = SampleCellWeather(probePos);
         float probeDens = SampleCloudDensity(
-            probePos, planetCenter, false, probeSpan) * tailFade;
+            probePos, planetCenter, false, probeSpan, cellWeather) * tailFade;
         if (probeDens <= 0.001)
         {
             t += cellLen;   // 空格: 整格跳过, 不积分
             continue;
         }
+
+        // 向光步进提到"每粗格一次": LightMarch 是 16 步密度采样, 以前每个 SUB 分段
+        // 都各自走一遍 (SUB=4 -> 4 遍), 而同一个粗格(几十~两百米)内的自阴影几乎不变,
+        // 提升后成本直接降到 1/4。抖动仍逐像素, 不会长出规则条带。
+        float lightJitter = Hash13(uint3((uint2) pixelSeed, (uint) i + 0x9E37u));
+        float lightOD = LightMarch(probePos, sunDir, planetCenter, lightJitter, probeSpan, cellWeather);
 
         // 命中：就地把当前粗格细分成 SUB 段积分。主样本必须使用真实 subLen，
         // 否则以 coarseLen 估算 footprint 会把中远距离细节过度滤除。
@@ -517,15 +581,9 @@ float4 RayMarchClouds(float3 rayOrigin, float3 rayDir, float sceneDist, uint2 pi
             sampleSpan = max(sampleSpan, LongitudinalNoiseSpan(
                 pos, planetCenter, rayDir, dpx, dpy, uvSpanPerMeter, sampleDist, thickness));
             float density = SampleCloudDensity(
-                pos, planetCenter, true, sampleSpan) * tailFade;
+                pos, planetCenter, true, sampleSpan, cellWeather) * tailFade;
             if (density > 0.001)
             {
-                // 向光步进抖动与主步进解相关，否则误差同相叠加会结成块斑。
-                float lightJitter = Hash13(uint3(
-                    (uint2) pixelSeed, (uint) (i * SUB + s) + 0x9E37u));
-                float lightOD = LightMarch(
-                    pos, sunDir, planetCenter, lightJitter, sampleSpan);
-
                 // Beer-Powder: 参考长度用密度本身，不能用步长。
                 float powder = 1.0 - exp(-density * 4.0);
                 powder = lerp(1.0, powder, saturate(ShadingStruct.PowderScale));
@@ -555,6 +613,48 @@ float4 RayMarchClouds(float3 rayOrigin, float3 rayDir, float sceneDist, uint2 pi
     return float4(scatteredLight, 1.0 - transmittance);
 }
 
+#if ENV_CLOUD_COMPOSITE
+// 半分辨率云的升采样。直接双线性会把落在实体几何上的低分辨率像素糊到天空上
+// (反之亦然), 在物体轮廓周围显出一圈光晕; 这里取 4 个低分辨率纹素中心的线性
+// 深度做"同类"判定, 只混合同属天空(或同属几何)的纹素。
+// 权重全灭时(当前像素是天空而 4 个纹素全是前景几何)退回普通双线性。
+float4 SampleCloudSource(float2 uv, float linearZ)
+{
+    uint width, height;
+    CloudSourceTex.GetDimensions(width, height);
+    float2 size = float2(max((float) width, 1.0), max((float) height, 1.0));
+    float2 coord = uv * size - 0.5;
+    float2 baseCoord = floor(coord);
+    float2 fracCoord = coord - baseCoord;
+    float2 rcpSize = 1.0 / size;
+    int skyFlag = (linearZ >= ZFar * 0.999) ? 1 : 0;
+
+    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+    float sumWeight = 0.0;
+    [unroll]
+    for (int y = 0; y < 2; y++)
+    {
+        [unroll]
+        for (int x = 0; x < 2; x++)
+        {
+            float2 tapUV = (baseCoord + float2((float) x, (float) y) + 0.5) * rcpSize;
+            float w = ((x == 0) ? (1.0 - fracCoord.x) : fracCoord.x) *
+                      ((y == 0) ? (1.0 - fracCoord.y) : fracCoord.y);
+            float tapZ = LinearFromDepth(
+                DepthBuffer.SampleLevel(Samp_DepthBuffer, tapUV, 0).r);
+            int tapSky = (tapZ >= ZFar * 0.999) ? 1 : 0;
+            if (tapSky != skyFlag)
+                w = 0.0;
+            sum += CloudSourceTex.SampleLevel(Samp_CloudSourceTex, tapUV, 0) * w;
+            sumWeight += w;
+        }
+    }
+    if (sumWeight < 1e-4)
+        return CloudSourceTex.SampleLevel(Samp_CloudSourceTex, uv, 0);
+    return sum / sumWeight;
+}
+#endif
+
 struct PS_OUTPUT
 {
     float4 RT0 : SV_Target0;
@@ -565,11 +665,17 @@ PS_OUTPUT PS_Main(PS_INPUT input)
     PS_OUTPUT output = (PS_OUTPUT) 0;
     float2 uv = input.vUV;
 
-    float4 sceneColor = ColorBuffer.SampleLevel(Samp_ColorBuffer, uv, 0);
-
     // 场景深度 -> 到不透明几何的距离; 天空像素给一个很大的距离
     float depth = DepthBuffer.SampleLevel(Samp_DepthBuffer, uv, 0).r;
     float linearZ = LinearFromDepth(depth);
+
+#if ENV_CLOUD_COMPOSITE
+    // 全分辨率合成: 半分辨率云(rgb=预乘入散射, a=透射率)升采样后与场景色混合。
+    // 这个 pass 只有几次纹理采样, 相比 raymarch 的开销可以忽略。
+    float4 sceneColor = ColorBuffer.SampleLevel(Samp_ColorBuffer, uv, 0);
+    float4 cloud = SampleCloudSource(uv, linearZ);
+    output.RT0 = float4(sceneColor.rgb * cloud.a + cloud.rgb, 1.0);
+#else
     float sceneDist = 1.0e12;
     if (linearZ < ZFar * 0.999)
     {
@@ -598,10 +704,9 @@ PS_OUTPUT PS_Main(PS_INPUT input)
         cloud = RayMarchClouds(rayOrigin, rayDir, sceneDist, pixelSeed, screenUVPerDist, dpx, dpy);
 #endif
 
-    // 预乘 alpha 混合
-    float3 result = sceneColor.rgb * (1.0 - cloud.a) + cloud.rgb;
-
-    output.RT0 = float4(result, 1.0);
+    // 输出给合成 pass: rgb=预乘入散射, a=透射率(1=完全透光, 与清屏色一致)
+    output.RT0 = float4(cloud.rgb, 1.0 - cloud.a);
+#endif
     return output;
 }
 

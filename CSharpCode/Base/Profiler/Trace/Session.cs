@@ -314,7 +314,15 @@ namespace EngineNS.Profiler.Trace
                 if (unFinished > 0)
                     slot.IncompleteEvents += unFinished;
                 if (stream.Channel == ETraceChannel.Gpu)
-                    stream.FinalizeGpuStartTimes(slot.StartUS, mGpuClockOffsetUS);
+                {
+                    int patched = stream.FinalizeGpuStartTimes(slot.StartUS, mGpuClockOffsetUS);
+                    // 缺时间戳的事件只能按前一条末尾补齐, 位置不准; 数量多说明 query 回读链路有问题
+                    if (patched > 0 && (slot.FrameIndex < 3 || (slot.FrameIndex % 60) == 0))
+                    {
+                        Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Warning,
+                            $"[Trace] GPU lane frame {slot.FrameIndex}: {patched}/{stream.Count} events have no query timestamp, patched to previous end");
+                    }
+                }
             }
 
             slot.State = ETraceSlotState.Sent;
