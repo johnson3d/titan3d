@@ -56,6 +56,17 @@ namespace EngineNS.Graphics.Pipeline.Deferred
             get;
             set;
         }
+        // ENV_NPR_RAMP_MODE: only selects HOW the Toon ramp is evaluated.
+        //   0 = analytic three-tone ramp (no texture needed)
+        //   1 = sample GNPRampMap (RampMapPinIn must be connected)
+        // It must never gate the Toon shading branch itself: ShadingMode is a runtime
+        // G-Buffer value, so a Toon material must decode the same channels no matter
+        // which permutation an effect was compiled with.
+        public TtPermutationItem NPRRampMode
+        {
+            get;
+            set;
+        }
         public TtPermutationItem ShadowModePermutation
         {
             get;
@@ -100,6 +111,9 @@ namespace EngineNS.Graphics.Pipeline.Deferred
 
             EnableSSAO = this.PushPermutation<Shader.EPermutation_Bool>("ENV_ENABLE_SSAO", (int)Shader.EPermutation_Bool.BitWidth);
             EnableSSAO.SetValue((int)Shader.EPermutation_Bool.FalseValue);
+
+            NPRRampMode = this.PushPermutation<Shader.EPermutation_Bool>("ENV_NPR_RAMP_MODE", (int)Shader.EPermutation_Bool.BitWidth);
+            NPRRampMode.SetValue((int)Shader.EPermutation_Bool.FalseValue);
 
             this.UpdatePermutation().AddWaitTask();
         }
@@ -371,6 +385,25 @@ namespace EngineNS.Graphics.Pipeline.Deferred
                 drawcall.BindCBV(index, policy.DefaultCamera.PerCameraCBuffer);
             }
 
+            #region NPR (Toon)
+            // cbNPR is always declared (analytic ramp needs the step parameters too);
+            // GNPRampMap only exists when ENV_NPR_RAMP_MODE == 1.
+            index = drawcall.FindBinder("cbNPR");
+            if (index.IsValidPointer)
+                drawcall.BindCBV(index, dirLightingNode.GetOrCreateNPRCBuffer(index));
+
+            index = drawcall.FindBinder("GNPRampMap");
+            if (index.IsValidPointer)
+            {
+                var attachBuffer = dirLightingNode.GetAttachBuffer(dirLightingNode.RampMapPinIn);
+                if (attachBuffer?.Srv != null)
+                    drawcall.BindSRV(index, attachBuffer.Srv);
+            }
+            index = drawcall.FindBinder("Samp_GNPRampMap");
+            if (index.IsValidPointer)
+                drawcall.BindSampler(index, TtEngine.Instance.GfxDevice.SamplerStateManager.LinearClampState);
+            #endregion
+
         }
         public void SetEnableLocalLights(bool value)
         {
@@ -414,6 +447,9 @@ namespace EngineNS.Graphics.Pipeline.Deferred
 
         public TtRenderGraphPin SSAOPinIn = TtRenderGraphPin.CreateInput("SSAO", NxRHI.EBufferType.BFT_SRV);
 
+        // Toon ramp atlas (x = NoL, y = ramp row). Only sampled when ENV_NPR_RAMP_MODE == 1.
+        public TtRenderGraphPin RampMapPinIn = TtRenderGraphPin.CreateInput("RampMap", NxRHI.EBufferType.BFT_SRV);
+
         public TtRenderGraphPin SpecularPinOut = TtRenderGraphPin.CreateOutput("Specular", true, EPixelFormat.PXF_R16G16B16A16_FLOAT, NxRHI.EBufferType.BFT_RTV | NxRHI.EBufferType.BFT_SRV);
 
         public TtDeferredDirLightingNode()
@@ -423,6 +459,7 @@ namespace EngineNS.Graphics.Pipeline.Deferred
         public override void Dispose()
         {
             CoreSDK.DisposeObject(ref mInlineContactShadowCBuffer);
+            CoreSDK.DisposeObject(ref mNPRCBuffer);
             base.Dispose();
         }
         public override void InitNodePins()
@@ -466,6 +503,9 @@ namespace EngineNS.Graphics.Pipeline.Deferred
 
             AddInput(SSAOPinIn);
             SSAOPinIn.IsAllowInputNull = true;
+
+            AddInput(RampMapPinIn);
+            RampMapPinIn.IsAllowInputNull = true;
         }
         public bool IsSeparatedSpecularEnabled => SpecularPinOut.FindOutLinkers().Count > 0;
 
@@ -518,6 +558,45 @@ namespace EngineNS.Graphics.Pipeline.Deferred
         }
         internal bool IsSSAOConnected;
         internal bool IsHzbConnected;
+        internal bool IsRampMapConnected;
+
+        // ---- NPR / Toon ramp parameters ----
+        // Shared by both ramp modes: the analytic ramp uses the step values directly,
+        // the texture ramp only uses RampCount (row stride inside the atlas).
+        [System.ComponentModel.Category("NPR")]
+        public int NPRRampCount { get; set; } = 4;
+        [System.ComponentModel.Category("NPR")]
+        public float NPRRampShadowStep { get; set; } = 0.15f;
+        [System.ComponentModel.Category("NPR")]
+        public float NPRRampMidStep { get; set; } = 0.55f;
+        [System.ComponentModel.Category("NPR")]
+        public float NPRRampSoftness { get; set; } = 0.02f;
+        TtCbView mNPRCBuffer;
+
+        /// <summary>
+        /// §1.1 compliant: first CreateCBV fills all fields + MarkDirty + FlushDirty.
+        /// </summary>
+        public TtCbView GetOrCreateNPRCBuffer(FEffectBinder binder)
+        {
+            if (mNPRCBuffer == null)
+            {
+                mNPRCBuffer = TtEngine.Instance.GfxDevice.RenderContext.CreateCBV(binder);
+                FillNPRCBuffer(mNPRCBuffer);
+                mNPRCBuffer.MarkDirty();
+                mNPRCBuffer.FlushDirty();
+                return mNPRCBuffer;
+            }
+            FillNPRCBuffer(mNPRCBuffer);
+            return mNPRCBuffer;
+        }
+
+        void FillNPRCBuffer(TtCbView cb)
+        {
+            cb.SetValue("NPR_RampCount", Math.Max(NPRRampCount, 1));
+            cb.SetValue("NPR_RampShadowStep", NPRRampShadowStep);
+            cb.SetValue("NPR_RampMidStep", NPRRampMidStep);
+            cb.SetValue("NPR_RampSoftness", NPRRampSoftness);
+        }
         public override unsafe TtGraphicsBuffers CreateGBuffers(TtRenderPolicy policy, EPixelFormat format)
         {
             var rc = TtEngine.Instance.GfxDevice.RenderContext;
@@ -652,6 +731,15 @@ namespace EngineNS.Graphics.Pipeline.Deferred
                 mBasePassShading.EnableSSAO.SetValue((int)Shader.EPermutation_Bool.TrueValue);
                 mBasePassShading.UpdatePermutation().AddWaitTask();
             }
+
+            // Toon ramp: texture mode only when a ramp atlas is actually connected.
+            // Analytic mode stays fully functional without it.
+            IsRampMapConnected = (RampMapPinIn.FindInLinker() != null);
+            if (IsRampMapConnected)
+            {
+                mBasePassShading.NPRRampMode.SetValue((int)Shader.EPermutation_Bool.TrueValue);
+                mBasePassShading.UpdatePermutation().AddWaitTask();
+            }
         }
         [System.ComponentModel.Category("Shading")]
         public EShadowMode ShadowMode
@@ -729,6 +817,21 @@ namespace EngineNS.Graphics.Pipeline.Deferred
                 if (mBasePassShading.EnableSSAO.Value.GetValue(mBasePassShading.EnableSSAO) != desired)
                 {
                     mBasePassShading.EnableSSAO.SetValue(desired);
+                    mBasePassShading.UpdatePermutation().AddWaitTask();
+                }
+            }
+
+            // Drive the Toon ramp source permutation by pin connection.
+            // NOTE: this only switches analytic <-> texture ramp; the Toon shading
+            // branch itself is always compiled (see ENV_NPR_RAMP_MODE comment).
+            if (mBasePassShading != null)
+            {
+                var desiredRampMode = IsRampMapConnected
+                    ? (uint)Shader.EPermutation_Bool.TrueValue
+                    : (uint)Shader.EPermutation_Bool.FalseValue;
+                if (mBasePassShading.NPRRampMode.Value.GetValue(mBasePassShading.NPRRampMode) != desiredRampMode)
+                {
+                    mBasePassShading.NPRRampMode.SetValue(desiredRampMode);
                     mBasePassShading.UpdatePermutation().AddWaitTask();
                 }
             }

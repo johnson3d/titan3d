@@ -1623,6 +1623,58 @@ TtEngine.Instance.EventPoster.RunOn((state) =>     // ← 隐式分配 closure �
 
 ---
 
+### 1.7 延迟 G-Buffer 打包: 编码端按 MTL_SHADINGMODE 静态分派, 解码端必须恒编译
+
+**契约**: `DeferredCommon.cginc` 里的两个函数承担同一套通道语义, 但编译策略相反:
+
+| | 位置 | 分派方式 | 原因 |
+|---|---|---|---|
+| `EncodeGBuffer` | base pass PS | 按 `MTL_SHADINGMODE` **编译期** 分派 | 一个 drawcall 只有一个材质/一个 ShadingMode |
+| `DecodeGBuffer` | DirLighting PS | **运行期** `if (IsHair()) / if (IsToon())` | 一次处理全屏所有材质, 无法特化 |
+
+**为什么编码端要特化**: `FGBufferData GBuffer` 是 PS 里的 `local` 变量。只要 `EncodeGBuffer` 里
+还留着运行期分支, 非本模式的语义字段赋值 (如 `GBuffer.RampIndex = mtl.mRampIndex`) 都会被
+当作“可能被读”保留下来, 源头那整条材质图子树与 `cbPerMaterial` 读取全部照算, 并占用寄存器。
+改成编译期分支后, 未选中模式的分支不再读这些字段, DXC 能连着赋值点一起 DCE。
+
+**宏来源**: `TtMaterial.UpdateShaderCode()` 生成 `#define MTL_SHADINGMODE <ShadingMode>` 写进
+`Material.SourceCode`。`Material.SourceCode` 参与 `TtMaterial.GetHash()` → 自动进 `MaterialHash`
+→ ShadingMode 改变时 effect 必定重建。因此:
+
+- **不要**用 `PushPermutation` 做这个维度: `TtDeferredOpaque` 是全局单例 ShadingEnv,
+  permutation 挂在它身上会全局生效, 不是 per-material。
+- 任何新增的“影响 MRT 通道语义”的材质属性, 只要改动它却不重建 `SourceCode`,
+  就会出现“按旧模式打包 + 新 ShadingMode 写进 rt3.b”的错配, 表现为满屏脏数据。
+
+**铁律**:
+
+1. **禁止**在 `DecodeGBuffer` 及其下游光照代码里使用 `#if MTL_SHADINGMODE`。
+   解码端必须对任意 mode 都能解, 否则 `DeferredDirLighting` 会与编码端语义不对称。
+2. `rt3.b` 必须继续写运行期的 `MaterialRenderFlags | MeshRenderFlags`。它含 per-mesh 位
+   (`AcceptShadow` 等), **不能**用 `MTL_SHADINGMODE` 代替。
+3. 无材质上下文的编译单元 (`DeferredDirLighting` / `SSSBlur` / `ReSTIRCommon` /
+   `TemporalDenoise`) 里 `MTL_SHADINGMODE` 未定义, 所有 `#if` 必须写成
+   `#if defined(MTL_SHADINGMODE) && (...)` 形式; 否则未定义会被当 0, 静默走进 PBR 分支。
+4. `MaterialInstance.ShadingMode` 转发父材质。父材质变化后 instance 必须重建自己的
+   `SourceCode` (已在 `MaterialInstance.SerialId` 的 parent-changed 分支里处理),
+   因为它的 `MaterialHash` 转发父材质, hash 变了会重建 effect, 但宏可能还是旧的。
+5. `DeferredOpaque.cginc` / `DeferredOpaqueMeshlets.cginc` 里 `#include "Material"` 必须排在
+   `#include "DeferredCommon.cginc"` **之前** (否则 EncodeGBuffer 看不到宏)。
+
+**新增一个 ShadingMode 时的自检**:
+
+- [ ] `Material.cs` 的 `EShadingMode` 加了值 (4bit 内, 避开 0/1/2/15)?
+- [ ] `DeferredCommon.cginc` 的 `EncodeGBuffer` 加了 `#elif MTL_SHADINGMODE == EShadingMode_Xxx` 分支?
+- [ ] `DeferredBasePassPS.cginc` 里本模式专属的语义字段赋值包进了同一组 `#if`?
+- [ ] `DeferredDirLighting.cginc` 的解码分支保持运行期 switch (没有 `#if`)?
+- [ ] `MTL_OUTPUT` 的 pin 与 `MaterialOutput.cs` 的 `ShadingMode` 分支同步?
+
+**已知限制**: `DecalPS.cginc` 不走 `EncodeGBuffer`, 自己写 MRT。它把 `rt0.a` 固定写成
+`SpecOcclusion`, 因此给 Toon 表面贴 Decal 会覆盖掉 `RampIndex`。接 Decal + NPR 任务时
+需要单独处理, 不要指望这次的编码端特化能覆盖它。
+
+---
+
 ## 2. 调试相关
 
 ### 2.1 RenderDoc 抓帧 (.rdc) 默认存放目录

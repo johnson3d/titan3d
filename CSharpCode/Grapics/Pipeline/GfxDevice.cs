@@ -295,8 +295,12 @@ namespace EngineNS.Graphics.Pipeline
         public NxRHI.TtGpuDevice RenderContext { get; private set; }
         public static string GetRenderDocPath(TtEngine engine)
         {
+            // 优先使用引擎内置版本, 仓库自足且版本可控(3rd 与系统安装实测是同一份 dll);
+            // 只有仓库里没有内置时才去找系统安装的 RenderDoc。
+            var bundled = engine.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource) + "3rd/native/renderdoc/bin/renderdoc.dll";
+            if (System.IO.File.Exists(bundled))
+                return bundled;
 #if PWindow
-            // 优先使用系统安装的 RenderDoc，没有安装时再使用引擎内置版本。
             var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             if (!string.IsNullOrEmpty(programFiles))
             {
@@ -305,7 +309,18 @@ namespace EngineNS.Graphics.Pipeline
                     return systemRenderDoc;
             }
 #endif
-            return engine.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource) + "3rd/native/renderdoc/bin/renderdoc.dll";
+            return bundled;
+        }
+        /// <summary>
+        /// 抓帧目录: &lt;Cache&gt;/renderdoc, 在这里确保存在。
+        /// 当作 RenderDoc 模板用时调用方补尾分隔符 (RenderDoc 会在其后拼 "_capture_N_.rdc")。
+        /// </summary>
+        public static string GetRenderDocCaptureDirectory(TtEngine engine)
+        {
+            var directory = engine.FileManager.GetPath(IO.TtFileManager.ERootDir.Cache, IO.TtFileManager.ESystemDir.RenderDoc)
+                .TrimEnd('/', '\\');
+            System.IO.Directory.CreateDirectory(directory);
+            return directory;
         }
         /// <summary>
         /// SetSDKVersion 的 SDKPath 只按 process exe 目录解析(实测传绝对路径会返回 S_OK，但随后
@@ -349,6 +364,7 @@ namespace EngineNS.Graphics.Pipeline
                 gpuDesc.GpuBaseValidation = engine.Config.IsGpuBaseValidation ? 1 : 0;
                 gpuDesc.WindowHandle = window.ToPointer();
                 gpuDesc.RenderDocPath = VNameString.FromString(GetRenderDocPath(engine));
+                gpuDesc.RenderDocCaptureTemplate = VNameString.FromString(GetRenderDocCaptureDirectory(engine) + "/");
                 if (Config.EnableLinearAlgebra)
                 {
                     var sdkPath = ToExeRelativeSdkPath(Config.LinearAlgebraSdkPath);

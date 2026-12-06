@@ -108,6 +108,7 @@ namespace EngineNS.Graphics.Pipeline.Deferred
             }
             public bool IsHair() => GetShadingMode() == (int)EShadingMode.Hair;
             public bool IsSubsurface() => GetShadingMode() == (int)EShadingMode.Subsurface;
+            public bool IsToon() => GetShadingMode() == (int)EShadingMode.Toon;
             #endregion
 
             #region MRT Encode / Decode
@@ -155,7 +156,9 @@ namespace EngineNS.Graphics.Pipeline.Deferred
                 else
                 {
                     // rt0.a: per-ShadingMode scalar
-                    if (IsSubsurface())
+                    if (IsToon())
+                        rt0.W = Math.Clamp(mRampIndex, 0.0f, 1.0f);
+                    else if (IsSubsurface())
                         rt0.W = Math.Clamp(mSubsurfaceProfileIndex / 255.0f, 0.0f, 1.0f);
                     else
                         rt0.W = mSpecOcclusion;
@@ -182,6 +185,18 @@ namespace EngineNS.Graphics.Pipeline.Deferred
                 rt2.Y = mSpecular;
                 rt2.Z = mRoughness;
                 rt2.W = mAO;
+
+                // Toon reuses the PBR channels instead of allocating new MRTs:
+                //   rt2.r = RimIntensity (was Metallicity)
+                //   rt2.g = SpecStep     (was Specular)
+                //   rt2.b = 1            (was Roughness; Toon has no GGX lobe)
+                // Must stay in sync with DeferredCommon.cginc EncodeGBuffer/DecodeGBuffer.
+                if (IsToon())
+                {
+                    rt2.X = mRimIntensity;
+                    rt2.Y = mSpecStep;
+                    rt2.Z = 1.0f;
+                }
 
                 // Motion vector (direct pass-through, matching shader non-MOTIONVECTOR_SCALAR path)
                 rt3.X = mMotionVector.X;
@@ -243,6 +258,19 @@ namespace EngineNS.Graphics.Pipeline.Deferred
                 // Motion vector (direct pass-through)
                 mMotionVector = new Vector2(rt3.X, rt3.Y);
                 mOpacity = rt3.W;
+
+                // Mirror of the EncodeGBuffer Toon channel reuse above.
+                if (IsToon())
+                {
+                    mRampIndex = rt0.W;
+                    mRimIntensity = rt2.X;
+                    mSpecStep = rt2.Y;
+                    mMetallicity = 0.0f;
+                    mSpecular = 0.0f;
+                    mRoughness = 1.0f;
+                    mSubsurfaceProfileIndex = 0;
+                    mSpecOcclusion = 0.0f;
+                }
             }
             #endregion
 
@@ -250,6 +278,13 @@ namespace EngineNS.Graphics.Pipeline.Deferred
             public float mSubsurfaceProfileIndex; // SSS profile index (0~255 integer, normalized in encode)
             public float mSpecOcclusion;           // specular occlusion for PBR shading mode
             public float mShiftOffset;             // Hair tangent shift offset [-1,1], stored as [0,1] in GBuffer
+
+            // ---- Toon (NPR) ----
+            // Semantic fields only. They are packed into the existing PBR channels by
+            // EncodeGBuffer, so no extra MRT is needed for the cel-shading model.
+            public float mRampIndex;               // 0~1, which ramp row to sample (Toon: rt0.a)
+            public float mRimIntensity;            // rim light strength (Toon: rt2.r)
+            public float mSpecStep;                // cel specular step threshold on NoH (Toon: rt2.g)
 
             public Vector3 mWorldNormal;
             public Vector3 mWorldTangent;

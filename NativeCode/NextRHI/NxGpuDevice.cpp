@@ -65,7 +65,7 @@ namespace NxRHI
 		if (desc->UseRenderDoc)
 		{
 #if defined(HasModule_RenderDoc)
-			IRenderDocTool::GetInstance()->InitRenderDoc(desc->RenderDocPath.c_str());
+			IRenderDocTool::GetInstance()->InitRenderDoc(desc->RenderDocPath.c_str(), desc->RenderDocCaptureTemplate.c_str());
 #endif
 		}
 		switch (type)

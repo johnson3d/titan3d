@@ -8,9 +8,9 @@
 #include "../../Inc/FogCommon.cginc"
 #include "../../Inc/MixUtility.cginc"
 #include "../../Inc/SysFunction.cginc"
-#include "DeferredCommon.cginc"
-
+// Material 必须先于 DeferredCommon: 它生成 MTL_SHADINGMODE, EncodeGBuffer 据此静态分派打包分支。
 #include "Material"
+#include "DeferredCommon.cginc"
 #include "MdfQueue"
 
 #include "../../Inc/SysFunctionDefImpl.cginc"

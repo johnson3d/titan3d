@@ -2,7 +2,7 @@
 <Root Type="EngineNS.Bricks.RenderPolicyEditor.TtPolicyGraph@EngineCore">
   <AssetName Type="EngineNS.RName@EngineCore" Value="Engine,graphics/deferred.rpolicy,efdf8adb-02ca-43e6-b536-8c3f3fb0c9da" />
   <GraphName Type="System.String@Unknown" Value="NodeGraph" />
-  <Nodes Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtNodeBase@EngineCore,&gt;@Unknown" Count="47">
+  <Nodes Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtNodeBase@EngineCore,&gt;@Unknown" Count="48">
     <e_0 Type="EngineNS.Bricks.RenderPolicyEditor.TtPolicyNode@EngineCore">
       <GraphNodeTypeString Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.TtCpuCullingNode@EngineCore" />
       <Label Type="System.String@Unknown" Value="CpuCulling" />
@@ -628,6 +628,24 @@
       </GraphNode>
       <InputEditableValues Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtNodeBase.UInputEditableValueInfo@EngineCore,&gt;@Unknown" Count="0" />
     </e_46>
+    <e_47 Type="EngineNS.Bricks.RenderPolicyEditor.TtPolicyNode@EngineCore">
+      <GraphNodeTypeString Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.Common.Post.TtOutlineNode@EngineCore" />
+      <Label Type="System.String@Unknown" Value="OutlineNode" />
+      <Name Type="System.String@Unknown" Value="OutlineNode" />
+      <NodeId Type="System.Guid@Unknown" Value="3c7a1f52-8d4e-4b96-a1c2-5e9f0b6d7a83" />
+      <Position Type="EngineNS.Vector2@EngineCore" Value="3520,700" />
+      <GraphNode Type="EngineNS.Graphics.Pipeline.Common.Post.TtOutlineNode@EngineCore">
+        <Enable Type="System.Boolean@Unknown" Value="True" />
+        <OutputScaleFactor Type="System.Single@Unknown" Value="1" />
+        <OutlineColor Type="EngineNS.Vector4@EngineCore" Value="0,0,0,1" />
+        <Thickness Type="System.Single@Unknown" Value="1" />
+        <DepthThreshold Type="System.Single@Unknown" Value="0.02" />
+        <NormalThreshold Type="System.Single@Unknown" Value="0.85" />
+        <OnlyToon Type="System.Boolean@Unknown" Value="True" />
+        <UniqueId Type="System.Guid@Unknown" Value="b4e0c7a1-2f68-4d35-9e7c-1a5d3b8f6c02" />
+      </GraphNode>
+      <InputEditableValues Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtNodeBase.UInputEditableValueInfo@EngineCore,&gt;@Unknown" Count="0" />
+    </e_47>
   </Nodes>
   <PolicyType Type="EngineNS.Rtti.TtTypeDesc@EngineCore" Value="EngineNS.Graphics.Pipeline.TtDeferredPolicyBase@EngineCore" />
   <RenderPolicy Type="EngineNS.Graphics.Pipeline.TtDeferredPolicyBase@EngineCore">
@@ -635,7 +653,7 @@
     <EnableLocalLights Type="System.Boolean@Unknown" Value="True" />
     <TypeFog Type="EngineNS.Graphics.Pipeline.TtRenderPolicy.ETypeFog@EngineCore" Value="None" />
   </RenderPolicy>
-  <Linkers Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore,&gt;@Unknown" Count="78">
+  <Linkers Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore,&gt;@Unknown" Count="82">
     <e_0 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="ca97baf6-5ead-4a51-8092-4e2970bee1be" />
@@ -874,7 +892,7 @@
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="53a100f6-85c1-405f-911a-7e182c6df133" />
         <InPinName Type="System.String@Unknown" Value="Color" />
-        <OutNodeId Type="System.Guid@Unknown" Value="1b30a5ca-d1e0-4d20-af98-f51252cab8fd" />
+        <OutNodeId Type="System.Guid@Unknown" Value="3c7a1f52-8d4e-4b96-a1c2-5e9f0b6d7a83" />
         <OutPinName Type="System.String@Unknown" Value="Result" />
       </SaveData>
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
@@ -1054,7 +1072,7 @@
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="2221e073-a539-4a89-86f5-15c13bf1a31d" />
         <InPinName Type="System.String@Unknown" Value="Color1" />
-        <OutNodeId Type="System.Guid@Unknown" Value="1b30a5ca-d1e0-4d20-af98-f51252cab8fd" />
+        <OutNodeId Type="System.Guid@Unknown" Value="3c7a1f52-8d4e-4b96-a1c2-5e9f0b6d7a83" />
         <OutPinName Type="System.String@Unknown" Value="Result" />
       </SaveData>
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
@@ -1338,5 +1356,41 @@
       </SaveData>
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_77>
+    <e_78 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
+        <InNodeId Type="System.Guid@Unknown" Value="3c7a1f52-8d4e-4b96-a1c2-5e9f0b6d7a83" />
+        <InPinName Type="System.String@Unknown" Value="Color" />
+        <OutNodeId Type="System.Guid@Unknown" Value="1b30a5ca-d1e0-4d20-af98-f51252cab8fd" />
+        <OutPinName Type="System.String@Unknown" Value="Result" />
+      </SaveData>
+      <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
+    </e_78>
+    <e_79 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
+        <InNodeId Type="System.Guid@Unknown" Value="3c7a1f52-8d4e-4b96-a1c2-5e9f0b6d7a83" />
+        <InPinName Type="System.String@Unknown" Value="Depth" />
+        <OutNodeId Type="System.Guid@Unknown" Value="4c10c7cd-0755-4114-bd00-6abb059b5079" />
+        <OutPinName Type="System.String@Unknown" Value="DepthStencil" />
+      </SaveData>
+      <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
+    </e_79>
+    <e_80 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
+        <InNodeId Type="System.Guid@Unknown" Value="3c7a1f52-8d4e-4b96-a1c2-5e9f0b6d7a83" />
+        <InPinName Type="System.String@Unknown" Value="Normal" />
+        <OutNodeId Type="System.Guid@Unknown" Value="4c10c7cd-0755-4114-bd00-6abb059b5079" />
+        <OutPinName Type="System.String@Unknown" Value="MRT1" />
+      </SaveData>
+      <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
+    </e_80>
+    <e_81 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
+        <InNodeId Type="System.Guid@Unknown" Value="3c7a1f52-8d4e-4b96-a1c2-5e9f0b6d7a83" />
+        <InPinName Type="System.String@Unknown" Value="Flag" />
+        <OutNodeId Type="System.Guid@Unknown" Value="4c10c7cd-0755-4114-bd00-6abb059b5079" />
+        <OutPinName Type="System.String@Unknown" Value="MRT3" />
+      </SaveData>
+      <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
+    </e_81>
   </Linkers>
 </Root>

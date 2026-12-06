@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_13527659206060291106 Type="EngineNS.Graphics.Pipeline.Common.Post.TtOutlineNode@EngineCore">
+  <DepthThreshold Type="System.Single@Unknown" Order="0" />
+  <Enable Type="System.Boolean@Unknown" Order="0" />
+  <NormalThreshold Type="System.Single@Unknown" Order="0" />
+  <OnlyToon Type="System.Boolean@Unknown" Order="0" />
+  <OutlineColor Type="EngineNS.Vector4@EngineCore" Order="0" />
+  <OutputScaleFactor Type="System.Single@Unknown" Order="0" />
+  <Thickness Type="System.Single@Unknown" Order="0" />
+  <UniqueId Type="System.Guid@Unknown" Order="0" />
+</Hash_13527659206060291106>

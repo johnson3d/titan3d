@@ -572,6 +572,10 @@ namespace EngineNS.Graphics.Pipeline.Shader
             PBR = 0,
             Subsurface = 1,
             Hair = 2,
+            // NPR (cel / anime). ShadingMode is a runtime G-Buffer flag: the Toon branch in
+            // DeferredDirLighting.cginc is ALWAYS compiled, never gated by a permutation,
+            // otherwise EncodeGBuffer and the lighting decode would disagree per-material.
+            Toon = 3,
             Unlit = 15,
         }
 
@@ -591,8 +595,17 @@ namespace EngineNS.Graphics.Pipeline.Shader
             }
             set
             {
-                mRenderFlags = (ERenderFlags)(((uint)mRenderFlags & ~(uint)ERenderFlags.ShadingModeMask)
+                var newFlags = (ERenderFlags)(((uint)mRenderFlags & ~(uint)ERenderFlags.ShadingModeMask)
                     | (((uint)value << ShadingModeBitOffset) & (uint)ERenderFlags.ShadingModeMask));
+                if (mRenderFlags == newFlags)
+                    return;
+                mRenderFlags = newFlags;
+
+                // ShadingMode 会被写进 MTL_SHADINGMODE 宏 (见 UpdateShaderCode), base pass 据此
+                // 静态裁剪 G-Buffer 打包与语义字段赋值。必须立刻重建 SourceCode, 否则
+                // effect 的 MaterialHash 与宏不同步: hash 不变则不重建(仍按旧模式), hash 变了
+                // 但宏还是旧值则更糟(编译出旧模式的打包却写新 ShadingMode 到 rt3.b)。
+                UpdateShaderCode();
             }
         }
         #endregion
@@ -668,6 +681,13 @@ namespace EngineNS.Graphics.Pipeline.Shader
                     codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMALNONE", ref sourceCode);
                     break;
             }
+
+            // ShadingMode 是材质级常量: 同一个 drawcall 内不会变化, 因此直接编成宏,
+            // 让 base pass 的 G-Buffer 打包 (DeferredCommon.cginc/EncodeGBuffer) 静态分派。
+            // 未选中模式的分支及喂给它的语义字段赋值会被整体 DCE (GBuffer 是 local)。
+            // 解码端 (DeferredDirLighting) 必须保持运行期分派 —— 它一次处理全屏所有材质,
+            // 无法按材质特化, 所以不读这个宏。
+            codeBuilder.AddLine($"#define MTL_SHADINGMODE {(uint)ShadingMode}", ref sourceCode);
 
             // 贴花材质域: 生成 shader 变体开关。非 RL_Decal 材质不注入,
             // DecalPS.cginc 里的 #ifndef 兜底为 0 (等效 ColorAndMaterial)。

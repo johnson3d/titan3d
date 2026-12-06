@@ -4,6 +4,8 @@
 #include "../../../NativeCode/NextRHI/Vulkan/VKGpuDevice.h"
 #include "../../../NativeCode/Base/csharp/CsBinder.h"
 #include "../../../3rd/native/renderdoc/renderdoc_app.h"
+#include <cstdarg>
+#include <cstdio>
 
 #define new VNEW
 
@@ -61,43 +63,75 @@ static bool PrepareRenderDocLayerPath(const std::string& directory)
 	return true;
 }
 
-void IRenderDocTool::InitRenderDoc(const char* path)
+// 初始化日志与 rdc 同目录 (模板目录由调用方保证已存在)。没有这行日志就无法区分
+// "API 没建立" 和 "模板没设上", 而这两种失败对外表现完全一样 (抓帧无反应)。
+static void AppendInitLog(const char* captureTemplate, const char* format, ...)
+{
+	if (captureTemplate == nullptr || captureTemplate[0] == '\0')
+		return;
+	const std::string templatePath(captureTemplate);
+	const auto separator = templatePath.find_last_of("/\\");
+	if (separator == std::string::npos)
+		return;
+
+	FILE* file = nullptr;
+	if (fopen_s(&file, (templatePath.substr(0, separator) + "\\titan_renderdoc.log").c_str(), "a") != 0 || file == nullptr)
+		return;
+
+	char buffer[2048]{};
+	va_list args;
+	va_start(args, format);
+	vsnprintf_s(buffer, sizeof(buffer), _TRUNCATE, format, args);
+	va_end(args);
+
+	SYSTEMTIME time{};
+	GetLocalTime(&time);
+	fprintf(file, "[%02d:%02d:%02d.%03d] %s\r\n", time.wHour, time.wMinute, time.wSecond, time.wMilliseconds, buffer);
+	fclose(file);
+}
+
+void IRenderDocTool::InitRenderDoc(const char* path, const char* captureTemplate)
 {
 	// At init, on windows
 	if (mApi != nullptr)
 		return;
 
-	// 外部工具注入时复用已有模块; 普通启动使用调用方选定的 DLL, 两者都让 layer 与 API 指向同一份文件。
+	// 进程里已有模块 (被外部工具 attach/launch 过) 就直接复用, 否则 LoadLibrary。
+	// 不启任何子进程注入: hook 由 RenderDoc 在模块初始化时自己装。
 	HMODULE mod = GetModuleHandleA("renderdoc.dll");
-	char modulePath[32768]{};
-	const auto length = mod != nullptr ? GetModuleFileNameA(mod, modulePath, sizeof(modulePath)) :
-		(path != nullptr ? GetFullPathNameA(path, sizeof(modulePath), modulePath, nullptr) : 0);
-	if (length == 0 || length >= sizeof(modulePath))
-	{
-		VFX_LTRACE(ELTT_Error, "RenderDoc: invalid DLL path\r\n");
-		return;
-	}
 	if (mod == nullptr)
-		mod = LoadLibraryA(modulePath);
+		mod = LoadLibraryA(path);
 	if (mod == nullptr)
 	{
-		VFX_LTRACE(ELTT_Error, "RenderDoc: failed to load %s, error %lu\r\n", modulePath, GetLastError());
+		AppendInitLog(captureTemplate, "init: LoadLibrary failed path=%s error=%lu", path != nullptr ? path : "<null>", GetLastError());
+		VFX_LTRACE(ELTT_Error, "RenderDoc: failed to load %s, error %lu\r\n", path != nullptr ? path : "<null>", GetLastError());
 		return;
 	}
+
 	{
+		char modulePath[32768]{};
+		if (GetModuleFileNameA(mod, modulePath, sizeof(modulePath)) == 0)
+			modulePath[0] = '\0';
 		pRENDERDOC_GetAPI RENDERDOC_GetAPI =
 			(pRENDERDOC_GetAPI)GetProcAddress(mod, "RENDERDOC_GetAPI");
 		RENDERDOC_API_1_6_0* api = nullptr;
 		if (RENDERDOC_GetAPI == nullptr || RENDERDOC_GetAPI(eRENDERDOC_API_Version_1_6_0, (void**)&api) != 1 || api == nullptr)
 		{
+			AppendInitLog(captureTemplate, "init: GetAPI failed module=%s", modulePath);
 			VFX_LTRACE(ELTT_Error, "RenderDoc: could not obtain API 1.6.0 from %s\r\n", modulePath);
 			return;
 		}
 		mApi = api;
 		VFX_LTRACE(ELTT_info, "RenderDoc: API module %s\r\n", modulePath);
+		// 模板字符串 (目录 + 文件名前缀) 由调用方拼好, native 原样交给 RenderDoc。
+		if (captureTemplate != nullptr && captureTemplate[0] != '\0')
+		{
+			mApi->SetCaptureFilePathTemplate(captureTemplate);
+			AppendInitLog(captureTemplate, "init: module=%s template=%s", modulePath, captureTemplate);
+		}
 		const std::string fullPath(modulePath);
 		const auto separator = fullPath.find_last_of("/\\");
-		// Vulkan instance 尚未创建; manifest 不存在只影响 Vulkan, 不阻断已注入的 D3D API。
+		// Vulkan instance 尚未创建; manifest 不存在只影响 Vulkan, 不阻断 D3D API。
 		if (separator != std::string::npos)
 			PrepareRenderDocLayerPath(fullPath.substr(0, separator));
 		mApi->SetCaptureOptionU32(RENDERDOC_CaptureOption::eRENDERDOC_Option_CaptureAllCmdLists, 1);

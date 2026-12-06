@@ -25,7 +25,9 @@ public:
 		return mApi;
 	}
 	IRenderDocTool();
-	void InitRenderDoc(const char* path);
+	// captureTemplate: 抓帧文件路径前缀 (绝对路径, 含文件名前缀), 由调用方拼好并确保目录存在;
+	// native 侧原样交给 RenderDoc, 不做拼接、不做创建; 为空时用 RenderDoc 默认目录。
+	void InitRenderDoc(const char* path, const char* captureTemplate);
 	void SetGpuDevice(NxRHI::IGpuDevice* rc);
 
 	void SetActiveWindow(void* wndHandle);

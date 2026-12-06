@@ -64,6 +64,9 @@
     <Filter Include="Bricks\TextFont">
       <UniqueIdentifier>{850ded67-dd15-40d3-ab99-d37dd4b58cd2}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Bricks\NPR">
+      <UniqueIdentifier>{4a7c1e63-9b25-4f18-a0b7-c3d8e6f52149}</UniqueIdentifier>
+    </Filter>
     <Filter Include="ShadingEnv\Post">
       <UniqueIdentifier>{f02be534-f768-44e8-b3da-e1e016edcb62}</UniqueIdentifier>
     </Filter>
@@ -369,6 +372,12 @@
     </None>
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\AdditiveShading.cginc">
       <Filter>ShadingEnv\Post</Filter>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\Outline.cginc">
+      <Filter>ShadingEnv\Post</Filter>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)Bricks\NPR\ToonShading.cginc">
+      <Filter>Bricks\NPR</Filter>
     </None>
     <None Include="$(MSBuildThisFileDirectory)Occlusion\SetupDrawClusterArgs.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Inc\BaseStructure\Box2.cginc">

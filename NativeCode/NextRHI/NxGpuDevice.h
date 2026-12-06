@@ -97,6 +97,8 @@ namespace NxRHI
         VNameString SDKPath;//for rhi api: core 所在目录，必须是相对 process exe 的路径且以 '\\' 结尾
 		void*		WindowHandle = nullptr;
 		VNameString	RenderDocPath;
+		// 抓帧文件路径前缀 (绝对路径, 含文件名前缀), 由托管侧拼好并确保目录存在; 空则用 RenderDoc 默认目录。
+		VNameString	RenderDocCaptureTemplate;
         // DX12: 版本+目录都合法时，RHI 会在创建首个 device 之前用 ID3D12SDKConfiguration::SetSDKVersion
         // 把本进程绑到该 core；任何一步不满足(开发者模式/core 缺失/版本过旧)都让 GpuSystem 创建失败。
         void SetEnableLinearAlgebra(UINT version = 722, const char* path = "3rd/native/dx12sdk/")

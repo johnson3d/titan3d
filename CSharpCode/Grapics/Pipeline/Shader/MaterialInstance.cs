@@ -533,6 +533,10 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 if (ParentMaterial != null && ParentMaterialSerialId != ParentMaterial.SerialId)
                 {
                     ParentMaterialSerialId = ParentMaterial.SerialId;
+                    // 父材质的 ShadingMode 会决定 MTL_SHADINGMODE 宏; instance 的 MaterialHash
+                    // 转发父材质, hash 变了会重建 effect, 但 instance 自己的 SourceCode 必须
+                    // 同步重建, 否则会出现"按旧模式打包 + 新 ShadingMode 写进 rt3.b"的错配。
+                    UpdateShaderCode();
                     if (PerMaterialCBuffer != null)
                         this.UpdateCBufferVars(PerMaterialCBuffer, PerMaterialCBuffer.ShaderBinder);
                     mSerialId++;

@@ -12,6 +12,8 @@
 #include "../../Inc/GpuSceneCommon.cginc"
 #include "../../Inc/FrustumGridCommon.cginc"
 #include "DeferredCommon.cginc"
+// Cel shading model. Always included: EShadingMode_Toon is a runtime G-Buffer value.
+#include "../../Bricks/NPR/ToonShading.cginc"
 
 #include "MdfQueue"
 
@@ -370,6 +372,45 @@ void AccumulateLocalLight_Hair(half3 lightShading, inout FDeferredShadingResult 
 	result.BaseShading += lightShading;
 }
 
+// ---- Toon (cel / anime) ----
+FDeferredShadingResult DeferredDirLighting_Toon(FDeferredShadingContext ctx)
+{
+	FDeferredShadingResult result = (FDeferredShadingResult)0;
+
+	half3 H = normalize(ctx.L + ctx.V);
+	half NoH = saturate(dot(ctx.N, H));
+
+	// RampIndex (rt0.a) selects the ramp row; the ramp only shapes the diffuse lobe.
+	half ramp = ToonRampSample(ctx.NoL, ctx.GBuffer.RampIndex);
+
+	// Keep the shadow term hard: a cel look needs a crisp terminator instead of a
+	// smooth falloff, so FinalShadowValue is used directly instead of being smoothed.
+	half shadow = ctx.FinalShadowValue;
+
+	half3 diffuse = ctx.OptDiffShading * ctx.Cdir * ctx.Idir * ramp * shadow;
+	half3 ambient = ctx.SkyShading * ramp;
+	half3 specular = ctx.Cdir * ctx.Idir
+		* ToonSpecularTerm(NoH, ctx.NoLsigned, ctx.GBuffer.SpecStep)
+		* ctx.ShadowValue;
+	half3 rim = (ctx.Cdir * ctx.Idir + ctx.SkyShading)
+		* ToonRimTerm(ctx.N, ctx.V, ctx.NoLsigned, ctx.GBuffer.RimIntensity);
+
+#if ENV_ENABLE_SEPARATED_SPECULAR == 1
+	result.BaseShading = diffuse + ambient;
+	result.SeparatedSpecular = specular + rim;
+#else
+	result.BaseShading = diffuse + ambient + specular + rim;
+#endif
+	return result;
+}
+
+// Local lights for Toon: the per-light lobe is evaluated by the shared PBR helper and
+// added on top of the ramped directional term. Quantizing punctual lights is a P1 item.
+void AccumulateLocalLight_Toon(half3 lightShading, inout FDeferredShadingResult result)
+{
+	result.BaseShading += lightShading;
+}
+
 void AccumulateLocalLights(
 	float3 WorldPos, half3 V, half3 N,
 	half3 OptDiffShading, float3 OptSpecShading, half Roughness,
@@ -398,13 +439,16 @@ void AccumulateLocalLights(
 			case EShadingMode_Hair:
 				AccumulateLocalLight_Hair(diffuse + specular, shadingResult);
 				break;
+			case EShadingMode_Toon:
+				AccumulateLocalLight_Toon(diffuse + specular, shadingResult);
+				break;
 			case EShadingMode_PBR:
 			default:
 				AccumulateLocalLight_PBR(diffuse + specular, shadingResult);
 				break;
 		}
 	}
-
+	
 	// Spot lights
 	FFrustumGridCellHeader spotHeader = SpotGridHeaders[cellIndex];
 	uint numSpotLights = min(spotHeader.Count, FrustumGridMaxPerCellSpot);
@@ -421,6 +465,9 @@ void AccumulateLocalLights(
 				break;
 			case EShadingMode_Hair:
 				AccumulateLocalLight_Hair(diffuse + specular, shadingResult);
+				break;
+			case EShadingMode_Toon:
+				AccumulateLocalLight_Toon(diffuse + specular, shadingResult);
 				break;
 			case EShadingMode_PBR:
 			default:
@@ -721,6 +768,9 @@ PS_OUTPUT PS_Main(PS_INPUT input)
 			break;
 		case EShadingMode_Hair:
 			shadingResult = DeferredDirLighting_Hair(shadingCtx);
+			break;
+		case EShadingMode_Toon:
+			shadingResult = DeferredDirLighting_Toon(shadingCtx);
 			break;
 		case EShadingMode_PBR:
 		default:

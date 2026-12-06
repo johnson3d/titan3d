@@ -110,7 +110,8 @@ namespace EngineNS.Editor
             if (mRenderDocInited == false)
             {
                 var renderDocPath = Graphics.Pipeline.TtGfxDevice.GetRenderDocPath(TtEngine.Instance);
-                doc.InitRenderDoc(renderDocPath);
+                var captureTemplate = Graphics.Pipeline.TtGfxDevice.GetRenderDocCaptureDirectory(TtEngine.Instance) + "/";
+                doc.InitRenderDoc(renderDocPath, captureTemplate);
                 mRenderDocInited = true;
             }
             // 每次抓帧都重新绑定，避免复用上一次焦点 viewport 的 HWND。

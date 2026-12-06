@@ -111,17 +111,31 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
         {
             "SubsurfaceProfile ", "SubAlbedo ", "ShadowColor ", "DeepShadow ",
         };
+        private static readonly HashSet<string> ToonOnlyPins = new HashSet<string>
+        {
+            "RampIndex ", "RimIntensity ", "SpecStep ",
+        };
         private static readonly HashSet<string> HairHiddenPins = new HashSet<string>
         {
             "Mask ", "Opacity ", "SubsurfaceProfile ", "SubAlbedo ", "ShadowColor ", "DeepShadow ",
+            "RampIndex ", "RimIntensity ", "SpecStep ",
         };
         private static readonly HashSet<string> SubsurfaceHiddenPins = new HashSet<string>
         {
             "ShiftOffset ", "Tangent ", "Mask ",
+            "RampIndex ", "RimIntensity ", "SpecStep ",
+        };
+        // Toon (NPR) hides every PBR-only / other-model-only input:
+        // metallic & roughness have no meaning in the cel shading model.
+        private static readonly HashSet<string> ToonHiddenPins = new HashSet<string>
+        {
+            "ShiftOffset ", "Tangent ", "SubsurfaceProfile ", "SubAlbedo ", "ShadowColor ", "DeepShadow ",
+            "Metallic ", "Rough ", "AbsSpecular ",
         };
         private static readonly HashSet<string> PBRHiddenPins = new HashSet<string>
         {
             "ShiftOffset ", "Tangent ", "SubsurfaceProfile ", "SubAlbedo ", "ShadowColor ", "DeepShadow ",
+            "RampIndex ", "RimIntensity ", "SpecStep ",
         };
 
         public void UpdatePinVisibility(TtMaterial.EShadingMode shadingMode)
@@ -134,6 +148,9 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                     break;
                 case TtMaterial.EShadingMode.Subsurface:
                     hiddenPins = SubsurfaceHiddenPins;
+                    break;
+                case TtMaterial.EShadingMode.Toon:
+                    hiddenPins = ToonHiddenPins;
                     break;
                 case TtMaterial.EShadingMode.PBR:
                 default:
@@ -167,7 +184,10 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                 iPin == FindPinIn("Rough") ||
                 iPin == FindPinIn("AO") ||
                 iPin == FindPinIn("Alpha") ||
-                iPin == FindPinIn("AlphaTest"))
+                iPin == FindPinIn("AlphaTest") ||
+                iPin == FindPinIn("RampIndex") ||
+                iPin == FindPinIn("RimIntensity") ||
+                iPin == FindPinIn("SpecStep"))
             {
                 if (!type.IsEqual(typeof(float)))
                     return false;

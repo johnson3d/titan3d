@@ -409,6 +409,16 @@ namespace EngineNS.Graphics.Pipeline.Shader
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "mShiftOffset")]
         public float mShiftOffset;
 
+        // ---- Toon (NPR) ----
+        // These are the semantic inputs of EShadingMode.Toon. They are packed into the
+        // existing PBR G-Buffer channels by EncodeGBuffer (rt0.a / rt2.r / rt2.g).
+        [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "mRampIndex")]
+        public float mRampIndex;
+        [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "mRimIntensity")]
+        public float mRimIntensity;
+        [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "mSpecStep")]
+        public float mSpecStep;
+
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "GetWorldNormal")]
         public Vector3 GetWorldNormal(PS_INPUT input)
         {

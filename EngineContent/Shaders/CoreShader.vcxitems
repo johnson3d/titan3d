@@ -30,6 +30,7 @@
     <None Include="$(MSBuildThisFileDirectory)Bricks\Particle\EmitterBaseImpl.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\Particle\NebulaParticle.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\Particle\ParticleCommon.cginc" />
+    <None Include="$(MSBuildThisFileDirectory)Bricks\NPR\ToonShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\Procedure\Erosion\IncWater.compute" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\Procedure\Lut3S\SkinLUT3SGen.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\Procedure\PgcCommon.cginc" />
@@ -128,6 +129,7 @@
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\HemisphereMapping\HemisphereMapping.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\HemisphereMapping\HemisphereSkyFallback.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\LuminanceThresholeShading.cginc" />
+    <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\Outline.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\SunShaft\DepthThresholeShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\SunShaft\RadialBlurShading.cginc" />
     <None Include="$(MSBuildThisFileDirectory)ShadingEnv\Post\SunShaft\SunShaftCommon.cginc" />

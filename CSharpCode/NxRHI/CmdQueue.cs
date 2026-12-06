@@ -113,11 +113,12 @@ namespace EngineNS.NxRHI
             if (!string.IsNullOrEmpty(file) && IO.TtFileManager.FileExists(file))
             {
                 var extName = (tagName != null) ? "_" + tagName : "";
-                var tarFile = IO.TtFileManager.GetPureName(file) + $"_{CaptureId++}_{extName}.rdc";
-                var absTarFile = TtEngine.Instance.FileManager.GetPath(IO.TtFileManager.ERootDir.Cache, IO.TtFileManager.ESystemDir.RenderDoc) + tarFile;
+                // 文件名带抓帧时刻, 方便定位是何时抓的。
+                var tarFileName = $"titan_{System.DateTime.Now:yyyyMMdd_HHmmss}_{CaptureId++}{extName}.rdc";
+                var captureDirectory = Graphics.Pipeline.TtGfxDevice.GetRenderDocCaptureDirectory(TtEngine.Instance);
+                var absTarFile = System.IO.Path.Combine(captureDirectory, tarFileName);
                 try
                 {
-                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(absTarFile));
                     System.IO.File.Move(file, absTarFile, true);
                 }
                 catch (System.Exception e)
@@ -126,7 +127,7 @@ namespace EngineNS.NxRHI
                     CancelRenderDocCapture($"rdc 已生成在 {file}，但移动到缓存目录失败。");
                     return null;
                 }
-                LastCaptureFile = tarFile;
+                LastCaptureFile = tarFileName;
                 if (RemainingCaptureFrames > 0)
                 {
                     RemainingCaptureFrames--;
@@ -137,7 +138,7 @@ namespace EngineNS.NxRHI
                 {
                     IRenderDocTool.GetInstance().OpenFile(absTarFile);
                 }
-                return tarFile;
+                return LastCaptureFile;
             }
             CancelRenderDocCapture("RenderDoc 报告的抓帧文件不存在。");
 #endif

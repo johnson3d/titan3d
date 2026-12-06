@@ -53,17 +53,14 @@ PS_OUTPUT PS_MobileBasePass(PS_INPUT input)
 
 	//half3 Albedo = sRGB2Linear((half3)mtl.mAlbedo);
     GBuffer.MtlColorRaw = (half3)mtl.mAlbedo + (half3)mtl.mEmissive;
-	int baseShadingModeEarly = (MaterialRenderFlags & SHADINGMODE_BIT_MASK) >> SHADINGMODE_BIT_OFFSET;
-    if (baseShadingModeEarly == EShadingMode_Hair)
-    {
-        GBuffer.WorldTangent = mtl.GetWorldTangent(input);
-        GBuffer.WorldNormal = mtl.GetWorldNormal(input);
-        GBuffer.ShiftOffset = (half)mtl.mShiftOffset;
-    }
-    else
-    {
-        GBuffer.WorldNormal = mtl.GetWorldNormal(input);
-    }
+    GBuffer.WorldNormal = mtl.GetWorldNormal(input);
+#if defined(MTL_SHADINGMODE) && (MTL_SHADINGMODE == EShadingMode_Hair)
+    // 只有 Hair 会把 tangent 打包进 rt1.rg 并把 ShiftOffset 放进 rt0.a。其余模式下这两次
+    // 写入是 dead store, 但因为 EncodeGBuffer 留着运行期分支, 编译器无法证明它没人读。
+    // 这里改成编译期分支后, mtl.GetWorldTangent 引到的材质图子图也会一起消失。
+    GBuffer.WorldTangent = mtl.GetWorldTangent(input);
+    GBuffer.ShiftOffset = (half)mtl.mShiftOffset;
+#endif
 	GBuffer.Metallicity = (half)mtl.mMetallic;
 	GBuffer.Specular = (half)mtl.mAbsSpecular;
 	GBuffer.Roughness = (half)mtl.mRough;
@@ -75,11 +72,26 @@ PS_OUTPUT PS_MobileBasePass(PS_INPUT input)
 	// float3 BentNormal = GBuffer.WorldNormal;
 	GBuffer.AO = (half)(AOMultiBounce( CalcLuminance( SpecularColor ), SpecOcclusion ).g);
 
-	// Write semantic fields directly — EncodeGBuffer handles MRT packing per ShadingMode
+	// Write semantic fields directly — EncodeGBuffer handles MRT packing per ShadingMode.
+	// 每个字段只在“确实会被读取的模式”下赋值: GBuffer 是 local, 一旦当前模式下没有
+	// 任何路径读它, 源头的材质图计算与 cbPerMaterial 读取就会被 DXC 整体 DCE。
+	// 未定义 MTL_SHADINGMODE 的编译单元 (无材质的 pass) 全部保留, 它们不调本函数。
+#if !defined(MTL_SHADINGMODE) || (MTL_SHADINGMODE == EShadingMode_Subsurface)
 	GBuffer.SubsurfaceProfileIndex = (half)mtl.mSubsurfaceProfile;
+#endif
+	// SpecOcclusion 被 PBR/Unlit 采集到 rt0.a; Subsurface/Hair/Toon 在 rt0.a 写别的语义。
+#if !defined(MTL_SHADINGMODE) || (MTL_SHADINGMODE != EShadingMode_Subsurface && MTL_SHADINGMODE != EShadingMode_Hair && MTL_SHADINGMODE != EShadingMode_Toon)
 	GBuffer.SpecOcclusion = (half)SpecOcclusion;
+#endif
 	GBuffer.Opacity = (half)mtl.mOpacity;
     GBuffer.Mask = (half) mtl.mMask;
+
+	// Toon (NPR) semantic inputs. EncodeGBuffer packs them into rt0.a / rt2.r / rt2.g.
+#if defined(MTL_SHADINGMODE) && (MTL_SHADINGMODE == EShadingMode_Toon)
+	GBuffer.RampIndex = (half)mtl.mRampIndex;
+	GBuffer.RimIntensity = (half)mtl.mRimIntensity;
+	GBuffer.SpecStep = (half)mtl.mSpecStep;
+#endif
 
     GBuffer.RenderFlags_10Bit = MaterialRenderFlags | MeshRenderFlags;
 	//GBuffer.MotionVector.xy = input.psCustomUV0.xy;

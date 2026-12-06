@@ -29,7 +29,10 @@ class Program
         if (forceRenderDoc == "1" || string.Equals(forceRenderDoc, "true", StringComparison.OrdinalIgnoreCase))
         {
             var renderDoc = EngineNS.IO.TtFileManager.CombinePath(root, "3rd/native/renderdoc/bin/renderdoc.dll");
-            EngineNS.IRenderDocTool.GetInstance().InitRenderDoc(renderDoc);
+            // 抓帧文件与 MainEditor 保持一致: <root>/cache/renderdoc/titan_<时间>_<序号>.rdc
+            var captureDir = System.IO.Path.Combine(root, "cache", "renderdoc");
+            System.IO.Directory.CreateDirectory(captureDir);
+            EngineNS.IRenderDocTool.GetInstance().InitRenderDoc(renderDoc, captureDir + "/");
         }
 
         var task = EngineNS.TtEngine.StartEngine(new EngineNS.TtEngine(args), cfg, false);

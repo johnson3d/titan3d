@@ -95,8 +95,11 @@ namespace EngineNS.Editor
             ImGuiAPI.Text(TtLocalization.Tr("Frames:"));
             ImGuiAPI.SameLine(0, 4);
             ImGuiAPI.SetNextItemWidth(120);
-            int frameCount = TtEngine.Instance.EditorInstance.RenderDocCaptureFrameCount;
-            if (ImGuiAPI.InputInt("##CapFrames", (int*)&frameCount, 1, 1, ImGuiInputTextFlags_.ImGuiInputTextFlags_None))
+            int frameCount = Math.Max(1, TtEngine.Instance.EditorInstance.RenderDocCaptureFrameCount);
+            // step=0 让 InputInt 走纯 InputText 分支。带 step 时 ImGui 会在右侧画 +/- 两个按钮,
+            // 按钮边长按 GetFrameHeight() 算(高 DPI 下约 50px), 两个按钮加间距就吃光了 ItemWidth,
+            // 文本区只剩 1~3px, 表现为"输入框空白"。
+            if (ImGuiAPI.InputInt("##CapFrames", ref frameCount, 0, 0, ImGuiInputTextFlags_.ImGuiInputTextFlags_CharsDecimal))
             {
                 TtEngine.Instance.EditorInstance.RenderDocCaptureFrameCount = Math.Max(1, frameCount);
             }

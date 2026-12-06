@@ -29,6 +29,10 @@ struct FGBufferData : FGBufferDataBase
     {
         return GetShadingMode() == EShadingMode_Hair;
     }
+    bool IsToon()
+    {
+        return GetShadingMode() == EShadingMode_Toon;
+    }
 		
     float3 GetViewspaceNormal()
     {
@@ -44,58 +48,81 @@ struct FGBufferData : FGBufferDataBase
     // Semantic fields (SubsurfaceProfileIndex, SpecOcclusion, etc.) are written
     // directly by the base pass; EncodeGBuffer decides how to compress them
     // into 4 render targets based on ShadingMode.
+    //
+    // 编码端按材质级宏 MTL_SHADINGMODE 静态分派: 同一 drawcall 内 ShadingMode 不会变化,
+    // 未选中分支连同它在 base pass 里的语义字段赋值一起被 DCE。没有材质上下文的编译
+    // 单元 (DirLighting/SSSBlur/ReSTIR/TemporalDenoise) 不定义该宏, 走 #else 分支,
+    // 它们本来也不调用 EncodeGBuffer。
+    // 解码端 DecodeGBuffer 必须保持运行期分派 —— 它一次处理全屏所有材质, 无法特化。
 	void EncodeGBuffer(out float4 rt0, out float4 rt1, out float4 rt2, out float4 rt3)
 	{
 		rt0.rgb = MtlColorRaw.rgb;
 
 		// RenderFlags → rt3.b (R10G10B10A2_UNORM, 10-bit integer)
+		// 必须用运行期值: 它还含 MeshRenderFlags 的 per-mesh 位, 不能用 MTL_SHADINGMODE 代替。
 		rt3.b = ((half) RenderFlags_10Bit) / 1023.0h;
 
 		// rt0.a packs a per-ShadingMode scalar:
 		//   Hair       → ShiftOffset (remapped from [-1,1] to [0,1])
 		//   Subsurface → SubsurfaceProfileIndex (normalized to 0~1)
 		//   PBR/other  → SpecOcclusion
-		if (IsHair())
-		{
-			rt0.a = ShiftOffset * 0.5h + 0.5h; // remap [-1,1] to [0,1]
+#if defined(MTL_SHADINGMODE) && (MTL_SHADINGMODE == EShadingMode_Hair)
+		rt0.a = ShiftOffset * 0.5h + 0.5h; // remap [-1,1] to [0,1]
 
-			// Hair: normal oct-encoded into rt1.b + rt2.r, tangent into rt1.rg
-			half2 normalOct = (half2)OctEncode(WorldNormal.xyz);
+		// Hair: normal oct-encoded into rt1.b + rt2.r, tangent into rt1.rg
+		half2 normalOct = (half2)OctEncode(WorldNormal.xyz);
 
-			#if USE_OCTAHEDRON_NORMAL == 0
-				rt1.rgb = (half3)EncodeNormalXYZ(WorldTangent.xyz);
-				Specular = normalOct.x; // sacrifice Specular channel for normalOct.x, use default 0.06 on decode
-			#else
-				rt1.rg = (half2)OctEncode(WorldTangent.xyz);
-				rt1.b = normalOct.x;
-			#endif
-			rt2.r = normalOct.y;
-		}
-		else
-		{
-			if (IsSubsurface())
-			{
-				rt0.a = saturate((half)SubsurfaceProfileIndex / 255.0h);
-			}
-			else
-			{
-				rt0.a = (half)SpecOcclusion;
-			}
-
-			#if USE_OCTAHEDRON_NORMAL == 0
-				rt1.rgb = (half3)EncodeNormalXYZ(WorldNormal.xyz);
-			#else
-				rt1.rg = (half2)OctEncode(WorldNormal.xyz);
-				rt1.b = 0;
-			#endif
-
-			rt2.r = Metallicity;
-		}
+		#if USE_OCTAHEDRON_NORMAL == 0
+			rt1.rgb = (half3)EncodeNormalXYZ(WorldTangent.xyz);
+			Specular = normalOct.x; // sacrifice Specular channel for normalOct.x, use default 0.06 on decode
+		#else
+			rt1.rg = (half2)OctEncode(WorldTangent.xyz);
+			rt1.b = normalOct.x;
+		#endif
+		rt2.r = normalOct.y;
 
 		rt1.w = Mask;
 		rt2.g = Specular;
 		rt2.b = Roughness;
-    	rt2.a = AO;
+		rt2.a = AO;
+#elif defined(MTL_SHADINGMODE) && (MTL_SHADINGMODE == EShadingMode_Toon)
+		// Toon: rt0.a = RampIndex (which ramp row this surface uses).
+		rt0.a = saturate((half)RampIndex);
+
+		#if USE_OCTAHEDRON_NORMAL == 0
+			rt1.rgb = (half3)EncodeNormalXYZ(WorldNormal.xyz);
+		#else
+			rt1.rg = (half2)OctEncode(WorldNormal.xyz);
+			rt1.b = 0;
+		#endif
+
+		// Toon reuses the PBR channels: rt2.r = RimIntensity, rt2.g = SpecStep,
+		// rt2.b = 1 (no GGX lobe).
+		rt1.w = Mask;
+		rt2.r = saturate((half)RimIntensity);
+		rt2.g = saturate((half)SpecStep);
+		rt2.b = 1.0h;
+		rt2.a = AO;
+#else
+		#if defined(MTL_SHADINGMODE) && (MTL_SHADINGMODE == EShadingMode_Subsurface)
+			rt0.a = saturate((half)SubsurfaceProfileIndex / 255.0h);
+		#else
+			rt0.a = (half)SpecOcclusion;
+		#endif
+
+		#if USE_OCTAHEDRON_NORMAL == 0
+			rt1.rgb = (half3)EncodeNormalXYZ(WorldNormal.xyz);
+		#else
+			rt1.rg = (half2)OctEncode(WorldNormal.xyz);
+			rt1.b = 0;
+		#endif
+
+		rt1.w = Mask;
+		rt2.r = Metallicity;
+		rt2.g = Specular;
+		rt2.b = Roughness;
+		rt2.a = AO;
+#endif
 
 		rt3.rg = EncodeMotionVector(MotionVector.xy);
         rt3.a = saturate(Opacity);
@@ -155,6 +182,19 @@ struct FGBufferData : FGBufferDataBase
 
         MotionVector.xy = (half2)DecodeMotionVector(rt3.rg);
         Opacity = rt3.a;
+
+        // Mirror of the EncodeGBuffer Toon channel reuse.
+        if (IsToon())
+        {
+            RampIndex = rt0.a;
+            RimIntensity = rt2.r;
+            SpecStep = rt2.g;
+            Metallicity = 0;
+            Specular = 0;
+            Roughness = 1;
+            SubsurfaceProfileIndex = 0;
+            SpecOcclusion = 0;
+        }
     }
 
 

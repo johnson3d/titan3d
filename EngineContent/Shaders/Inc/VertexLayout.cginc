@@ -35,6 +35,12 @@ MTL_OUTPUT Default_PSInput2Material(PS_INPUT input)
 	mtl.mDeepShadow = 1.0h;
 	mtl.mMoodColor = half3(1.0h, 0.5h, 0.5h);
     mtl.mOpacity = 1.0h;
+
+	// NPR (EShadingMode.Toon) defaults: ramp row 0, no rim, wide open specular step
+	// (SpecStep is compared against NoH, so 1.0h never fires).
+	mtl.mRampIndex = 0.0h;
+	mtl.mRimIntensity = 0.0h;
+	mtl.mSpecStep = 1.0h;
 	
 #ifdef MTL_ID_HAIR
 	mtl.mTransmit = 1.0h;
