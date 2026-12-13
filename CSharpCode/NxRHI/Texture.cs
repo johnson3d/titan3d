@@ -87,9 +87,27 @@ namespace EngineNS.NxRHI
                 return UImageType.Unkown;
             }
         }
+        bool mIsSvt = false;
+        /// <summary>
+        /// 把这张贴图标记为 SVT 虚拟纹理: 加载后自动向 SvtManager 登记为 BC 池的静态成员,
+        /// 材质图里用 SVT_Sample / SVT_SampleAndRequest 节点接它即可 (与地形动态成员同一个采样体系)。
+        /// 要求 cooked 格式为 BC 块压缩 —— .svtile 只写 BC;
+        /// 未压缩贴图需先在贴图资产里改压缩格式再 cook。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("SVT")]
+        public bool IsSvt
+        {
+            get => mIsSvt;
+            set => mIsSvt = value;
+        }
         public override async Thread.Async.TtTask<IO.IAsset> GetAsset(params object[] args)
         {
-            return await TtEngine.Instance.GfxDevice.TextureManager.GetTexture(GetAssetName());
+            var srv = await TtEngine.Instance.GfxDevice.TextureManager.GetTexture(GetAssetName());
+            // 登记本身只入队 (任意线程安全), 真正的建池/切片在渲染线程 Tick 里做
+            if (srv != null)
+                TtEngine.Instance.SvtManager.RegisterSrvAssetIfMarked(GetAssetName());
+            return srv;
         }
         /// <summary>
         /// TtCookDriver 的两段式 (CreateAsset → CookAsset) 的前半段。基类 CreateAsset 是
@@ -121,6 +139,9 @@ namespace EngineNS.NxRHI
             var tarName = RName.GetRName(name, type);
             var ameta = TtEngine.Instance.AssetMetaManager.NewAMeta(tarName, typeof(TtSrViewAMeta));
             ameta.TypeStr = Rtti.TtTypeDesc.TypeOf(typeof(TtSrView)).TypeString;
+            // 复制资产要带上 SVT 标记, 否则复制出来的贴图不会自动登记进 SvtManager
+            if (ameta is TtSrViewAMeta srvMeta)
+                srvMeta.IsSvt = IsSvt;
             foreach (var i in this.RefAssetRNames)
             {
                 ameta.RefAssetRNames.Add(i);
@@ -428,6 +449,34 @@ namespace EngineNS.NxRHI
             public List<Vector3i> MipSizes { get; } = new List<Vector3i>();
             public List<Vector2i> BlockDimenstions { get; } = new List<Vector2i>();
             public int BlockSize = 0;
+        }
+        /// <summary>
+        /// SVT 标记 —— 属性面板上的直接入口，值持久化在 .srv.ameta（同 <see cref="TtSrViewAMeta.IsSvt"/>）。
+        /// 勾上 = 这张贴图加载后自动登记进 SvtManager 对应 BC 池；
+        /// 要求 cooked 格式是 BC1/BC3/BC5/BC7（.svtile 只写 BC 块）。
+        /// 改 true/false 会立即入队刷新运行期状态（登记/注销），不需要重启编辑器。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("SVT")]
+        public bool IsSvt
+        {
+            get
+            {
+                var ameta = GetAMeta() as TtSrViewAMeta;
+                return ameta != null && ameta.IsSvt;
+            }
+            set
+            {
+                var ameta = GetAMeta() as TtSrViewAMeta;
+                if (ameta == null || ameta.IsSvt == value)
+                    return;
+                ameta.IsSvt = value;
+                ameta.SaveAMeta(this);
+                // 刷新运行期状态 (已加载过的贴图不会再走 GetTexture 首次加载分支):
+                // true = 入队登记, false = 入队注销; 由渲染线程 Tick 消费, 编辑器里改完不必重启
+                if (TtEngine.Instance.Config.Feature_UseSVT)
+                    TtEngine.Instance.SvtManager.SetSrvAssetEnabled(AssetName, value);
+            }
         }
         public EPixelFormat SrvFormat
         {
@@ -3334,7 +3383,12 @@ namespace EngineNS.NxRHI
         }
         public static unsafe Support.TtBlobObject[] LoadPixelMipLevels(RName name, uint mipLevel, TtPicDesc desc)
         {
-            using (var xnd = IO.TtXndHolder.LoadXnd(name.Address))
+            // 新 cook 格式的 .srv 只存 RawSource, 压缩 mip 在 cooked 缓存里 (必要时这里同步 cook 一次),
+            // 直接打开 .srv 只会读到空节点然后返回 null。
+            var xndPath = TtTextureCookManager.GetMipsSourcePath(name);
+            if (xndPath == null)
+                return null;
+            using (var xnd = IO.TtXndHolder.LoadXnd(xndPath))
             {
                 if (desc != null)
                 {
@@ -4507,6 +4561,9 @@ namespace EngineNS.NxRHI
                         srv = result as TtSrView;
                     }
                 }
+
+                // 首次加载完成: 资产标了 IsSvt 就在这里入队登记 (材质直取贴图走的就是这条路)
+                TtEngine.Instance.SvtManager.RegisterSrvAssetIfMarked(rn);
 
                 return srv;
             }

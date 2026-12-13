@@ -680,13 +680,14 @@ namespace EngineNS.Graphics.Pipeline.Deferred
 
             await base.Initialize(policy, debugName);
 
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
             if (RtAdvShadowIn.FindInLinker() is var linker && linker != null)
             {
-                AdvanceShadowMapNode = linker.OutPin.HostNode as Bricks.AdvanceShadow.TtAdvanceShadowMapNode;
+                AdvanceShadowMapNode = linker.OutPin.GetNakedHostNode<Bricks.AdvanceShadow.TtAdvanceShadowMapNode>();
             }
             if (ShadowMapPinIn.FindInLinker() is var linker2 && linker2 != null)
             {
-                ShadowMapNode = linker2.OutPin.HostNode as TtShadowMapNode;
+                ShadowMapNode = linker2.OutPin.GetNakedHostNode<TtShadowMapNode>();
             }
 
             if (AdvanceShadowMapNode != null)
@@ -710,7 +711,7 @@ namespace EngineNS.Graphics.Pipeline.Deferred
 
             {
                 var contactlinker = ContactShadowPinIn.FindInLinker();
-                ContactShadowNode = contactlinker?.OutPin.HostNode as TtContactShadowNode;
+                ContactShadowNode = contactlinker?.OutPin.GetNakedHostNode<TtContactShadowNode>();
 
                 // policy 选了 InputNode 但没有连接 TtContactShadowNode -> 运行期会自动退回 Inline, 这里启动时提醒一次
                 if (policy.ContactShadowMode == EContactShadowMode.InputNode && ContactShadowNode == null)

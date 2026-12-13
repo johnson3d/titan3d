@@ -114,7 +114,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         }
         
         /// <summary>
-        /// 地形系统 (材质/RVT/各层 Grid)。Details 里改结构参数 (PgcName/尺寸/Patch*/MipLevels/
+        /// 地形系统 (材质/SVT/各层 Grid)。Details 里改结构参数 (PgcName/尺寸/Patch*/MipLevels/
         /// MaterialName/ActiveLevel) 后会在主循环自动重建并替换此实例 (见 CheckTerrainRebuild)。
         /// </summary>
         public TtTerrainSystem Terrain
@@ -203,7 +203,6 @@ namespace EngineNS.Bricks.Terrain.CDLOD
 
         public NxRHI.TtCbView TerrainCBuffer;
 
-        public VirtualTexture.TtVirtualTextureArray RVTextureArray;
         /// <summary>
         /// 指向 PGC 图表 MatIdMapping 节点里的 manager 实例 (UPgcAsset.LoadAsset 不做实例缓存,
         /// 所以每个地形节点持有自己那份副本)。在 Details 里改它只影响本节点的内存副本, 不落盘;
@@ -284,7 +283,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
 
             // BuildSRV 内部会先 Cleanup 掉旧的贴图数组, 再把每个 slice 上传。这是启动期 / 编辑期改材质
             // 才会走到的路径, 运行期列表不变则一帧都不会重建。
-            // 上传命令按 CodingGuidelines §1.7 走 RenderQueue (同模块参考: TtTerrainSystem.TickSync 的 RVT 上传)。
+            // 上传命令按 CodingGuidelines §1.7 走 RenderQueue (同模块参考: TtTerrainSystem.TickSync 的 SVT 上传)。
             var cmdlist = NxRHI.TtCommandList.GetCmdList();
             using (new NxRHI.TtCmdListScope(cmdlist, "TerrainBuildSRV"))
             {
@@ -1177,18 +1176,17 @@ namespace EngineNS.Bricks.Terrain.CDLOD
                 i.OnGatherVisibleMeshes_OnRenderThread(rp);
             }
 
-            // RVT 上传不能依赖某个具体渲染节点存在。原来唯一的活跃点在
+            // SVT 页请求/驻留推进不能依赖某个具体渲染节点存在。原来唯一的活跃点在
             // TtGpuCullingNode.PushTerrainMeshBatch 里, 于是主 rpolicy 一旦换成不含
-            // TtGpuCullingNode 的 (例如 deferred_simple), ActiveTexIDs 永远是空的,
-            // TickSync 在 ProcessChanged() == false 处直接短路, atlas 从未写入 ——
-            // 表现为地形整块渲染成平板, 而 CPU 侧高度数据是完全正常的。
-            if (TtEngine.Instance.Config.Feature_UseRVT)
+            // TtGpuCullingNode 的 (例如 deferred_simple), 页请求就永远不会发生 ——
+            // 表现为地形停在缺页洋红/平板, 而 CPU 侧高度数据是完全正常的。
+            if (TtEngine.Instance.Config.Feature_UseSVT)
             {
                 foreach (var i in VisiblePatches)
                 {
-                    i.ActiveRVTs_OnRenderThread();
+                    i.RequestSvtPages_OnRenderThread();
                 }
-                Terrain.UpdateRVT_OnRenderThread();
+                Terrain.UpdateSVT_OnRenderThread();
             }
 
             foreach (var i in ActiveLevels)

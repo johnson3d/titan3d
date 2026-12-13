@@ -69,7 +69,8 @@ namespace EngineNS.Graphics.Pipeline.Common
             var linker = policy.FindInLinker(FencePinIn);
             if (linker == null)
                 return;
-            var fenceNode = linker.OutPin.HostNode as TtFenceIncreaseNode;
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
+            var fenceNode = linker.OutPin.GetNakedHostNode<TtFenceIncreaseNode>();
             if (fenceNode == null)
                 return;
             NxRHI.TtFence fence = policy.FindFence(fenceNode.Name);

@@ -107,6 +107,33 @@ namespace EngineNS.Editor
         }
     }
 
+    /// <summary>
+    /// 抓帧后是否立即用 RenderDoc UI 打开 rdc 的开关(菜单里的 check)。
+    /// 直接读写 CmdQueue.OpenRenderDocAfterCapture: 真实值只有这一份,
+    /// MCP 等自动化入口会临时置 false(不弹 UI), 每帧从字段重读才能避免菜单显示与实际脱节。
+    /// </summary>
+    public class TtRenderDocOpenAfterCaptureMenuItem : EGui.UIProxy.IUIProxyBase
+    {
+        public void Cleanup() { }
+        public async System.Threading.Tasks.Task<bool> Initialize()
+        {
+            await Thread.TtAsyncDummyClass.DummyFunc();
+            return true;
+        }
+        public unsafe bool OnDraw(in ImDrawList drawList, in Support.TtAnyPointer drawData)
+        {
+            var queue = TtEngine.Instance.GfxDevice?.RenderQueue;
+            if (queue == null)
+                return false;
+            bool open = queue.OpenRenderDocAfterCapture;
+            if (ImGuiAPI.Checkbox(TtLocalization.Tr("Open RDC After Capture"), ref open))
+            {
+                queue.OpenRenderDocAfterCapture = open;
+            }
+            return false;
+        }
+    }
+
     public partial class TtMainEditorApplication : TtSlateApplication, ITickable
     {
         public int GetTickOrder()
@@ -413,6 +440,7 @@ namespace EngineNS.Editor
                             },
                         },
                         new TtRenderDocFrameCountMenuItem(),
+                        new TtRenderDocOpenAfterCaptureMenuItem(),
                         new EGui.UIProxy.MenuItemProxy()
                         {
                             MenuName = TtLocalization.Tr("CapMem"),

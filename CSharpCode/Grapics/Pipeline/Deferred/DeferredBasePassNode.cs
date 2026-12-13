@@ -379,16 +379,17 @@ namespace EngineNS.Graphics.Pipeline.Deferred
             mOpaqueShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtDeferredOpaque>();
             mMeshletsOpaqueShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtDeferredOpaqueMeshlets>();
 
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
             var linker = VisiblesPinIn.FindInLinker();
             if (linker != null)
             {
-                CpuCullNode = linker.OutPin.HostNode as TtCpuCullingNode;
+                CpuCullNode = linker.OutPin.GetNakedHostNode<TtCpuCullingNode>();
             }
             System.Diagnostics.Debug.Assert(CpuCullNode != null);
             linker = GpuCullPinIn.FindInLinker();
             if (linker != null)
             {
-                GpuCullNode = linker.OutPin.HostNode as TtGpuCullingNode;
+                GpuCullNode = linker.OutPin.GetNakedHostNode<TtGpuCullingNode>();
             }
         }
         public virtual unsafe TtGraphicsBuffers CreateGBuffers(TtRenderPolicy policy, EPixelFormat format)

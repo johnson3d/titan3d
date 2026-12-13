@@ -4,7 +4,6 @@
   "UseRenderThread": false,
   "UsePhysxMT": true,
   "UseRenderDoc": false,
-  "Feature_UseRVT": false,
   "UseECS": true,
   "NumOfThreadPool": -1,
   "IsParrallelWorldGather": true,

@@ -13,6 +13,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)GpuFrameContainer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)RayTracing.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TextureUtility.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SvtTileFile.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TextureCookManager.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)AsyncReadback.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Buffer.cs" />

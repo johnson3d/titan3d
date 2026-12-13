@@ -102,10 +102,11 @@ namespace EngineNS.Graphics.Pipeline.Deferred
             mSSSBlurShading = await TtShadingEnv.CreateShadingEnv<TtSSSBlurShading>();
 
             // Trace ColorPinIn connection back to DirLightingNode for SubsurfaceProfile access
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
             var linker = ColorPinIn.FindInLinker();
             if (linker != null)
             {
-                DirLightingNode = linker.OutPin.HostNode as TtDeferredDirLightingNode;
+                DirLightingNode = linker.OutPin.GetNakedHostNode<TtDeferredDirLightingNode>();
             }
 
             CreateHorizontalPassGBuffers(policy);

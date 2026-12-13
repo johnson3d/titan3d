@@ -151,10 +151,11 @@ namespace EngineNS.Graphics.Pipeline
             mOpaqueShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<Graphics.Pipeline.Deferred.TtDeferredOpaque>();
             var rc = TtEngine.Instance.GfxDevice.RenderContext;
             
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
             var linker = VisiblesPinIn.FindInLinker();
             if (linker != null)
             {
-                CpuCullNode = linker.OutPin.HostNode as TtCpuCullingNode;
+                CpuCullNode = linker.OutPin.GetNakedHostNode<TtCpuCullingNode>();
             }
             System.Diagnostics.Debug.Assert(CpuCullNode != null);
 
@@ -180,7 +181,9 @@ namespace EngineNS.Graphics.Pipeline
         
         private  unsafe void Culling(TtRenderPolicy policy, NxRHI.TtCommandList cmd)
         {
-            bool UseRVT = TtEngine.Instance.Config.Feature_UseRVT;
+            // 地形 instance batch 只在统一 SVT 下启用: RVT 路径已删除,
+            // 非 SVT 时地形走 UTerrainMdfQueue 的 plain 直采路径。
+            bool UseTerrainBatch = TtEngine.Instance.Config.Feature_UseSVT;
             ResetInstanceMesh();
             ResetStaticMeshBatch();
             ResetTerrainMeshBatch();
@@ -208,7 +211,7 @@ namespace EngineNS.Graphics.Pipeline
                             continue;
                         }
                     }
-                    if (EnableTerrainBatch && UseRVT)
+                    if (EnableTerrainBatch && UseTerrainBatch)
                     {
                         var mdfQueue = visibleMeshes[i].Mesh.MdfQueue as Bricks.Terrain.CDLOD.TtTerrainMdfQueue;
                         if (mdfQueue != null)
@@ -243,7 +246,7 @@ namespace EngineNS.Graphics.Pipeline
                     }
                 }
             }
-            if (EnableTerrainBatch && UseRVT)
+            if (EnableTerrainBatch && UseTerrainBatch)
             {
                 using (new NxRHI.TtGpuEventScope(cmd, TtNameTable.TerrainMeshBatchCulling))
                 {
@@ -407,7 +410,6 @@ namespace EngineNS.Graphics.Pipeline
                 batch.RenderMesh.SetWorldTransform(in mdfQueue.Patch.TerrainNode.Placement.TransformRef, mdfQueue.Patch.TerrainNode.GetWorld(), true);
                 
                 var world = mdfQueue.TerrainModifier.TerrainNode.GetWorld();
-                mdfQueue.TerrainModifier.ActiveRVTs_OnRenderThread();
                 var instance = new Graphics.Pipeline.Shader.FVSInstanceData();
                 Bricks.Terrain.CDLOD.TtTerrainModifier.SetInstanceData(mesh, mdfQueue, ref instance);
                 DBoundingBox aabb;

@@ -396,6 +396,8 @@ namespace EngineNS.Graphics.Mesh
                                 if (Material.PerMaterialCBuffer != null)
                                 {
                                     Material.UpdateSubsurfaceProfileIndex();
+                                    // 纹理的 texId 运行期分配且会随流式进出变化, 绑定前刷新一次
+                                    Material.UpdateSvtTextureUniforms();
                                     drawcall.BindCBV(effect.BindIndexer.cbPerMaterial, Material.PerMaterialCBuffer);
                                 }
                             }

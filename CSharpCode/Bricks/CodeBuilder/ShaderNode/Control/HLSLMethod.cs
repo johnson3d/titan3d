@@ -41,6 +41,30 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
             a = 0f;
             return new Vector4();
         }
+        // ---- SVT 采样节点: 和 Sample2D 一样接 Var.Texture2D ----
+        // 连线即代表“这张图走 SVT 流送”: 节点把纹理节点的 texId(cbPerMaterial 的 uint 字段)
+        // + uv 传给 SvtCommon.cginc 的 SVT_Sample(uint,float2,out...); 资源声明/池选择/
+        // 页面寻址/缺页请求全由该头文件自持。texId 由材质按资产名每帧回填。
+        [Rtti.Meta("")]
+        [TtMaterialShader(Name = "SVT_Sample", Include = "@Engine/Shaders/Bricks/VirtualTexture/SvtCommon.cginc")]
+        [UserCallNode(CallNodeType = typeof(SvtSampleNode))]
+        [ContextMenu("SVT_Sample", "Texture\\SVT_Sample", TtMaterialGraph.MaterialEditorKeyword)]
+        public static Vector4 SVT_Sample(Var.Texture2D texture, Vector2 uv, out Vector3 rgb, out float a)
+        {
+            rgb = new Vector3();
+            a = 0f;
+            return new Vector4();
+        }
+        [Rtti.Meta("")]
+        [TtMaterialShader(Name = "SVT_SampleAndRequest", Include = "@Engine/Shaders/Bricks/VirtualTexture/SvtCommon.cginc")]
+        [UserCallNode(CallNodeType = typeof(SvtSampleNode))]
+        [ContextMenu("SVT_SampleAndRequest", "Texture\\SVT_SampleAndRequest", TtMaterialGraph.MaterialEditorKeyword)]
+        public static Vector4 SVT_SampleAndRequest(Var.Texture2D texture, Vector2 uv, out Vector3 rgb, out float a)
+        {
+            rgb = new Vector3();
+            a = 0f;
+            return new Vector4();
+        }
         [Rtti.Meta("")]
         [TtMaterialShader(Name = "Sample2DBias")]
         [UserCallNode(CallNodeType = typeof(Sample2DBiasNode))]

@@ -74,6 +74,11 @@ namespace EngineNS.Bricks.AdvanceShadow
         // frame's compute shader writes new flags. This avoids GPU stalls.
         private uint[] mReadbackResultPrev;  // Previous frame's readback (ready to use)
         private volatile bool mReadbackInFlight;  // Is a readback currently pending?
+        // 回读 target 作为成员持久复用: 每次 new 会产生托管对象 + 重新分配 native 缓冲,
+        // 而这条路径每帧都会走一次。TtBlobObject 是 AuxPtrType, 自带 IDisposable + 终结器兜底。
+        private Support.TtBlobObject mReadbackBlob;
+        // Dispose 时恰有回读在飞: 不能当场释放 (TPools 线程还在写), 标记后交给完成回调
+        private bool mBlobReleasePending;
 
         // Layer info buffer (QTree layers metadata for the shader)
         private TtCpu2GpuBuffer<FAdvShadowLayerData> mLayerInfoBuffer;
@@ -111,6 +116,11 @@ namespace EngineNS.Bricks.AdvanceShadow
             mLayerInfoBuffer?.Dispose();
             mLayerInfoBuffer = null;
             CoreSDK.DisposeObject(ref mMarkingCBuffer);
+            // 没有回读在飞就立即释放; 在飞的情况交给 KickAsyncReadback 的完成回调
+            if (mReadbackInFlight)
+                mBlobReleasePending = true;
+            else
+                ReleaseReadbackBlob();
             base.Dispose();
         }
 
@@ -377,7 +387,25 @@ namespace EngineNS.Bricks.AdvanceShadow
                 // Callback fires on main thread after task completes (next Tick cycle).
                 // DirectResult is safe to read here per §2.2.
                 mReadbackInFlight = false;
+                if (mBlobReleasePending)
+                    ReleaseReadbackBlob();
             });
+        }
+
+        /// <summary>取回读 blob (首次创建) 并清空上一轮内容。native FetchGpuData 是 PushData 追加语义。</summary>
+        private bool EnsureReadbackBlob()
+        {
+            if (mReadbackBlob == null)
+                mReadbackBlob = new Support.TtBlobObject();
+            if (mReadbackBlob.mCoreObject.IsValidPointer == false)
+                return false;
+            mReadbackBlob.ReSize(0);
+            return true;
+        }
+
+        private void ReleaseReadbackBlob()
+        {
+            CoreSDK.DisposeObject(ref mReadbackBlob);
         }
 
         /// <summary>
@@ -385,32 +413,31 @@ namespace EngineNS.Bricks.AdvanceShadow
         /// </summary>
         private async Thread.Async.TtTask<bool> DoReadbackAsync(int expectedCount)
         {
-            using (var blob = new Support.TtBlobObject())
+            if (!EnsureReadbackBlob())
+                return false;
+            bool ok = await mPageRequestFlagsBuffer.AsyncFetchGpuData(0, mReadbackBlob.mCoreObject);
+            if (!ok)
+                return false;
+
+            unsafe
             {
-                bool ok = await mPageRequestFlagsBuffer.AsyncFetchGpuData(0, blob.mCoreObject);
-                if (!ok)
+                // Per CodingGuidelines §1.5.3 rule 5: blob header is 8 bytes (RowPitch + DepthPitch)
+                const uint kHeader = sizeof(uint) * 2;
+                uint expectedBytes = (uint)(expectedCount * sizeof(uint));
+
+                if (mReadbackBlob.Size < kHeader + expectedBytes)
                     return false;
 
-                unsafe
+                if (mReadbackResultPrev == null || mReadbackResultPrev.Length != expectedCount)
+                    mReadbackResultPrev = new uint[expectedCount];
+
+                fixed (uint* dst = &mReadbackResultPrev[0])
                 {
-                    // Per CodingGuidelines §1.5.3 rule 5: blob header is 8 bytes (RowPitch + DepthPitch)
-                    const uint kHeader = sizeof(uint) * 2;
-                    uint expectedBytes = (uint)(expectedCount * sizeof(uint));
-
-                    if (blob.Size < kHeader + expectedBytes)
-                        return false;
-
-                    if (mReadbackResultPrev == null || mReadbackResultPrev.Length != expectedCount)
-                        mReadbackResultPrev = new uint[expectedCount];
-
-                    fixed (uint* dst = &mReadbackResultPrev[0])
-                    {
-                        byte* src = (byte*)blob.DataPointer + kHeader;
-                        System.Buffer.MemoryCopy(src, dst, expectedBytes, expectedBytes);
-                    }
+                    byte* src = (byte*)mReadbackBlob.DataPointer + kHeader;
+                    System.Buffer.MemoryCopy(src, dst, expectedBytes, expectedBytes);
                 }
-                return true;
             }
+            return true;
         }
 
         #endregion

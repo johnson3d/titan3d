@@ -40,6 +40,8 @@
     <None Include="$(MSBuildThisFileDirectory)Bricks\Terrain\TerrainCDLOD.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\TextFont\FontSDF.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\RealtimeVT.cginc" />
+    <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\SvtCommon.cginc" />
+    <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\SvtResolve.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\VXGI\VxDebugModifier.cginc" />
     <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_PerCamera.cginc" />
     <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_PerFrame.cginc" />

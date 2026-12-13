@@ -12,6 +12,7 @@
     </FrameUVs>
     <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
   </Icon>
+  <IsSvt Type="System.Boolean@Unknown" Value="True" />
   <OriginImageAddress Type="System.String@Unknown" Value="f:/titanengine/content/tutorials/material/mtl_texture0.srv.exr" />
   <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="0" />
   <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="InAssetDir" />

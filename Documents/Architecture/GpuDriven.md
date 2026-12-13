@@ -88,7 +88,7 @@ batch 的 draw 由 `GpuCullingNode.Commit()` 单独推（每个 batch 一次）�
 |---|---|---|---|---|
 | 1 | `EnableInstanceMeshCulling` | `TtMdfInstanceStaticMesh` | `TtInstanceStaticMeshBatch` | 已自带 instance modifier 的静态实例（植被等），复用其 instance buffer |
 | 2 | `EnableStaticMeshBatch`（默认 false） | `TtMdfStaticMesh` | `TtStaticMeshBatch` | 普通静态 mesh 合批，per-mesh WorldMatrix 转 instance |
-| 3 | `Feature_UseRVT` + 类型判断 | `TtTerrainMdfQueue` | `TtTerrainMeshBatch` | CDLOD 地形 patch 合批 |
+| 3 | `EnableTerrainBatch`（默认 true）且 `Feature_UseSVT` | `TtTerrainMdfQueue` | `TtTerrainMeshBatch` | CDLOD 地形 patch 合批 |
 
 - **Batch hash**: 同一 `SubMesh + 材质/MdfQueue 特征` 的对象进同一个 batch
   （`MeshBatchHash`），batch 懒创建后复用。
@@ -97,7 +97,7 @@ batch 的 draw 由 `GpuCullingNode.Commit()` 单独推（每个 batch 一次）�
 
 ### 3.1 前置条件与退化路径
 
-- `TtGpuCullingNode` 未挂进 policy，或 `Feature_UseRVT == false`：
+- `TtGpuCullingNode` 未挂进 policy，或 `Feature_UseSVT == false`：
   地形条目不做 batch，由下游逐 mesh 逐 patch 正常绘制（非 instancing），
   此时 shader 端 `TerrainCDLOD.cginc` 走 `cbPerPatch` cbuffer 传参
   （`UsePatchRVTParams = 1`），见 `TtTerrainModifier.OnDrawCall` 的分支。
@@ -204,6 +204,97 @@ cluster；VS 端 `VgDagDrawModifier.cginc` 用 `vInstanceId` 拉 per-instance cl
 节点做地形 PGC 生成侧（侵蚀 / FlowMap / 汇水迭代），与本文档的绘制侧
 GPU-Driven 互补。
 
+### 5.4 统一 SVT（页表 + feedback + cook 期 tile）
+
+`CSharpCode/Bricks/VirtualTexture/`：地形 height/normal/idmap 与通用 `.srv`
+共享同一套稀疏虚拟纹理调度。`Feature_UseSVT` 打开后地形走页表间接采样
+（关闭则直采 plain `Texture2D`）。旧的 RVT 路径已在 P5 收口时删除。
+
+> 全链路细节（资产/cook → 建池 → 每帧驱动 → GPU 请求写入 → 回读 → tile 上传 → 页表回写）
+> 见 **[SVT.md](SVT.md)**，本节只保留摘要与已知边界。
+
+调度器实例由 `TtEngine.Instance.SvtManager` 持有（首次访问创建，`RegFinalCleanupAction`
+随引擎释放），**不是静态单件**——引擎内的全局状态统一挂在 `TtEngine` 上，见
+`CodingGuidelines.md` §13。
+
+**成员登记（没有资产类型）**：SVT 成员全部是运行期登记的「动态成员」——
+`TtSvtPool.AddDynamicTexture(TtSrView)` 返回 `TtSvtTexture`，页数据由源纹理
+GPU→GPU 按页拷贝（地形 height/normal/idmap 走这条）。旧的 `.svt` 资产类型与
+资产编辑器（`TtSvtAsset` / `TtSvtAssetEditor`）已删除；静态 `.svtile` 读盘能力
+（`TtSvtPool.AddTexture` + `TtSvtileReader`）保留为库入口，无生产调用者。cook 期
+`TitanCMD svtile` 仍可把 cooked `.dxt` 的 BC 块按 tile 转录进
+`cache/cookedassets/svtile/{AssetId:N}.svtile`，`CookRuleVersion = 3`。
+
+**全局件（`TtSvtManager`，全进程一份）**：
+
+| 资源 | 规格 | 说明 |
+|---|---|---|
+| `PageTable` | `R32_UINT Texture2DArray`，32×32×512，6 级 mip | 值 = 池内线性物理格号 `phys`；`PageNotResident = 0xFFFFFFFF` |
+| `Descs` | `FSvtDesc` 数组（`TtCpu2GpuBuffer`） | 下标 = 全局 texId，shader 侧 `SvtDescs[texId]` |
+
+**池（每 format 一张 `TtSvtPool`）**：
+
+| 资源 | 规格 | 说明 |
+|---|---|---|
+| `PageArray` | `Texture2DArray`，单 mip，每层 2176² = 16×16 个 136² 格 | 层数由预算推出（64MB/128MB 预算 → 7 层）；单 mip 是因为硬件 mip 会跨 tile 边界污染 |
+| `PageArraySrv` | `ST_Texture2DArray` | 按格式族绑到 `SvtPoolR16F / SvtPoolRGBA8` |
+
+CPU 侧：manager 维护页表镜像（每 mip 一张）+ 脏位；池维护 `mTileOwner` 占用表 +
+LRU（`AllocTile` 线性扫 `mTileLastUse` 淘汰，`StatEvictions++`）+ 空闲格栈。
+上传预算 `MaxUploadPerTick = 32` 页/帧/**池**，请求按 mip 降序排序，超预算留到下一帧；
+页表只按脏的 `(mip, texId)` slice 重传（`subRes = mip * 512 + texId`）。
+
+**采样（`SvtCommon.cginc`）**：运行期选池版 `SVT_Sample(texId, uv[, samp])` /
+`SVT_SampleLevel(texId, uv, mip, samp)`；**知道格式族的调用方用编译期选池版**
+`SVT_SampleLevel_R16F/_RGBA8`、`SVT_SampleMip_R16F/_RGBA8`、`SVT_SampleFamily_R16F/_RGBA8`
+（由 `SVT_DEFINE_POOL_FAMILY(FAMILY, POOL)` 宏生成，池数组编译期绑死、无 `PoolFamily` 分支）。
+内部 `SVT_SampleMipOrPool(pool, ...)` 先查页表（`SVT_LoadPage`），
+未驻留逐级上溯祖先页（避免首帧/远处平板），命中后 `SVT_SamplePoolAt(pool, ...)`
+把层内格号翻成 `(cellX, cellY)` 再取样；运行期版只是在这里按
+`FSvtDesc.PoolFamily` 分派到 `SvtPoolR16F / SvtPoolRGBA8` 两个常量版本；
+tile 自带 Border 圈，一次 `SampleLevel` 就完成跨页 bilinear，无需拼角点。
+全链未命中回退 `missColor`（默认 `SVT_MISS_COLOR` 洋红）。地形只请求 mip0。
+不用 HLSL 模板而用宏的理由：`template<uint FORMAT>` + 非类型参数要 SM6.6 以上的 DXC 才稳，
+fxc（SM5.0）即便实参是编译期常量也不真特化；宏生成具名函数效果等价且新增族只加一行。
+
+**feedback（`SvtFeedback.cs` + `SvtResolve.cginc`）**：PS 在 `GetMaterialId`
+里调 `SVT_RequestPage` 写请求到 `RWByteAddressBuffer Scratch`：
+`[0]`=计数，`4 + slot*16` 起每项 `TexId/Mip/PageX/PageY`，容量
+`SVT_FEEDBACK_CAPACITY = 1024`。`SvtFeedbackStamp`（`R32_UINT Texture2DArray`
+32×32×N）存帧戳做同帧同页去重（`InterlockedExchange`），页已驻留即早退。
+每帧顺序固定为：
+
+1. `Resolve` dispatch（上一帧 scratch → `OutList`，16 groups）；
+2. `Reset` dispatch（清 scratch + 帧戳 `+1`）——必须在 resolve 之后，
+   反过来会丢掉上一帧请求；
+3. **隔帧** `AsyncFetchGpuData(OutList)` —— 同帧读会抢在 resolve 之前；
+   回读的项逐个 `manager.RequestPage` 落成上传。
+
+**地形两个池**：`HeightmapSvtPool`（`PXF_R16_FLOAT`，64MB）成员
+`SvtHeight_` / `SvtWater_`，`ColorSvtPool`（`PXF_R8G8B8A8_UNORM`，128MB）成员
+`SvtNormal_` / `SvtMtlId_`，每 level 各一，texId 全局递增登记（同源自动去重复用）。
+feedback 由 manager 全局持有，绑定经 `TerrainMdfQueue.BindSvtResources` 的
+`SvtFeedbackControl / Scratch / Stamp` 三个 binder 完成。
+
+**验收口径**：日志 `SvtFeedback: {GetStatLine()} resident=../.. poolUploads=..
+evictions=.. dispatches=..` 每 120 帧一行；`fetched>0 → applied>0 →
+resident 增长` 是闭环判据，`fetched=0` 且 `resident` 已满说明全驻留短路生效。
+
+**已知边界（P5 遗留，暂未迁移）**：地形材质层（`UTerrainMaterialIdManager`
+的 diffuse/normal `Texture2DArray`）仍走阵列直采，没有进 SVT 成员。原因：
+
+1. `TtSvtManager.mPools` 只按 format 分池（每族 shader 只声明一张池数组），
+   无法为“地形材质”单独开一组成员组；
+2. 池没有成员摘除 API，场景级贴图覆盖（`TtTerrainMaterialTextureOverride`）
+   重建时会泄漏成员直到进程退出；
+3. 层贴图是 BC 格式，而 `AddDynamicTexture` 只支持未压缩格式，失败层
+   做不了 1×1 占位，`texId == 材质下标` 的对齐会被打破；
+4. 页表 mip 链上限 `PageMipCount <= 6` 且没有 aniso，直接替换会让远处地形
+   比现状更早触发 mip 钳制 / 失去各向异性过滤，需要单独做画质评估。
+
+后续若要推进，先补「按 owner 分组的成员组 + 成员摘除 + 材质下标→texId 映射
+buffer」，再替换 shader 里 `GetTerrainDiffuse / GetTerrainNormal` 的阵列采样。
+
 ---
 
 ## 6. 演进路线汇总
@@ -215,6 +306,7 @@ GPU-Driven 互补。
 | P2 | 地形 LOD 分配 + 视锥/遮挡剔除下沉 compute，indirect 绘制 | P1 的 instance 数据形态 |
 | P3 | 阴影/多视口 instance 消费（地形投影）、HitProxy per-instance 拾取 | P1/P2 |
 | P4 | 与 VGDag 远景 cluster 路径统一 instance/cull 基建 | P2 |
+| SVT（已完成） | 统一稀疏虚拟纹理（§5.4）：页表间接采样 + PS feedback + cook 期 `.svtile`；地形 height/normal/idmap 迁移，开关 `Feature_UseSVT` | — |
 
 **设计不变量（改动时必须保持）**：
 

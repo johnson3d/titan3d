@@ -245,10 +245,11 @@ namespace EngineNS.Graphics.Pipeline.Mobile
             //mBasePassShading = shading as Pipeline.Mobile.UBasePassOpaque;
             mOpaqueShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtBasePassOpaque>();
 
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
             var linker = VisiblesPinIn.FindInLinker();
             if (linker != null)
             {
-                CpuCullNode = linker.OutPin.HostNode as TtCpuCullingNode;
+                CpuCullNode = linker.OutPin.GetNakedHostNode<TtCpuCullingNode>();
             }
         }
         public override void Dispose()
@@ -433,10 +434,11 @@ namespace EngineNS.Graphics.Pipeline.Mobile
 
             mTranslucentShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtBasePassTranslucent>();
 
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
             var linker = VisiblesPinIn.FindInLinker();
             if (linker != null)
             {
-                CpuCullNode = linker.OutPin.HostNode as TtCpuCullingNode;
+                CpuCullNode = linker.OutPin.GetNakedHostNode<TtCpuCullingNode>();
             }
         }
         public override void Dispose()

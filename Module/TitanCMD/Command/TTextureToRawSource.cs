@@ -121,7 +121,7 @@ namespace ProjectCooker.Command
         /// 扫 Game / Engine 两个 root 下的全部 *.srv。
         /// 注意不能像 TtCookDriver 那样扫 *.srv.ameta: 迁移只需要主文件, 而且正是要覆盖那些没有 ameta 的资产。
         /// </summary>
-        static List<(EngineNS.RName, string)> CollectAll(string rootsArg)
+        public static List<(EngineNS.RName, string)> CollectAll(string rootsArg)
         {
             var result = new List<(EngineNS.RName, string)>();
 
@@ -162,7 +162,7 @@ namespace ProjectCooker.Command
         }
 
         /// <summary>把 "utest/x.srv" / "utest/x" / 绝对路径 统一解析成 Game 优先、Engine 次之的 RName</summary>
-        static EngineNS.RName ResolveByPath(string path)
+        public static EngineNS.RName ResolveByPath(string path)
         {
             path = path.Replace('\\', '/').TrimStart('/');
             if (System.IO.File.Exists(path))
@@ -196,7 +196,7 @@ namespace ProjectCooker.Command
         }
 
         /// <summary>开关类参数: "1" / "true" / 空串(仅给了 key) 都算开</summary>
-        static bool IsSwitchOn(string value)
+        public static bool IsSwitchOn(string value)
         {
             if (value == null)
                 return false;

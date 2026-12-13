@@ -1229,6 +1229,15 @@
       }
     ]
   },
+  "Open RDC After Capture": {
+    "Translation": "抓帧后自动打开 RDC",
+    "Sources": [
+      {
+        "File": "CSharpCode/Editor/MainEditorApplication.cs",
+        "Line": 421
+      }
+    ]
+  },
   "CapMem": {
     "Translation": "捕获内存",
     "Sources": [

@@ -100,6 +100,13 @@ namespace ProjectCooker
                 case "TextureToRawSource":
                     // legacy .srv(PngMips/DxtMips/HdrMips) → 新格式(RawSource) 批量迁移, 并立即 cook
                     return await new Command.TtTextureToRawSource().ExecuteCommand(args);
+                case "svtile":
+                    // cooked .dxt 按 (tileSize,border) 切进 cache/cookedassets/svtile/*.svtile, 只转录不重压
+                    return await new Command.TtSvtile().ExecuteCommand(args);
+                case "SvtMaterial":
+                    // 程序化生成一张使用 SVT 的验证材质 (tutorials/material/svt_sample.material),
+                    // 用来确认 SvtSampleNode.PoolFamily 的编译期选池入口全链路生效
+                    return await new Command.TtSvtMaterial().ExecuteCommand(args);
                 case "CookServer":
                     // 常驻 cook worker, 供编辑器侧 CookManager 派活, 行为见 Command.TtCookServer
                     return await new Command.TtCookServer().ExecuteCommand(args);

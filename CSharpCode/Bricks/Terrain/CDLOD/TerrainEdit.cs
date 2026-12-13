@@ -337,7 +337,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
 
             RecalcAndUploadNormalRegion(FullRect());
 
-            MarkHeightmapRvtDirty();
+            MarkHeightmapSvtDirty();
             mHeightDirtyRect = FTerrainDirtyRect.Empty;
         }
         #endregion
@@ -505,7 +505,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
                 }
             }
 
-            MarkHeightmapRvtDirty();
+            MarkHeightmapSvtDirty();
         }
         /// <summary>
         /// 按脏区重算法线并直接上传, 不落 CPU 副本。
@@ -564,7 +564,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
                 }
             }
 
-            MarkNormalmapRvtDirty();
+            MarkNormalmapSvtDirty();
         }
         static byte EncodeNormalComponent(float v)
         {
@@ -575,24 +575,22 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         }
 
         /// <summary>
-        /// RVT 开启时 (DX12/DX11 的默认引擎配置) shader 采的是 atlas 副本, 而 atlas 只在
-        /// TtRVT.IsDirty 时才会重新拷贝。不标脏的话局部上传对画面完全没有效果。
+        /// shader 采的是池里的 tile 副本, 必须把已驻留页从新源纹理重灌;
+        /// 不标脏的话局部上传对画面完全没有效果。
         /// </summary>
-        void MarkHeightmapRvtDirty()
+        void MarkHeightmapSvtDirty()
         {
-            if (TtEngine.Instance.Config.Feature_UseRVT == false)
-                return;
-            var rvt = GetHeightmapRVT();
-            if (rvt != null)
-                rvt.IsDirty = true;
+            if (TtEngine.Instance.Config.Feature_UseSVT)
+            {
+                Level.Node.Terrain.HeightmapSvtPool?.ResyncMember(HeightSVT);
+            }
         }
-        void MarkNormalmapRvtDirty()
+        void MarkNormalmapSvtDirty()
         {
-            if (TtEngine.Instance.Config.Feature_UseRVT == false)
-                return;
-            var rvt = GetNormalmapRVT();
-            if (rvt != null)
-                rvt.IsDirty = true;
+            if (TtEngine.Instance.Config.Feature_UseSVT)
+            {
+                Level.Node.Terrain.ColorSvtPool?.ResyncMember(NormalSVT);
+            }
         }
         #endregion
 

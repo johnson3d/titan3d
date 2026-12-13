@@ -1,0 +1,47 @@
+# Pinned package set for the renderdoc MCP runtime (RenderDoc 1.47, Python 3.13).
+#
+# setup.ps1 installs this into <runtime>\Lib\site-packages with:
+#   pip install --target <site-packages> --no-compile -r prebuilt/requirements.txt
+#
+# The three native files (renderdoc.pyd / renderdoc.dll / d3dcompiler_47.dll) are
+# copied over the ones shipped inside the renderdoc_mcp wheel, so the wheel version
+# itself only has to stay API-compatible with RenderDoc 1.47.
+#
+# To refresh after upgrading renderdoc_mcp, install into a scratch directory and
+# dump the resolved versions:
+#   py -3.13 -m pip install --target <scratch> renderdoc_mcp==<new>
+#   Get-ChildItem <scratch>\*.dist-info | % { $_.Name -replace '\.dist-info$','' }
+# then rewrite the lines below.
+
+annotated_doc==0.0.7
+annotated_types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+certifi==2026.11.20
+colorama==0.4.6
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.29.0
+httpx_sse==0.4.3
+idna==3.22
+jsonschema==4.26.0
+jsonschema_specifications==2025.9.1
+markdown_it_py==4.3.0
+mcp==1.30.0
+mdurl==0.1.2
+pydantic==2.14.4
+pydantic_core==2.50.5
+pydantic_settings==2.16.4
+pyjwt==2.15.1
+python_dotenv==1.2.4
+python_multipart==0.0.34
+pywin32==312
+referencing==0.37.0
+renderdoc_mcp==0.2.7
+rich==15.0.0
+rpds_py==2026.9.1
+sse_starlette==3.7.3
+starlette==1.10.0
+typing_extensions==4.16.0
+typing_inspection==0.4.5
+uvicorn==0.56.0

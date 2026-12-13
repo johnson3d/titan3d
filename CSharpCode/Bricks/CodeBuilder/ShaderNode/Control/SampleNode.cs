@@ -295,6 +295,89 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
         }
     }
 
+    /// <summary>
+    /// SVT 采样节点的池格式族选择 (材质侧只会用 srv 贴图, 它们是 BC 块压缩):
+    ///   Auto         - 运行期按 FSvtDesc.PoolFamily 选池 (通用, 但每像素多一次分支);
+    ///   SvtPoolBC1/3/5/7 - 编译期锁死对应 BC 池, 生成 SVT_Sample_BCn / SVT_SampleAndRequest_BCn。
+    /// 未压缩族 (RGBA8/R16F) 只服务地形这种渲染产物, 不进材质节点枚举。
+    /// 名称后缀与 SvtCommon.cginc 的 SVT_DEFINE_POOL_FAMILY 一一对应。
+    /// </summary>
+    public enum ESvtSamplePool
+    {
+        Auto = 0,
+        SvtPoolBC1 = 1,
+        SvtPoolBC3 = 2,
+        SvtPoolBC5 = 3,
+        SvtPoolBC7 = 4,
+    }
+
+    /// <summary>
+    /// SVT 采样节点: 和 Sample2D 一样接一个 Var.Texture2D, 但采样目标不是它的 SRV,
+    /// 而是它在全局 SVT 池里的 texId (页表 slice / 描述表下标)。
+    /// texId 是运行期分配的, 所以纹理节点的表达式是 cbPerMaterial 的 uint 字段
+    /// SvtTexId_&lt;VarName&gt;, 每帧由材质按资产名回填实际 texId。连线即代表“这张图走 SVT”。
+    /// </summary>
+    public class SvtSampleNode : CallNode
+    {
+        public SvtSampleNode()
+        {
+            PrevSize = new Vector2(140, 100);
+        }
+
+        /// <summary>池格式族: Auto 运行期选池, 其余编译期锁死 (多数情况格式已知, 省掉运行期分支)</summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public ESvtSamplePool PoolFamily { get; set; } = ESvtSamplePool.Auto;
+
+        /// <summary>按 PoolFamily 给采样入口加编译期后缀 (Auto 保持原入口名)</summary>
+        protected override string GetInvokeMethodName()
+        {
+            var baseName = base.GetInvokeMethodName();
+            switch (PoolFamily)
+            {
+                case ESvtSamplePool.SvtPoolBC1:
+                    return baseName + "_BC1";
+                case ESvtSamplePool.SvtPoolBC3:
+                    return baseName + "_BC3";
+                case ESvtSamplePool.SvtPoolBC5:
+                    return baseName + "_BC5";
+                case ESvtSamplePool.SvtPoolBC7:
+                    return baseName + "_BC7";
+                default:
+                    return baseName;
+            }
+        }
+
+        public override void BuildStatements(NodePin pin, ref BuildCodeStatementsData data)
+        {
+            // “用了即走 SVT”: 把连进来的纹理节点标记成虚拟纹理。这样它的 GetExpression
+            // 会返回 texId 字段而不是 SRV 名, 且不再登记 UsedSrView, 也不会被普通 Sample2D 误用。
+            var texPin = FindPinIn("texture");
+            if (texPin != null && data.NodeGraph.PinHasLinker(texPin))
+            {
+                var texNode = data.NodeGraph.GetOppositePinNode(texPin) as Var.Texture2D;
+                if (texNode != null)
+                    texNode.IsVirtual = true;
+            }
+            base.BuildStatements(pin, ref data);
+        }
+
+        protected override TtExpressionBase GetNoneLinkedParameterExp(NodeGraph.PinIn pin, int argIdx, ref NodeGraph.BuildCodeStatementsData data)
+        {
+            var paramName = Method.Parameters[argIdx].Name;
+            if (paramName == "uv")
+            {
+                return new TtVariableReferenceExpression() { VariableName = "input.vUV" };
+            }
+            if (paramName == "texture")
+            {
+                // 没接纹理: 给 0 号 texId, SVT_SampleOr 越界后返回洋红兜底
+                return new TtVariableReferenceExpression() { VariableName = "0u" };
+            }
+            return base.GetNoneLinkedParameterExp(pin, argIdx, ref data);
+        }
+    }
+
     public class Sample2DBiasNode : CallNode
     {
         public Sample2DBiasNode()

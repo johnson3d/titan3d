@@ -606,7 +606,8 @@ namespace EngineNS.Graphics.Pipeline.GI.ReSTIR
             var linker = HzbPinIn.FindInLinker();
             if (linker != null)
             {
-                mHzbNode = linker.OutPin.HostNode as TtHzbNode;
+                // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
+                mHzbNode = linker.OutPin.GetNakedHostNode<TtHzbNode>();
                 EnableHzbAccel = true;
             }
             else

@@ -4,7 +4,6 @@
   "UseRenderThread": true,
   "UsePhysxMT": true,
   "UseRenderDoc": false,
-  "Feature_UseRVT": true,
   "NumOfThreadPool": -1,
   "IsParrallelWorldGather": true,
   "Interval": 15,

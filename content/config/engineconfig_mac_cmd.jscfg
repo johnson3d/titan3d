@@ -4,7 +4,6 @@
   "MultiRenderMode": "Queue",
   "UsePhysxMT": false,
   "UseRenderDoc": false,
-  "Feature_UseRVT": false,
   "NumOfThreadPool": 4,
   "IsParrallelWorldGather": true,
   "Interval": 15,

@@ -7,7 +7,7 @@
   "UseRenderThread": true,
   "UsePhysxMT": true,
   "UseRenderDoc": true,
-  "Feature_UseRVT": true,
+  "Feature_UseSVT": true,
   "Feature_UseGpuCulling": true,
   "Feature_UseCpuCulling": true,
   "NumOfThreadPool": -1,

@@ -181,28 +181,153 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         public Bricks.PhysicsCore.TtPhyActor PhyActor { get; protected set; }
         public float RemainUnloadTime = 10.0f;
         public UTerainPlantManager PlantManager = new UTerainPlantManager();
-        public Bricks.VirtualTexture.TtRVT GetHeightmapRVT()
+        // ---- SVT 成员 (动态成员: 页数据从上面四张源纹理按页 GPU 拷贝) ----
+        public Bricks.VirtualTexture.TtSvtTexture HeightSVT;
+        public Bricks.VirtualTexture.TtSvtTexture WaterHeightSVT;
+        public Bricks.VirtualTexture.TtSvtTexture NormalSVT;
+        public Bricks.VirtualTexture.TtSvtTexture MaterialIdSVT;
+
+        // ==================================================================
+        // SVT 成员登记
+        // ==================================================================
+        /// <summary>
+        /// 调试开关: TITAN_SVT_NO_PRELOAD=1 时跳过首帧预灌, 用来复现"从零开始流送"
+        /// (首帧洋红 -> 每帧预算按需补页 -> resident 增长)。生产默认预灌。
+        /// </summary>
+        static readonly bool sSvtNoPreload = Environment.GetEnvironmentVariable("TITAN_SVT_NO_PRELOAD") == "1";
+
+        /// <summary>
+        /// 把一张源 SRV 登记/换源成 SVT 动态成员。
+        /// 同一成员重复调 (地形编辑重建 SRV) 走 ReplaceDynamicSource: 换拷贝源 + 重灌已驻留页,
+        /// 不新建成员 —— 池的 slice 是有上限的, 每次重建都新建会把池耗完。
+        /// 返回 null 表示 SVT 未开启/池没建/登记失败。
+        /// </summary>
+        Bricks.VirtualTexture.TtSvtTexture RegisterSvtMember(ref Bricks.VirtualTexture.TtSvtTexture member,
+            Bricks.VirtualTexture.TtSvtPool pool, NxRHI.TtSrView srv, string debugName)
         {
-            return Level.Node.Terrain.HeightmapRVT.RegRVT(HeightMapSRV);
+            if (srv == null || pool == null)
+                return member;
+            if (member != null && member.Pool == pool)
+            {
+                // 每帧都会从 GetXxxSVT/OnDrawCall 走到这里: 源没变就立刻返回,
+                // 否则 ReplaceDynamicSource 里的 ResyncMember 会每帧重灌整层
+                if (ReferenceEquals(member.SrcOwner, srv))
+                    return member;
+                if (pool.ReplaceDynamicSource(member, srv, debugName) == false)
+                {
+                    Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning,
+                        $"TerrainSVT: {debugName} replace source failed, keep texId={member.TexId}");
+                }
+                return member;
+            }
+
+            var tex = pool.AddDynamicTexture(srv, debugName, true, out var msg);
+            if (tex == null)
+            {
+                Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Error,
+                    $"TerrainSVT: {debugName} register failed: {msg}");
+                return null;
+            }
+            member = tex;
+            // 首帧就把整层灌满: 首帧 PS 反馈还未建立, 缺页会先停在洋红
+            var pages = sSvtNoPreload ? 0 : pool.PreloadMember(tex);
+            Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Info,
+                $"TerrainSVT: +{debugName} texId={tex.TexId} {tex.Width}x{tex.Height} grid={tex.GridW0}x{tex.GridH0} preload={pages} pages");
+            return member;
         }
-        public Bricks.VirtualTexture.TtRVT GetWaterHeightmapRVT()
+
+        /// <summary>四张程序化图全部同步到 SVT 池 (SVT 关闭时是空操作)。</summary>
+        public void EnsureSvtMembers()
         {
-            return Level.Node.Terrain.HeightmapRVT.RegRVT(WaterHMapSRV);
+            if (TtEngine.Instance.Config.Feature_UseSVT == false)
+                return;
+            var terrain = Level.Node.Terrain;
+            // 热路径: setter 会被每个可见 patch 每帧调 4 次, 全登记完就直接返回,
+            // 不构造 debug name 字符串 (否则每帧上千次分配)。
+            if (HeightSVT != null && HeightSVT.Pool == terrain.HeightmapSvtPool &&
+                NormalSVT != null && NormalSVT.Pool == terrain.ColorSvtPool)
+                return;
+            var suffix = $"{GetTerrainNode().TerrainName}_{Level.LevelX}_{Level.LevelZ}";
+            RegisterSvtMember(ref HeightSVT, terrain.HeightmapSvtPool, HeightMapSRV, $"SvtHeight_{suffix}");
+            RegisterSvtMember(ref WaterHeightSVT, terrain.HeightmapSvtPool, WaterHMapSRV, $"SvtWater_{suffix}");
+            RegisterSvtMember(ref NormalSVT, terrain.ColorSvtPool, NormalMapSRV, $"SvtNormal_{suffix}");
+            RegisterSvtMember(ref MaterialIdSVT, terrain.ColorSvtPool, MaterialIdMapSRV, $"SvtMtlId_{suffix}");
         }
-        public Bricks.VirtualTexture.TtRVT GetNormalmapRVT()
+
+        public Bricks.VirtualTexture.TtSvtTexture GetHeightmapSVT()
         {
-            return Level.Node.Terrain.NormalmapRVT.RegRVT(NormalMapSRV);
+            EnsureSvtMembers();
+            return HeightSVT;
         }
-        public Bricks.VirtualTexture.TtRVT GetMaterialIdRVT()
+        public Bricks.VirtualTexture.TtSvtTexture GetWaterHeightmapSVT()
         {
-            return Level.Node.Terrain.MaterialIdRVT.RegRVT(MaterialIdMapSRV);
+            EnsureSvtMembers();
+            return WaterHeightSVT;
+        }
+        public Bricks.VirtualTexture.TtSvtTexture GetNormalmapSVT()
+        {
+            EnsureSvtMembers();
+            return NormalSVT;
+        }
+        public Bricks.VirtualTexture.TtSvtTexture GetMaterialIdSVT()
+        {
+            EnsureSvtMembers();
+            return MaterialIdSVT;
+        }
+
+        /// <summary>
+        /// 按 level UV 矩形登记四张图的页请求 (可见 patch 每帧调)。
+        /// P3 没有 feedback 读回, 就靠这一条保证“看得到的地方一定有页”。
+        /// </summary>
+        public void RequestSvtPages(float u0, float v0, float u1, float v1)
+        {
+            if (TtEngine.Instance.Config.Feature_UseSVT == false)
+                return;
+            EnsureSvtMembers();
+            var terrain = Level.Node.Terrain;
+            terrain.HeightmapSvtPool?.RequestRect(HeightSVT, u0, v0, u1, v1);
+            terrain.HeightmapSvtPool?.RequestRect(WaterHeightSVT, u0, v0, u1, v1);
+            terrain.ColorSvtPool?.RequestRect(NormalSVT, u0, v0, u1, v1);
+            terrain.ColorSvtPool?.RequestRect(MaterialIdSVT, u0, v0, u1, v1);
         }
         ~TtTerrainLevelData()
         {
             Dispose();
         }
+        /// <summary>
+        /// 回收四张程序化图的 SVT 成员 (texId + 已驻留页 + 页表 slice)。
+        /// 成员和池归渲染线程, 而 level 卸载可能是 AsyncIO / 逻辑线程 / 终结器线程来的,
+        /// 所以先把字段置空 (采样端立刻看不到这层), 再把实际释放投递到渲染线程执行。
+        /// 必须用 ThreadRender.QueueRenderAction 而不是 EventPoster.Post(Render):
+        /// 后者走的是异步任务队列, 在 UseRenderThread 开启时与渲染线程入队不是同一条路。
+        /// </summary>
+        void ReleaseSvtMembers()
+        {
+            var young = new Bricks.VirtualTexture.TtSvtTexture[] { HeightSVT, WaterHeightSVT, NormalSVT, MaterialIdSVT };
+            HeightSVT = null;
+            WaterHeightSVT = null;
+            NormalSVT = null;
+            MaterialIdSVT = null;
+            if (young[0] == null && young[1] == null && young[2] == null && young[3] == null)
+                return;
+            var engine = TtEngine.Instance;
+            var mgr = engine?.SvtManager;
+            if (engine == null || mgr == null)
+                return;
+            var args = new object[] { mgr, young };
+            engine.ThreadRender.QueueRenderAction("SvtTerrain.ReleaseMembers",
+                static (in EngineNS.Thread.TtThreadRender.FRenderAction RAct) =>
+                {
+                    var a = (object[])RAct.Arg;
+                    var m = (Bricks.VirtualTexture.TtSvtManager)a[0];
+                    foreach (var i in (Bricks.VirtualTexture.TtSvtTexture[])a[1])
+                        m.ReleaseTexture(i);
+                }, args);
+        }
         public void Dispose()
         {
+            ReleaseSvtMembers();
+
             PhyActor?.AddToScene(null);
             PhyActor = null;
 
@@ -610,17 +735,11 @@ namespace EngineNS.Bricks.Terrain.CDLOD
 
             InitPhysics(Level);
 
-            // AssetName 必须在 SRV 首次进入 RegRVT 之前就位: RegRVT 会把注册时的名字
-            // 冻结进 TtRVT.TextureName, 空名会让所有 level 命中同一条按名复用分支、
-            // 共用同一个 UniqueTexID 和 atlas 层, 后加载者把先加载者的高度顶掉
+            // AssetName 给调试与 SVT 动态成员用: 资源名参与成员去重,
+            // 空名会让所有 level 命中同一条按名复用分支、共用同一个 texId
             HeightMapSRV = hMap.CreateAsHeightMapTexture2D(out HeightMap, HeightMapMinHeight, HeightMapMaxHeight, EPixelFormat.PXF_R16_FLOAT);
             HeightMapSRV.SetDebugName("HeightMapSRV");
             HeightMapSRV.AssetName = RName.GetRName($"@Height_{this.GetTerrainNode().TerrainName}_{Level.LevelX}_{Level.LevelZ}@", RName.ERNameType.Transient);
-            var rvt = HeightMapSRV?.Rvt;
-            if (rvt != null)
-            {
-                rvt.UpdateTexture(HeightMapSRV);
-            }
         }
 
         public void UpdateWaterMap(Procedure.TtBufferComponent waterMap)
@@ -631,11 +750,6 @@ namespace EngineNS.Bricks.Terrain.CDLOD
             WaterHMapSRV = waterMap.CreateAsHeightMapTexture2D(out WaterHMap, HeightMapMinHeight, HeightMapMaxHeight, EPixelFormat.PXF_R16_FLOAT);
             WaterHMapSRV.SetDebugName("WaterHMapSRV");
             WaterHMapSRV.AssetName = RName.GetRName($"@Water_{this.GetTerrainNode().TerrainName}_{Level.LevelX}_{Level.LevelZ}@", RName.ERNameType.Transient);
-            var rvt = WaterHMapSRV?.Rvt;
-            if (rvt != null)
-            {
-                rvt.UpdateTexture(WaterHMapSRV);
-            }
         }
         
         public void UpdateNormalMap(Procedure.TtBufferComponent norMap)
@@ -648,11 +762,6 @@ namespace EngineNS.Bricks.Terrain.CDLOD
             NormalMapSRV = norImage.CreateRGBA8Texture2DAsNormal(out NormalMap); //terrainGen.mResultNormalImage.CreateRGBA8Texture2DAsNormal();            
             NormalMapSRV.SetDebugName("NormalMapSRV");
             NormalMapSRV.AssetName = RName.GetRName($"@Normal_{this.GetTerrainNode().TerrainName}_{Level.LevelX}_{Level.LevelZ}@", RName.ERNameType.Transient);
-            var rvt = NormalMapSRV?.Rvt;
-            if (rvt != null)
-            {
-                rvt.UpdateTexture(NormalMapSRV);
-            }
         }
         public void UpdateMaterialIdMap(Procedure.TtBufferComponent idMap)
         {
@@ -669,11 +778,6 @@ namespace EngineNS.Bricks.Terrain.CDLOD
             MaterialIdMapSRV = idMapImage.CreateRGBA8Texture2D(out MaterialIdMap, false);
             MaterialIdMapSRV.SetDebugName("MaterialIdMapSRV");
             MaterialIdMapSRV.AssetName = RName.GetRName($"@MtlID_{this.GetTerrainNode().TerrainName}_{Level.LevelX}_{Level.LevelZ}@", RName.ERNameType.Transient);
-            var rvt = MaterialIdMapSRV?.Rvt;
-            if (rvt != null)
-            {
-                rvt.UpdateTexture(MaterialIdMapSRV);
-            }
 
             // 材质笔刷需要 CPU 侧的 byte ID 副本 (1MB/level)。只在编辑器态建,
             // 且必须建在 idMap 已经叠过覆盖层之后 —— 它是“当前生效的 ID”而不是基底。

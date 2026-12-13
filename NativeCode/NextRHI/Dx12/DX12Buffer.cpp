@@ -589,11 +589,30 @@ namespace NxRHI
 
 		return uploadBuffer;
 	}
-	// 是否为"局部区域上传": 目标偏移非 0 时走区域路径。
-	// 全量上传的调用方一律先 SetDefault() 把 X/Y/Z 归零, 因此不受影响。
-	static inline bool IsPartialRegionFootPrint(const FSubResourceFootPrint* fp)
+	// 是否为"局部区域上传"。
+	// 两条判据:
+	//   ① 目标偏移非 0 —— 显然不是整张 mip;
+	//   ② footprint 的宽高小于该子资源的 mip 尺寸 —— 左上角子区域 (X=Y=Z=0) 也是局部上传。
+	// 判据 ② 必须存在: 全量路径按 GetCopyableFootprints 返回的整张 mip 尺寸逐行拷贝 CPU 数据,
+	// 若调用方只给了左上角一小块 (例如 SVT 池里物理格 0 的 tile), 会从 CPU 缓冲越界读几十 MB。
+	static inline bool IsPartialRegionFootPrint(const FSubResourceFootPrint* fp, const FTextureDesc* desc, UINT subRes)
 	{
-		return fp != nullptr && (fp->X != 0 || fp->Y != 0 || fp->Z != 0);
+		if (fp == nullptr)
+			return false;
+		if (fp->X != 0 || fp->Y != 0 || fp->Z != 0)
+			return true;
+		if (desc == nullptr)
+			return false;
+		// subRes 约定: mip * ArraySize + slice
+		const UINT arraySize = desc->ArraySize > 0 ? desc->ArraySize : 1;
+		const UINT mip = subRes / arraySize;
+		UINT mipW = desc->Width >> mip;
+		UINT mipH = desc->Height >> mip;
+		if (mipW == 0)
+			mipW = 1;
+		if (mipH == 0)
+			mipH = 1;
+		return fp->Width < mipW || fp->Height < mipH;
 	}
 	// 把 CPU 侧紧凑排列的区域数据传到纹理的 (X, Y, Z) 偏移处。
 	// D3D12 要求 placed footprint 的 RowPitch 按 D3D12_TEXTURE_DATA_PITCH_ALIGNMENT 对齐,
@@ -937,7 +956,7 @@ namespace NxRHI
 		{
 			auto device = mDeviceRef.GetPtr();
 
-			if (IsPartialRegionFootPrint(pFootPrint))
+			if (IsPartialRegionFootPrint(pFootPrint, &Desc, subRes))
 			{
 				auto cpDraw = MakeRegionCopyDraw(__FILE__, __LINE__, device, this, subRes, pData, pFootPrint, Desc.Format);
 				cmd->PushGpuDraw(cpDraw.GetPtr());
@@ -996,7 +1015,7 @@ namespace NxRHI
 		{
 			auto device = mDeviceRef.GetPtr();
 
-			if (IsPartialRegionFootPrint(pFootPrint))
+			if (IsPartialRegionFootPrint(pFootPrint, &Desc, subRes))
 			{
 				auto cpDraw = MakeRegionCopyDraw(__FILE__, __LINE__, device, this, subRes, pData, pFootPrint, Desc.Format);
 				FTransientCmd tsCmd(device, EQueueType::QU_Transfer, "Texture.UpdateGpuDataRegion");

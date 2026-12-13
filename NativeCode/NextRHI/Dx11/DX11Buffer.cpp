@@ -653,12 +653,24 @@ namespace NxRHI
 			cmd->mCmdRecorder->mDirectDrawNum++;*/
 
 		auto cmd = (DX11CommandList*)cmd1;
+		if (cmd == nullptr)
+			cmd = ((DX11CmdQueue*)mDeviceRef.GetPtr()->GetCmdQueue())->mHardwareContext;
 		if (Desc.Usage == USAGE_DEFAULT)
 		{
 			auto device = mDeviceRef.GetPtr();
 			//FTransientCmd tsCmd(device, QU_Transfer);
 			//auto cmd = (DX11CommandList*)tsCmd.GetCmdList();
 			//auto cmd = ((DX11CmdQueue*)device->GetCmdQueue())->mHardwareContext;
+
+			// deferred context 上带非 0 box 偏移的 UpdateSubresource 在无命令列表支持的驱动上会把 box 偏移
+			// 错误作用到 pSrcData (见 D3D11 UpdateSubresource 文档), 局部区域改走 staging 纹理 + 区域拷贝
+			if (cmd->IsImmContext == false && (footPrint->X != 0 || footPrint->Y != 0 || footPrint->Z != 0))
+			{
+				cmd->CopyCpuDataToTextureRegion(this, subRes, pData, footPrint);
+				if (cmd->mCmdRecorder != nullptr)
+					cmd->mCmdRecorder->mDirectDrawNum++;
+				return;
+			}
 			
 			D3D11_BOX box{};
 			box.left = footPrint->X;

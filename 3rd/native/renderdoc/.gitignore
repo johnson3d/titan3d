@@ -1,0 +1,26 @@
+# Generated python runtime, recreated by setup.ps1 from prebuilt/. Do not commit.
+/python/
+
+# Interpreter archive downloaded by setup.ps1 from python.org (reused across rebuilds).
+/python-download-cache/
+
+# Local dev scratch, only needed to rebuild renderdoc.pyd (build_pyd.ps1):
+# a fresh checkout of the RenderDoc sources plus an embeddable python 3.13.
+/src/
+/venv/
+/python313/
+/x64/
+/build/
+
+# Optional offline bundles from pack_prebuilt.py; setup.ps1 downloads the
+# interpreter and pip-installs the packages when they are absent.
+prebuilt/python313.zip
+prebuilt/deps.zip
+
+# The runtime reuses bin/renderdoc.dll (shared with the engine's RenderDoc hook),
+# so a copy here would only duplicate a 25 MB binary.
+prebuilt/renderdoc.dll
+
+# prebuilt/renderdoc.pyd is a tracked binary, not a python bytecode cache.
+# Overrides the "*.py[cod]" rule in the repository root .gitignore.
+!prebuilt/renderdoc.pyd

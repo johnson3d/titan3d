@@ -13,7 +13,9 @@ if ((Test-Path (Join-Path $bin 'Engine.Window.dll')) -eq $false) {
 & dotnet build (Join-Path $here 'Titan.Tests.Cook.csproj') -nologo -v:q -p:BuildProjectReferences=false
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$out = Join-Path $here 'bin\Debug\net10.0'
+$out = Join-Path $repo 'intermediate\csharp\Tests\Titan.Tests.Cook\bin\Debug\net10.0'
+# 产物路径由根 Directory.Build.props 的 BaseOutputPath 统一改到 intermediate\csharp\<相对路径>\bin,
+# 不是工程目录下的 bin\Debug。
 # Engine.Window 的运行时依赖不随 Reference 复制, 缺了会在加载协议类型时 FileNotFoundException
 Copy-Item (Join-Path $bin '*.dll') $out -Force
 & (Join-Path $out 'Titan.Tests.Cook.exe')

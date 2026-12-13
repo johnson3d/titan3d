@@ -441,6 +441,12 @@
     <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\RealtimeVT.cginc">
       <Filter>Bricks\VirtualTexture</Filter>
     </None>
+    <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\SvtCommon.cginc">
+      <Filter>Bricks\VirtualTexture</Filter>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\SvtResolve.cginc">
+      <Filter>Bricks\VirtualTexture</Filter>
+    </None>
     <None Include="$(MSBuildThisFileDirectory)Bricks\Procedure\Erosion\IncWater.compute">
       <Filter>Bricks\Procedure\Erosion</Filter>
     </None>

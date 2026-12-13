@@ -22,8 +22,14 @@
         public bool UsePhysxMT { get; set; } = true;
         [Rtti.Meta("")]
         public bool UseRenderDoc { get; set; } = false;
+        /// <summary>
+        /// 统一 SVT 总开关 (页表 + feedback + cook 期 tile 化)。
+        /// 开启后地形 height/normal/idmap 走 TtSvtPool 的页表间接采样;
+        /// 关闭时直采 plain Texture2D。旧的 RVT 路径已在 P5 收口时删除。
+        /// </summary>
         [Rtti.Meta("")]
-        public bool Feature_UseRVT { get; set; } = false;
+        [System.ComponentModel.Category("Option")]
+        public bool Feature_UseSVT { get; set; } = false;
         public string ConfigName;
         [Rtti.Meta("")]
         public int NumOfThreadPool { get; set; } = -1;
@@ -125,7 +131,7 @@
   "MultiRenderMode": 2,
   "UsePhysxMT": true,
   "UseRenderDoc": true,
-  "Feature_UseRVT": true,
+  "Feature_UseSVT": false,
   "NumOfThreadPool": -1,
   "IsParrallelWorldGather": true,
   "Interval": 15,
@@ -191,6 +197,6 @@
 - - UseRenderDoc：打开RenderDoc
 - - HasDebugLayer：打开渲染Validation
 - - IsGpuBaseValidation：打开GPU侧Validation
-- - Feature_UseRVT：打开RVT
+- - Feature_UseSVT：打开统一 SVT（页表间接采样 + PS feedback 缺页请求 + cook 期 `.svtile` tile 化）；关闭时地形直采 plain Texture2D。旧的 RVT 路径已在 P5 收口时删除
 - - Interval：帧休息最大间隔
 - - RHIType：选择RHI

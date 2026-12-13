@@ -36,6 +36,16 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Var
                 exec();
             }
         }
+        bool mIsVirtual = false;
+        /// <summary>
+        /// 这张图走 SVT 流送: 生成的是全局 texId (cbPerMaterial 的 uint 字段) 而不是 Texture2D SRV。
+        /// 连到 SVT_Sample / SVT_SampleAndRequest 节点时会被自动置 true; 也可手动勾选。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public bool IsVirtual { get => mIsVirtual; set => mIsVirtual = value; }
+        /// <summary> IsVirtual 时 texture 的表达式就是这条 texId uniform 字段名 </summary>
+        public string SvtTexIdVarName => "SvtTexId_" + Name;
         public Texture2D()
         {
             VarType = Rtti.TtTypeDescGetter<Texture2D>.TypeDesc;
@@ -150,6 +160,32 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Var
         public override void BuildStatements(NodePin pin, ref BuildCodeStatementsData data)
         {
             var material = data.UserData as TtMaterial;
+            if (material == null)
+                return;
+            if (IsVirtual)
+            {
+                // SVT 纹理不进普通 SRV 表: 它活在全局池里, 采的是 texId。
+                // 登记资产名, 运行期由材质按资产查 SvtManager 的实际 texId 回填该字段。
+                if (material.UsedSvtTextures.Find(x => x.Name == SvtTexIdVarName) == null)
+                {
+                    material.UsedSvtTextures.Add(new Graphics.Pipeline.Shader.TtMaterial.NameRNamePair()
+                    {
+                        Name = SvtTexIdVarName,
+                        Value = AssetName,
+                    });
+                }
+                // cbPerMaterial 里声明 uint 字段 (默认 0), 运行期回填实际 texId
+                if (material.FindVar(SvtTexIdVarName) == null)
+                {
+                    material.UsedUniformVars.Add(new Graphics.Pipeline.Shader.TtMaterial.NameValuePair()
+                    {
+                        Name = SvtTexIdVarName,
+                        VarType = "uint",
+                        Value = "0",
+                    });
+                }
+                return;
+            }
             if(material.FindSRV(this.Name) == null)
             {
                 var tmp = new Graphics.Pipeline.Shader.TtMaterial.NameRNamePair();
@@ -163,7 +199,8 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Var
         }
         public override TtExpressionBase GetExpression(NodePin pin, ref BuildCodeStatementsData data)
         {
-            return new TtVariableReferenceExpression(Name);
+            // 虚拟纹理的“表达式”就是它的 texId 字段, 而不是 Texture2D 变量名
+            return new TtVariableReferenceExpression(IsVirtual ? SvtTexIdVarName : Name);
         }
     }
     [ContextMenu("texture2darray", "Data\\Texture2DArray@_serial@", TtMaterialGraph.MaterialEditorKeyword)]

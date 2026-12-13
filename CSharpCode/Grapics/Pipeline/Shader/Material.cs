@@ -360,6 +360,20 @@ namespace EngineNS.Graphics.Pipeline.Shader
         public List<Bricks.CodeBuilder.ShaderNode.Control.TtCallCBufferParameterNode> CBufferNodes = null;
         public virtual void OnDrawCall(Mesh.TtRenderMesh.TtAtom atom, NxRHI.TtGraphicDraw drawcall, Graphics.Pipeline.TtRenderPolicy policy)
         {
+            // 材质图里有 IsVirtual 纹理 (用了 SVT_Sample 节点): 先绑页表/池/采样器/feedback 全局资源。
+            // 不用的材质跳过, 不做多余的 binder 查找。
+            if (mUsedSvtTextures.Count > 0)
+            {
+                // texId 会随流式进出/注销变化: 版本号变了才重写 CB (按名字扫表不便宜)
+                var svt = TtEngine.Instance.SvtManager;
+                if (svt != null && mSvtTexIdSerial != svt.TexIdSerial)
+                {
+                    mSvtTexIdSerial = svt.TexIdSerial;
+                    UpdateSvtTextureUniforms();
+                }
+                Bricks.VirtualTexture.TtSvtMaterialBinding.Bind(drawcall, policy);
+            }
+
             if (CBufferNodes == null)
                 return;
 
@@ -388,6 +402,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
             }
 
             Material.UsedSrView.Clear();
+            Material.UsedSvtTextures.Clear();
             Material.UsedUniformVars.Clear();
             Material.UsedSamplerStates.Clear();
 
@@ -742,6 +757,14 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 {
                     uniformVarsCode += $"{i.VarType} {i.Name} = {i.Value};";
                 }
+                else if (i.VarType == "uint")
+                {
+                    uniformVarsCode += $"uint {i.Name} = {i.Value};";
+                }
+                else if (i.VarType == "int")
+                {
+                    uniformVarsCode += $"int {i.Name} = {i.Value};";
+                }
             }
 
             if (DefineCode.TextCode != uniformVarsCode)
@@ -942,6 +965,16 @@ namespace EngineNS.Graphics.Pipeline.Shader
         [Rtti.Meta("",NameAlias = new string[] { "UsedRSView" })]
         [System.ComponentModel.Category("Variable")]
         public List<NameRNamePair> UsedSrView { get => mUsedSrView; }
+        /// <summary>
+        /// 材质图里标了 IsVirtual 的 Var.Texture2D: Name = cbPerMaterial 的 texId 字段名,
+        /// Value = 纹理资产名。texId 是运行期分配的, 每帧按资产查 SvtManager 回填该字段。
+        /// </summary>
+        protected List<NameRNamePair> mUsedSvtTextures = new List<NameRNamePair>();
+        /// <summary>上次回填 texId 时的 SvtManager.TexIdSerial; 相等就跳过重写 CB</summary>
+        uint mSvtTexIdSerial = uint.MaxValue;
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Variable")]
+        public List<NameRNamePair> UsedSvtTextures { get => mUsedSvtTextures; }
         public NameRNamePair FindSRV(string name)
         {
             foreach (var i in mUsedSrView)
@@ -1387,7 +1420,37 @@ namespace EngineNS.Graphics.Pipeline.Shader
             if (binder == null)
                 return false;
             mPerMaterialCBuffer = TtEngine.Instance.GfxDevice.RenderContext.CreateCBV(binder);
+            UpdateSvtTextureUniforms();
+            // 首建必须立刻落盘: 本帧的 draw 已经要用它, 等 frame end 的自动 flush 就晚了
+            mPerMaterialCBuffer.MarkDirty();
+            mPerMaterialCBuffer.FlushDirty();
             return true;
+        }
+        /// <summary>
+        /// 未登记/已注销的 SVT texId 哨兵, 与 SvtCommon.cginc 的 SVT_TEXID_INVALID 一致。
+        /// shader 侧见到它直接返回缺页洋红并跳过页表/feedback。
+        /// 不能落成 0: 0 是合法 texId, SvtDescs[0] 的全零 desc 会让页表读回 0 被当成
+        /// "驻留 phys=0", 最终采样到空池返回 0 —— 整片黑色而不是洋红, 静默且难归因。
+        /// </summary>
+        public const uint SvtTexIdInvalid = 0xFFFFFFFFu;
+        /// <summary>
+        /// 把材质图里 IsVirtual 纹理资产解析成当前 texId 写进 cbPerMaterial。
+        /// texId 运行期才确定且会随流式进出变化, 所以绑定前刷新一次。
+        /// 解析失败 (SVT 未开启 / 资产未登记 / 已注销) 必须显式写哨兵:
+        /// 保留旧值或留在 CB 默认 0 都会让材质静默采样空池, 屏上看是黑块。
+        /// </summary>
+        public void UpdateSvtTextureUniforms()
+        {
+            if (mPerMaterialCBuffer == null || mUsedSvtTextures.Count == 0)
+                return;
+            var svt = TtEngine.Instance.SvtManager;
+            foreach (var i in mUsedSvtTextures)
+            {
+                var texId = SvtTexIdInvalid;
+                if (svt != null && svt.TryGetTexId(i.Value, out var id))
+                    texId = id;
+                mPerMaterialCBuffer.SetValue(i.Name, in texId);
+            }
         }
         [Rtti.Meta("")]
         [System.ComponentModel.Category("State")]

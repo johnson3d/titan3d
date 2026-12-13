@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Bricks.RenderPolicyEditor.TtRenderPolicyAssetAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="017933e7c1fd5237cda7d6673ad5ef5f8baa4480c8545aecb2d7a1036b19aa98" />
+      <Path Type="System.String@Unknown" Value="svt_probe.rpolicy" />
+    </e_0>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="5f3c9a10-2d74-4c88-9b21-7ae0c4d51f66" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Engine,graphics/svt_probe.rpolicy,5f3c9a10-2d74-4c88-9b21-7ae0c4d51f66" />
+  <Description Type="System.String@Unknown" Value="SVT P0 probe: page table / feedback / BC1 region upload&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="0" />
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Bricks.RenderPolicyEditor.TtRenderPolicyAsset@EngineCore" />
+</Root>

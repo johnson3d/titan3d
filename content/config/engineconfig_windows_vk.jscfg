@@ -3,7 +3,6 @@
   "MultiRenderMode": "Queue",
   "UsePhysxMT": true,
   "UseRenderDoc": false,
-  "Feature_UseRVT": true,
   "Feature_UseGpuCulling": true,
   "Feature_UseCpuCulling": true,
   "UseECS": true,

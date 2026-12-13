@@ -16,15 +16,28 @@ namespace EngineNS.IO
     public struct FScopedResMemory : IDisposable
     {
         public IntPtr Pointer;
+        public ulong Offset;
         public ulong Size;
         public TtRes2Memory Res2Mem;
         public bool TryClearCache;
         public unsafe FScopedResMemory(TtRes2Memory r2m, bool tryClear)
+            : this(r2m, 0, 0, tryClear)
+        {
+        }
+        /// <summary>
+        /// 只取文件的一段: native 的 Ptr(offset,size) 是一次 seek+read 的窗口缓存,
+        /// 有效范围从 Ptr 到 Free, 期间同一 F2M 的再次 Ptr 会覆盖它 —— 别同时持有两个窗口。
+        /// </summary>
+        public unsafe FScopedResMemory(TtRes2Memory r2m, ulong offset, ulong size, bool tryClear)
         {
             TryClearCache = tryClear;
             Res2Mem = r2m;
-            Size = r2m.mCoreObject.Length();
-            Pointer = (IntPtr)r2m.mCoreObject.Ptr(0, Size);
+            Offset = offset;
+            var total = r2m.mCoreObject.Length();
+            if (size == 0 && total > offset)
+                size = total - offset;
+            Size = size;
+            Pointer = (IntPtr)r2m.mCoreObject.Ptr(offset, size);
         }
         public void Dispose()
         {
@@ -33,13 +46,36 @@ namespace EngineNS.IO
             Res2Mem.mCoreObject.Free(TryClearCache);
             Res2Mem = null;
             Pointer = IntPtr.Zero; 
+            Offset = 0;
             Size = 0;
         }
     }
     public class TtRes2Memory : AuxPtrType<VRes2Memory>
     {
+        /// <summary>
+        /// F2M 是否已建立 (nEngine 启动时 InitF2MManager)。
+        /// 未建立时本类所有入口静默无效: 这样不起引擎的纯托管测试/工具
+        /// 不会因为 Core.Window.dll 不在探测路径而 DllNotFound, 也不会读到错的资源路径。
+        /// </summary>
+        public static bool Available { get; private set; }
+        public static void InitF2MManager()
+        {
+            CoreSDK.InitF2MManager();
+            Available = true;
+        }
+        public static void FinalF2MManager()
+        {
+            Available = false;
+            CoreSDK.FinalF2MManager();
+        }
+        /// <summary>
+        /// 资源统一入口: OS 文件 / apk / mounted tpak 由 C++ 侧的平台实现决定,
+        /// 打包后 System.IO 读不到的资源必须走这里。
+        /// </summary>
         public static TtRes2Memory CreateFromFile(string file)
         {
+            if (!Available)
+                return null;
             var ptr = VRes2Memory.CreateFromFile(file);
             if (ptr.IsValidPointer == false)
                 return null;
@@ -47,18 +83,26 @@ namespace EngineNS.IO
         }
         public static void OnBeforeWriteFile(string file)
         {
+            if (!Available)
+                return;
             VRes2Memory.OnBeforeWriteFile(file);
         }
         public static void OnAfterWriteFile(string file)
         {
+            if (!Available)
+                return;
             VRes2Memory.OnAfterWriteFile(file);
         }
         public static void OnDeleteFile(string file)
         {
+            if (!Available)
+                return;
             VRes2Memory.OnDeleteFile(file);
         }
         public static void OnDeleteDir(string dir)
         {
+            if (!Available)
+                return;
             VRes2Memory.OnDeleteDir(dir);
         }
         public override void Dispose()
@@ -73,6 +117,11 @@ namespace EngineNS.IO
         public FScopedResMemory GetMemory(bool tryClearCache = true)
         {
             return new FScopedResMemory(this, tryClearCache);
+        }
+        /// <summary>按 offset/size 取一段 (size=0 表示到文件尾)。大文件按页读取用这个, 不要整文件 Ptr。</summary>
+        public FScopedResMemory GetMemory(ulong offset, ulong size, bool tryClearCache = true)
+        {
+            return new FScopedResMemory(this, offset, size, tryClearCache);
         }
         public int ResRefCount
         {

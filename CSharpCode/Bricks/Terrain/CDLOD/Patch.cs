@@ -133,17 +133,30 @@ namespace EngineNS.Bricks.Terrain.CDLOD
 
         public UTerrainGrassManager GrassManager;
 
-        // 把本 patch 用到的四张图标记为本帧活跃, 供 TtVirtualTextureBase.TickSync 分配 slot 并上传到 atlas。
-        // ActiveTexIDs 每帧会被 ProcessChanged 清空, 所以只要 patch 还可见就必须每帧重新调一次。
-        // 幂等: ActiveRVT 内部会对 UniqueTexID 去重, 同一 level 的多个 patch 重复调用无副作用。
-        public void ActiveRVTs_OnRenderThread()
+        /// <summary>
+        /// 调试开关: TITAN_SVT_NO_CPU_REQ=1 时跳过 CPU patch 矩形请求。
+        /// 用来验证 PS feedback 通路能否独立把页补上 (标准 SVT 闭环验证);
+        /// 生产默认走 CPU 请求 (VS 采样高度/法线没有 ddx, 不能自己发 feedback)。
+        /// </summary>
+        static readonly bool sSvtNoCpuReq = System.Environment.GetEnvironmentVariable("TITAN_SVT_NO_CPU_REQ") == "1";
+
+        // SVT 路径的 CPU 侧页请求: 把本 patch 覆盖的 level UV 矩形换成页矩形。
+        // 必须每帧调 (页会被 LRU 淘汰)。
+        public void RequestSvtPages_OnRenderThread()
         {
             Thread.TtContextThread.CheckOnRenderThread();
-            var terrain = TerrainNode.Terrain;
-            terrain.HeightmapRVT.ActiveRVT(Level.HeightMapSRV);
-            terrain.HeightmapRVT.ActiveRVT(Level.WaterHMapSRV); 
-            terrain.NormalmapRVT.ActiveRVT(Level.NormalMapSRV);
-            terrain.MaterialIdRVT.ActiveRVT(Level.MaterialIdMapSRV);
+            if (sSvtNoCpuReq)
+                return;
+            var level = Level;
+            if (level == null)
+                return;
+            var side = (float)TerrainNode.PatchSide;
+            if (side <= 0.0f)
+                return;
+            var u0 = (float)XInLevel / side;
+            var v0 = (float)ZInLevel / side;
+            var du = 1.0f / side;
+            level.RequestSvtPages(u0, v0, u0 + du, v0 + du);
         }
 
         public Vector3 StartPosition = new Vector3(0);

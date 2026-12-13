@@ -9,9 +9,10 @@
     <Import_RootNamespace>EngineNS.Bricks.VirtualTexture</Import_RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(MSBuildThisFileDirectory)VirtualTextureArray.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)VirtualTextureAtlas.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)VirtualTextureBase.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)VirtualTextureBindless.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SvtDefine.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SvtManager.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SvtPool.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SvtFeedback.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtSvtMaterialBinding.cs" />
   </ItemGroup>
 </Project>

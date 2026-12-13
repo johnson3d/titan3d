@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_5156275587416414898 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+  <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Order="0" />
+  <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore" Order="0" />
+  <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Order="0" />
+</Hash_5156275587416414898>

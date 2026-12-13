@@ -19,10 +19,10 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         public Graphics.Pipeline.Shader.TtMaterial Material;
         public Graphics.Pipeline.Shader.TtMaterial WaterMaterial;
         public Graphics.Pipeline.Shader.TtMaterial WireFrameMaterial;
-        public VirtualTexture.TtVirtualTextureArray HeightmapRVT;
-        public VirtualTexture.TtVirtualTextureArray NormalmapRVT;
-        public VirtualTexture.TtVirtualTextureArray MaterialIdRVT;
-        
+        /// <summary>高度池 (R16_FLOAT): height + water height 共用 (同格式同 tile 规格)</summary>
+        public VirtualTexture.TtSvtPool HeightmapSvtPool;
+        /// <summary>颜色池 (R8G8B8A8_UNORM): normal + material idmap 共用</summary>
+        public VirtualTexture.TtSvtPool ColorSvtPool;
         public int MipLevels { get; set; } = 6;
         public Graphics.Mesh.TtMeshPrimitives[] GridMipLevels;
 
@@ -35,14 +35,17 @@ namespace EngineNS.Bricks.Terrain.CDLOD
             Material = await terrainMaterial.CreateAsset<Graphics.Pipeline.Shader.TtMaterial>();
             Material.IsEditingMaterial = false;
 
-            if (TtEngine.Instance.Config.Feature_UseRVT)
+            if (TtEngine.Instance.Config.Feature_UseSVT)
             {
-                HeightmapRVT = new VirtualTexture.TtVirtualTextureArray();
-                HeightmapRVT.Initialize(EPixelFormat.PXF_R16_FLOAT, 1024, 1, 32);
-                NormalmapRVT = new VirtualTexture.TtVirtualTextureArray();
-                NormalmapRVT.Initialize(EPixelFormat.PXF_R8G8B8A8_UNORM, 1024, 1, 32);
-                MaterialIdRVT = new VirtualTexture.TtVirtualTextureArray();
-                MaterialIdRVT.Initialize(EPixelFormat.PXF_R8G8B8A8_UNORM, 1024, 1, 32);
+                // 一 format 一池 (Texture2DArray 只能一种 format)。tile 规格是全进程常量 (128+4),
+                // 所以这里只传 format 与预算, 层数由预算整除得出。
+                // 池预算按"每 level 四张 1024² 图全驻留 = 高度 64 页*37KB / 颜色 128 页*74KB"取,
+                // 多余容量留给多 level 并行可见与 LRU 淘汰。
+                HeightmapSvtPool = TtEngine.Instance.SvtManager.GetOrCreateDynamicPool(
+                    EPixelFormat.PXF_R16_FLOAT, 64);
+                ColorSvtPool = TtEngine.Instance.SvtManager.GetOrCreateDynamicPool(
+                    EPixelFormat.PXF_R8G8B8A8_UNORM, 128);
+                // feedback 由 manager 统一持有 (全局一份), 无需逐池开启
             }
 
             WireFrameMaterial = await RName.GetRName("material/sysdft_color.material", RName.ERNameType.Engine).CreateAsset<Graphics.Pipeline.Shader.TtMaterial>();
@@ -81,28 +84,11 @@ namespace EngineNS.Bricks.Terrain.CDLOD
             }
             GridMipLevels = null;
         }        
-        public void UpdateRVT_OnRenderThread()
+        public void UpdateSVT_OnRenderThread()
         {
             Thread.TtContextThread.CheckOnRenderThread();
-            using (var tsCmd = new FTransientCmd(EQueueType.QU_Default, "TerrainRVT.Flush"))
-            {
-                NormalmapRVT.UpdateGpu(tsCmd.CmdList);
-                HeightmapRVT.UpdateGpu(tsCmd.CmdList);
-                MaterialIdRVT.UpdateGpu(tsCmd.CmdList);
-            }
-            //var cmdlist = TtCommandList.GetCmdList();
-            //using (new NxRHI.TtCmdListScope(cmdlist, "RVT"))
-            //{
-            //    NormalmapRVT.UpdateGpu(cmdlist);
-            //    HeightmapRVT.UpdateGpu(cmdlist);
-            //    MaterialIdRVT.UpdateGpu(cmdlist);
-            //    // 槽表的 Flush2GPU 已收进 TtVirtualTextureBase.UpdateGpu 尾部 (写入与上传同点完成,
-            //    // 避免再出现"只写 CPU 数置 Dirty 却没人上传"的断层 —— 曾致地形渲染成平板)。
-
-            //    cmdlist.FlushDraws();
-            //}
-            
-            //TtEngine.Instance.GfxDevice.RenderQueue.QueueCmdlist(cmdlist, "RVT.UpdateData", NxRHI.EQueueType.QU_Transfer);
+            // 页请求已由可见 patch 登记, 这里推进驻留闭环 (同一帧多处调用会被 manager 去重)
+            TtEngine.Instance.SvtManager.Tick();
         }
     }
 }

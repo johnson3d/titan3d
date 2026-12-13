@@ -342,6 +342,9 @@ var texture1 = textureName.GetAsset<NxRHI.TtSrView>().GetResultUntilCompleted();
 ```
 
 ## 11.让 C# struct / enum 自动生成对应的 HLSL 定义
+
+> **先看硬规则**: 只要是"C# 写 / shader 读"的 POD, 一律走本章的 `[TtShaderDefine]` 自动注入, **禁止在 HLSL 端手写一份镜像 struct** —— 手写镜像两端独立编译, 字段漏改 / 换序**没有任何编译错**, 直接静默读垃圾。完整规则 / 判据 / 反例见 `CodingGuidelines.md` §3.6; 实际改造案例见 `Architecture/SVT.md` §9.1 (旧 `SvtDesc` 手写体已删除)。
+
 - 给 C# `struct` 或 `enum` 加 `[EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "FXxx")]`,
   引擎在编译 shader 时会反射这个类型, 自动产生同名的 HLSL `struct FXxx { ... }` /
   `static const uint EXxx_Value = N;` 注入到对应 .cginc 的 define 段

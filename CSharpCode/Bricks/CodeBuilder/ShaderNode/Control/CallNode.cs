@@ -220,6 +220,15 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
             }
             return true;
         }
+        /// <summary>
+        /// 生成 HLSL 调用时使用的函数名。默认就是方法元数据名;
+        /// 派生节点可按自身选项返回变体入口 (如 SVT 的编译期格式族后缀 _RGBA8/_R16F),
+        /// HLSL 后端只有在未被改写时才回落到 [Meta(ShaderName)] 的声明名。
+        /// </summary>
+        protected virtual string GetInvokeMethodName()
+        {
+            return Method.MethodName;
+        }
         protected string GetReturnValueName()
         {
             return $"tmp_r_{Method.MethodName}_{(uint)NodeId.GetHashCode()}";
@@ -335,7 +344,7 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
 
             var methodInvokeExp = new TtMethodInvokeStatement()
             {
-                MethodName = method.MethodName,
+                MethodName = GetInvokeMethodName(),
                 Method = method,
             };
 

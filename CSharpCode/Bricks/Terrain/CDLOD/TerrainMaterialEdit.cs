@@ -280,19 +280,18 @@ namespace EngineNS.Bricks.Terrain.CDLOD
                 }
             }
 
-            MarkMaterialIdRvtDirty();
+            MarkMaterialIdSvtDirty();
         }
         /// <summary>
-        /// 与 MarkHeightmapRvtDirty 同构: RVT 开启时 shader 采的是 atlas 副本, 而 atlas 只在
-        /// TtRVT.IsDirty 时才会重新拷贝。不标脏的话局部上传对画面完全没有效果。
+        /// 与 MarkHeightmapSvtDirty 同构: shader 采的是池里的 tile 副本,
+        /// 已驻留页必须从新源纹理重灌。
         /// </summary>
-        void MarkMaterialIdRvtDirty()
+        void MarkMaterialIdSvtDirty()
         {
-            if (TtEngine.Instance.Config.Feature_UseRVT == false)
-                return;
-            var rvt = GetMaterialIdRVT();
-            if (rvt != null)
-                rvt.IsDirty = true;
+            if (TtEngine.Instance.Config.Feature_UseSVT)
+            {
+                Level.Node.Terrain.ColorSvtPool?.ResyncMember(MaterialIdSVT);
+            }
         }
         #endregion
 

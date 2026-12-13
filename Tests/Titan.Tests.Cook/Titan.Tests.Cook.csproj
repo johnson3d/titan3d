@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <Compile Include="CookStateTests.cs" />
+    <Compile Include="SvtTileTests.cs" />
     <Compile Include="..\..\CSharpCode\Editor\Cook\CookWorker.cs" />
     <Compile Include="..\..\CSharpCode\Editor\Cook\CookManager.cs" />
   </ItemGroup>

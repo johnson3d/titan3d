@@ -215,7 +215,8 @@ namespace EngineNS.Graphics.Pipeline.Deferred
 
             var linker = VisiblesPinIn.FindInLinker();
             if (linker != null)
-                CpuCullNode = linker.OutPin.HostNode as TtCpuCullingNode;
+                // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
+                CpuCullNode = linker.OutPin.GetNakedHostNode<TtCpuCullingNode>();
         }
 
         unsafe void CreateRenderPasses(TtRenderPolicy policy)

@@ -1512,6 +1512,110 @@ void TraverseBvhClosest(StructuredBuffer<FGpuBvhNode> nodes, ...)  // ← X3000:
 - [ ] `[xml](Get-Content enginecontent\Shaders\CoreShader.vcxitems.filters -Raw)` 能解析通过?
 - [ ] VS 重新加载 CoreShader 工程后, 文件是否出现在正确的子目录下?
 
+### 3.6 C# ↔ HLSL 共享的 POD 结构 / 枚举必须走 `[TtShaderDefine]` 自动注入, 禁止手写镜像
+
+**适用场景**: 任何"同一份数据 C# 端写、HLSL 端读"的 POD 类型:
+
+- `StructuredBuffer<T>` / `RWStructuredBuffer<T>` 的**元素类型**
+- shader 里作局部变量 / 函数参数的结构体
+- `#if` 分支、数组下标、位掩码用到的常量枚举
+
+**强制规则**:
+
+1. **C# 端定义是唯一真源**: struct / enum 标
+   `[EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "...")]`,
+   `ShaderName` 与 C# 类型名**字符级一致** (§3.1)。
+2. **HLSL 端禁止再声明同名 struct / enum / static const**。不允许出现"C# 有
+   `FSvtDesc`, HLSL 里也手写一份 `struct SvtDesc` / `struct FSvtDesc`"这种双份
+   维护。引擎在 shader 编译期反射 C# 类型, 把生成的声明注入
+   `ENGINE_PREPROCESSORTS_INC` 块 (入口 `enginecontent/Shaders/Inc/GlobalDefine.cginc`)。
+3. **使用该类型的每个 `.compute` / `.cginc` 都必须 include `Inc/GlobalDefine.cginc`**
+   (§3.3), 否则类型不存在, 报 X3000 + 一串下游 X3004。
+4. **HLSL 端字段名 = C# 字段名剥掉 `m` 前缀** (§3.2): C# 写 `mTexW`, HLSL 写
+   `d.TexW`。需要两边名字不同时, 用**字段级** `[TtShaderDefine(ShaderName = "...")]`。
+5. **改 C# struct 的字段名 / 顺序 / 类型后, 要重新触发 shader 编译** (动一下相关
+   `.compute` / `.cginc` 保存, 或重启编辑器), 防止复用旧编译缓存。
+6. 唯一另一条合法链路是 **native 头 + codegen** (`NxBuffer.h` → `ClangHeadTools` 生成
+   C# binder / cbuffer 类, 见 §1.5): 那条链路 native 是源、C# 是生成物。两条链路
+   **不能混用**在同一类型上 —— native/codegen 生成的类型不要再标 `[TtShaderDefine]`
+   派生第二份 HLSL 声明。
+
+**为什么必须遵守**:
+
+- 手写镜像**靠人眼维持**, 而两端是**独立编译单元**, 对不齐时**编译期完全不报错**:
+  `StructuredBuffer<T>` 只要字段个数对得上就能过, 字段换序 / 类型从 `uint` 变
+  `float` 都能静默编译通过, 然后 GPU 读到错位数据 —— 例如 C# 的 `GridH` 被 shader
+  当 `GridW` 用, 采样出的页号错乱, 表现为"纹理偶尔糊一块 / 某些视角崩"这种极难定位
+  的问题。
+- 自动注入把对齐交给引擎: m 前缀断言 (§3.2)、剥 m、按字段声明顺序输出, 两端必然
+  一致; 改名时改 C# 一处, 漏改 HLSL 端会在 shader 编译时直接报 undeclared field。
+- 本仓库踩过: SVT 的 `FSvtDesc` (C#) ↔ `SvtDesc` (HLSL) 曾是两份手工维护的声明,
+  连名字都不一致, 只能在注释里写"字段顺序必须与 C# 逐字一致"靠纪律兜底。已改为
+  `[TtShaderDefine(ShaderName = "FSvtDesc")]`, HLSL 端手写 struct 删除。
+
+**正例**:
+
+```csharp
+// CSharpCode/Bricks/VirtualTexture/SvtPool.cs
+// 唯一定义: 12 个 uint, 顺序即 GPU 布局
+[EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "FSvtDesc")]
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct FSvtDesc
+{
+    public uint mTexW;      // -> HLSL: TexW
+    public uint mMipCount;  // -> HLSL: MipCount
+    public uint mGridW;     // -> HLSL: GridW
+    // ...
+}
+```
+
+```hlsl
+// enginecontent/Shaders/Bricks/VirtualTexture/SvtCommon.cginc
+#include "../../Inc/GlobalDefine.cginc"     // ← 从 GlobalDefine 拿 FSvtDesc, 不手写
+
+StructuredBuffer<FSvtDesc> SvtDescs;
+
+int2 SVT_GridSize(FSvtDesc d, uint mip)
+{
+    return int2(max(1, (int)(d.GridW >> mip)), max(1, (int)(d.GridH >> mip)));
+}
+```
+
+**反例 (本仓库踩过)**:
+
+```hlsl
+// ❌ HLSL 端手写一份"镜像", 字段顺序 / 名字 / 类型全靠人肉对齐
+struct SvtDesc
+{
+    uint TexW; uint TexH; uint MipCount; uint Slice;   // 必须和 C# FSvtDesc 逐字一致
+    uint GridW; uint GridH; uint TileTexels; uint Border;
+    // ... 漏一个字段 / 换个顺序 -> 静默读错, 编译不报错
+};
+StructuredBuffer<SvtDesc> SvtDescs;
+```
+
+```csharp
+// ❌ C# 端没标 attribute, 只能靠注释提醒, 两端无从校验
+public struct FSvtDesc
+{
+    public uint TexW;   // 和 shader 里 SvtDesc 的字段必须一一对应 (靠人记)
+}
+```
+
+**自检清单**:
+
+- [ ] 新写的"C# 写、shader 读"结构: C# 端有 `[TtShaderDefine]` 且 `ShaderName`
+      与类型名一致?
+- [ ] HLSL 端**没有**为该类型手写的 `struct FXxx { ... }` / `enum` / `static const`
+      同义定义?
+- [ ] 反向查找: 在 `enginecontent/Shaders/` 里 grep C# 类型名 (例如
+      `struct FSvtDesc`) 应**零命中**? 有命中就说明有人手写了镜像。
+      注意判据是"**C# 侧存在同名 `[TtShaderDefine]` struct**", **不是**
+      "HLSL 里有没有 struct" —— `PS_OUTPUT` 这类纯 HLSL 侧结构不受本规则约束。
+- [ ] 所有引用该类型的 `.compute` / `.cginc` 都 include 了 `GlobalDefine.cginc`?
+- [ ] HLSL 端字段引用是剥 m 后裸名 (`d.TexW`), 没有写成 `d.mTexW`?
+- [ ] 改过 C# 侧字段/顺序后, 是否重新触发过一次 shader 编译?
+
 
 
 
@@ -2990,5 +3094,61 @@ powershell -NoProfile -ExecutionPolicy Bypass -File BuildScript\tests\LeanClrStu
 # 回归
 powershell -NoProfile -ExecutionPolicy Bypass -File BuildScript\tests\TitanPluginScaffold.Tests.ps1
 ```
+
+---
+
+## 13. 全局状态必须挂在 TtEngine 上，禁止新增静态单件
+
+**适用场景**：任何需要跨模块共享、常驻到进程结束的管理器 / 缓存 / 调度器（如 SVT 池调度、资产查询缓存、任务派发器等）。
+
+**强制规则**：
+
+1. 引擎内只允许存在 `TtEngine.Instance` 一个单件入口。新的管理器一律在 Bricks/Editor 层用 `partial class TtEngine` 暴露属性（lazy 创建），生命周期归 `TtEngine`：
+   - 持有 GPU / 文件等资源的管理器，创建后必须 `RegFinalCleanupAction(...)` 注册释放，保证它在 `GfxDevice` 销毁之前归还资源；
+   - 其它地方不得反向持有 `TtEngine` 或管理器做静态初始化。
+2. 禁止 `static XxxManager Instance` / `static XxxManager mInstance` 形式的**新增**单件，也不要新增 `static Xxx ShutdownIfCreated()` 这种“补丁式生命周期”。
+3. 需要每帧推进的管理器不要挂 `ITickable`：TickableManager 的派发在编辑器 / 游戏两条路径上没有统一保证，应由真正使用它的渲染节点在自己的 Tick 里显式调用。
+
+**为什么**：
+
+- 多个静态单件的构造顺序是 CLR 静态初始化顺序（不确定），析构既不保证顺序也没有统一触发点。典型故障：某个单件在退出期去访问已销毁的 `TtEngine` / `GfxDevice`，或者 GPU 资源比设备活得晚，表现为退出崩溃、Device Removed、Finalizer 里的 native 泄漏 dump。
+- 静态单件跨实例共享：编辑器里重启引擎（PIE / 重新加载）后旧单件的状态不会重置，出现“上一轮驻留页数还在”这类幽灵状态。
+
+**反例**（本次已修）：
+
+```csharp
+// ❌ 新增静态单件：构造/析构时序不受引擎控制，而且退出时没人保证调用 ShutdownIfCreated
+public sealed class TtSvtManager : IDisposable
+{
+    static TtSvtManager mInstance;
+    public static TtSvtManager Instance { get { if (mInstance == null) mInstance = new TtSvtManager(); return mInstance; } }
+    public static void ShutdownIfCreated() { mInstance?.Dispose(); mInstance = null; }
+}
+
+// ✅ 挂到 TtEngine 上，由 FinalCleanup 统一释放
+namespace EngineNS
+{
+    partial class TtEngine
+    {
+        Bricks.VirtualTexture.TtSvtManager mSvtManager;
+        public Bricks.VirtualTexture.TtSvtManager SvtManager
+        {
+            get
+            {
+                if (mSvtManager == null)
+                {
+                    mSvtManager = new Bricks.VirtualTexture.TtSvtManager();
+                    RegFinalCleanupAction(() => { mSvtManager?.Dispose(); mSvtManager = null; });
+                }
+                return mSvtManager;
+            }
+        }
+    }
+}
+```
+
+**参考实现**：`CSharpCode/Bricks/DistanceField/DistanceField.cs`（`SdfAssetManager` 属性）、`CSharpCode/Bricks/UI/UIManager.cs`（`UIManager` lazy 属性）、`CSharpCode/Bricks/VirtualTexture/SvtManager.cs`（`SvtManager` + `RegFinalCleanupAction`）。
+
+**例外**：无状态的纯工具函数允许 `static` 方法；`TtObjectPoolManager.Instance` 等历史单件不强制改造，但不得继续新增。
 
 ---

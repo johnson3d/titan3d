@@ -84,9 +84,14 @@ namespace EngineNS
         [Rtti.Meta("")]
         [System.ComponentModel.Category("Option")]
         public bool UseRenderDoc { get; set; } = false;
+        /// <summary>
+        /// 统一 SVT 总开关 (页表 + feedback + cook 期 tile 化)。
+        /// 开启后地形 height/normal/idmap 走 TtSvtPool 的页表间接采样;
+        /// 关闭时直采 plain Texture2D。旧的 RVT 路径已在 P5 收口时删除。
+        /// </summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("Option")]
-        public bool Feature_UseRVT { get; set; } = false;
+        public bool Feature_UseSVT { get; set; } = false;
         /// <summary>
         /// GPU-Driven 剔除总开关 (TtGpuDrivenData 的 InstanceCulling compute)。
         /// 关闭后 TtGpuCullingNode 仍做 CPU 侧合批 (PushInstance), 但不跑剔除 dispatch,
@@ -511,7 +516,7 @@ namespace EngineNS
             RttiStructManager.GetInstance().BuildRtti();
 
             CoreSDK.SetAssertEvent(OnNativeAssertEvent);
-            CoreSDK.InitF2MManager();
+            IO.TtRes2Memory.InitF2MManager();
             if (IsCLRProfiling == false && bNatvieMemory)
             {
                 NativeMemory.BeginProfiler();
@@ -850,7 +855,7 @@ namespace EngineNS
             VParallelTaskManager.SetFunction(null);
 
             EngineNS.Rtti.TtNativeCoreProvider.FinalCleanupNativeCoreBridge();
-            CoreSDK.FinalF2MManager();
+            IO.TtRes2Memory.FinalF2MManager();
             RootFormManager.ClearRootForms();
 
             NativeWindowManager.Cleanup();

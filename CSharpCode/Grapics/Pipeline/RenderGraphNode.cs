@@ -25,18 +25,20 @@ namespace EngineNS.Graphics.Pipeline
         public TtRenderGraphNode HostNode { get; set; }
         public T GetNakedHostNode<T>() where T : TtRenderGraphNode
         {
-            if (HostNode is TtFindNode)
+            // 编辑器给 fan-out 的边会自动插入中转节点(TtPolyLineNode / TtFindNode), 必须一路穿到
+            // 真正的数据来源; 只穿一层的话, polyline 串 polyline(整理图时会出现)照样拿到 null。
+            // 深度上限防成环: 手改 rpolicy 能造出 polyline 回指自身的闭环。
+            var node = HostNode;
+            for (int i = 0; i < 16 && node != null; i++)
             {
-                return (HostNode as TtFindNode).GetReferNode() as T;
+                if (node is TtPolyLineNode polyLine)
+                    node = polyLine.GetReferNode();
+                else if (node is TtFindNode findNode)
+                    node = findNode.GetReferNode();
+                else
+                    break;
             }
-            else if(HostNode is TtPolyLineNode)
-            {
-                return (HostNode as TtPolyLineNode).GetReferNode() as T;
-            }
-            else
-            {
-                return HostNode as T;
-            }
+            return node as T;
         }
 
         public TtAttachmentDesc Attachement = new TtAttachmentDesc();

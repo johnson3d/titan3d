@@ -553,6 +553,7 @@ static class Program
             Check(ctx.IsCancellationRequested == false, "activity tracking never cancels by itself");
         });
 
+        mFailed += SvtTileTests.Run();
         Console.WriteLine(mFailed == 0 ? "ALL PASS" : $"FAILED={mFailed}");
         return mFailed == 0 ? 0 : 1;
     }

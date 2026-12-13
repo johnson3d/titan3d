@@ -4,6 +4,7 @@ using BCnEncoder.Shared.ImageFiles;
 using EngineNS.IO;
 using StbImageSharp;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace EngineNS.NxRHI
@@ -22,13 +23,20 @@ namespace EngineNS.NxRHI
         private const string CookedTimestampAttr = "SourceTimestamp";
         private const string CookedFingerprintAttr = "CookFingerprint";
         private const string TextureSubDir = "texture";
+        private const string SvtileSubDir = "svtile";
+
+        /// <summary>
+        /// .svtile 默认切片参数: 128 载荷 + 4 texel border = 136 边长, BC 下 136/4=34 块对齐。
+        /// </summary>
+        public const uint DefaultSvtileSize = 128;
+        public const uint DefaultSvtileBorder = 4;
 
         /// <summary>
         /// cook 规则的版本号。SelectDxtFormat / SelectEtc2Format / SelectAstcFormat 的选择规则
         /// 有改动时必须 +1, 否则同扩展名下的旧 cooked 会被继续当作有效缓存 (文件没改, 时间戳没变),
         /// 表现为「改了配置但没生效」。
         /// </summary>
-        private const int CookRuleVersion = 2;
+        private const int CookRuleVersion = 3;
 
         #region Path & Validation
 
@@ -68,6 +76,34 @@ namespace EngineNS.NxRHI
         public static string GetCookedPath(Guid assetId)
         {
             return GetCookedTextureDir() + assetId.ToString("N") + GetPlatformExtension();
+        }
+
+        /// <summary>
+        /// .svtile 目录 (Cache/cookedassets/svtile/)。与 .dxt 同目录层级但独立子目录:
+        /// .dxt 是整文件 XND 读, .svtile 需要按页 seek, 两者不能混。
+        /// </summary>
+        public static string GetCookedSvtileDir()
+        {
+            var cacheRoot = TtEngine.Instance.FileManager.GetPath(
+                TtFileManager.ERootDir.Cache, TtFileManager.ESystemDir.CookedAssets);
+            return cacheRoot + SvtileSubDir + "/";
+        }
+
+        /// <summary>
+        /// 某资产的 .svtile 路径。切片参数不进文件名 (同一资产只保留一份当前参数的切片),
+        /// 参数变化靠 IsSvtileValid 比对头字段失效重建。
+        /// </summary>
+        public static string GetCookedSvtilePath(Guid assetId)
+        {
+            return GetCookedSvtileDir() + assetId.ToString("N") + ".svtile";
+        }
+
+        public static string GetCookedSvtilePath(RName assetName)
+        {
+            var ameta = TtEngine.Instance.AssetMetaManager.GetAssetMeta(assetName) as TtSrViewAMeta;
+            if (ameta == null)
+                return null;
+            return GetCookedSvtilePath(ameta.AssetId);
         }
 
         /// <summary>
@@ -339,6 +375,185 @@ namespace EngineNS.NxRHI
 
         #endregion
 
+        #region Svtile Cook
+
+        /// <summary>
+        /// .svtile 是否仍可复用: 切片参数 (tileSize/border) 与 cooked 产物的格式/尺寸/mip 数全部匹配,
+        /// 且 svtile 不早于 .dxt 落盘 (防止 .dxt 重建后还拿旧切片)。
+        /// 文件存在性/时间戳只在宿主文件系统上可比, 打包后的资产跳过时间戳检查。
+        /// </summary>
+        public static bool IsSvtileValid(RName srvAsset, uint tileSize, uint border)
+        {
+            var svtilePath = GetCookedSvtilePath(srvAsset);
+            if (string.IsNullOrEmpty(svtilePath))
+                return false;
+            var cookedPath = GetCookedPath(srvAsset);
+            if (cookedPath == null || !TtFileManager.FileExists(cookedPath))
+                return false;
+            if (TryGetLastWriteUtc(svtilePath, out var svtileTime) && TryGetLastWriteUtc(cookedPath, out var cookedTime) &&
+                svtileTime < cookedTime)
+                return false;
+
+            try
+            {
+                using (var reader = new TtSvtileReader(svtilePath))
+                {
+                    var hdr = reader.Header;
+                    if (hdr.TileSize != tileSize || hdr.Border != border)
+                        return false;
+
+                    using (var xnd = TtXndHolder.LoadXnd(cookedPath))
+                    {
+                        if (xnd == null)
+                            return false;
+                        var desc = TtTextureHelper.LoadPictureDesc(xnd.RootNode);
+                        if (desc == null)
+                            return false;
+                        if (hdr.Format != desc.Format)
+                            return false;
+                        if (hdr.TexW != (uint)desc.Width || hdr.TexH != (uint)desc.Height)
+                            return false;
+                        if (hdr.MipCount != (uint)Math.Min(desc.MipLevel, TtSvtileHeader.MaxMips))
+                            return false;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>宿主文件时间; 打包/挂载资源没有宿主时间 (或文件不存在) 时返回 false。</summary>
+        private static bool TryGetLastWriteUtc(string path, out System.DateTime time)
+        {
+            time = default;
+            try
+            {
+                if (!TtFileManager.FileExists(path))
+                    return false;
+                time = File.GetLastWriteTimeUtc(path);
+                return time.Year > 1601;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 把 cooked .dxt 按 tile 切进 .svtile。步骤:
+        /// 1) 保证 .dxt 有效 (无效则先 Cook);
+        /// 2) 读 DxtMips/Face0/DxtMip{n} 的整图块字节;
+        /// 3) 按 (tileSize, border) 切块 + 越界 clamp 复制, 写独立文件。
+        /// 只转录不重压, 因此 .svtile 与 .dxt 像素逐字节一致。
+        /// </summary>
+        public static bool CookSvtile(RName srvAsset, uint tileSize, uint border, out string message)
+        {
+            message = null;
+            var svtilePath = GetCookedSvtilePath(srvAsset);
+            if (svtilePath == null)
+            {
+                message = "asset meta missing";
+                return false;
+            }
+
+            if (!IsCookValid(srvAsset) && !Cook(srvAsset))
+            {
+                message = "texture cook failed";
+                return false;
+            }
+
+            var cookedPath = GetCookedPath(srvAsset);
+            TtSvtilePlan plan = null;
+            var mipData = new List<byte[]>();
+            try
+            {
+                using (var xnd = TtXndHolder.LoadXnd(cookedPath))
+                {
+                    if (xnd == null)
+                    {
+                        message = "cooked file unreadable";
+                        return false;
+                    }
+                    var desc = TtTextureHelper.LoadPictureDesc(xnd.RootNode);
+                    if (desc == null)
+                    {
+                        message = "cooked desc missing";
+                        return false;
+                    }
+
+                    var dxtNode = xnd.RootNode.TryGetChildNode("DxtMips");
+                    if (!dxtNode.IsValidPointer)
+                    {
+                        message = $"no DxtMips (compress={desc.CompressFormat}); svtile 只接受 BC";
+                        return false;
+                    }
+                    var faceNode = dxtNode.TryGetChildNode("Face0");
+                    if (!faceNode.IsValidPointer)
+                    {
+                        message = "DxtMips/Face0 missing";
+                        return false;
+                    }
+
+                    var maxMips = Math.Min((int)desc.MipLevel, TtSvtileHeader.MaxMips);
+                    for (int mip = 0; mip < maxMips; mip++)
+                    {
+                        var attr = faceNode.TryGetAttribute($"DxtMip{mip}");
+                        if (attr.NativePointer == IntPtr.Zero)
+                            break;
+                        using (var ar = attr.GetReader(null))
+                        {
+                            ar.ReadNoSize(out byte[] data, (int)attr.GetReaderLength());
+                            mipData.Add(data);
+                        }
+                    }
+                    if (mipData.Count == 0)
+                    {
+                        message = "no DxtMip attribute found";
+                        return false;
+                    }
+
+                    if (!TtSvtileWriter.TryBuildPlan(desc, tileSize, border, mipData.Count, out plan, out message))
+                        return false;
+                }
+
+                TtFileManager.SureDirectory(GetCookedSvtileDir());
+                if (!TtSvtileWriter.Write(svtilePath, plan, mipData, out message))
+                    return false;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return false;
+            }
+
+            message = plan.Header.Describe();
+            return true;
+        }
+
+        /// <summary>只读回 .svtile 头摘要, 用于命令行核对产物。</summary>
+        public static string DescribeSvtile(RName srvAsset)
+        {
+            var path = GetCookedSvtilePath(srvAsset);
+            if (string.IsNullOrEmpty(path))
+                return null;
+            try
+            {
+                using (var reader = new TtSvtileReader(path))
+                {
+                    return reader.Header.Describe() + $" {reader.Length}B";
+                }
+            }
+            catch (Exception ex)
+            {
+                return "unreadable: " + ex.Message;
+            }
+        }
+
+        #endregion
+
         #region Load
 
         /// <summary>
@@ -389,6 +604,52 @@ namespace EngineNS.NxRHI
                 return null;
 
             return LoadFromCooked(srvAsset, mipLevel, out outDesc);
+        }
+
+        /// <summary>
+        /// 返回压缩 mip 数据所在的 xnd 路径。新 cook 格式的 .srv 只有 RawSource 源图,
+        /// 没有 PngMips/DxtMips, 直接读 .srv 拿不到任何 mip; 这类资产按需同步 cook 一次后改读 cooked 文件,
+        /// legacy 资产 (自带 PngMips/DxtMips) 直接返回自身路径。没有可用数据时返回 null。
+        /// </summary>
+        public static string GetMipsSourcePath(RName srvAsset)
+        {
+            if (srvAsset == null)
+                return null;
+            bool rawOnly = false;
+            using (var xnd = TtXndHolder.LoadXnd(srvAsset.Address))
+            {
+                if (xnd == null)
+                    return null;
+                if (HasRawSource(xnd.RootNode) == false)
+                    return srvAsset.Address;
+                rawOnly = xnd.RootNode.TryGetChildNode("PngMips").IsValidPointer == false &&
+                          xnd.RootNode.TryGetChildNode("DxtMips").IsValidPointer == false;
+            }
+            if (rawOnly == false)
+                return srvAsset.Address;
+            if (IsCookValid(srvAsset) == false && Cook(srvAsset) == false)
+                return null;
+            var cookedPath = GetCookedPath(srvAsset);
+            if (string.IsNullOrEmpty(cookedPath) || TtFileManager.FileExists(cookedPath) == false)
+                return null;
+            return cookedPath;
+        }
+
+        /// <summary>
+        /// 取"最终生效"的贴图描述: 源 .srv 的 Desc 里压缩格式/mip 尺寸对 RawSource 资产不可信
+        /// (Format 可能是 UNKNOWN, MipSizes 为空), 只有 cook 产物里的 Desc 才是真正要上传的格式。
+        /// </summary>
+        public static TtSrView.TtPicDesc LoadEffectivePictureDesc(RName srvAsset)
+        {
+            var path = GetMipsSourcePath(srvAsset);
+            if (path == null)
+                return null;
+            using (var xnd = TtXndHolder.LoadXnd(path))
+            {
+                if (xnd == null)
+                    return null;
+                return TtTextureHelper.LoadPictureDesc(xnd.RootNode);
+            }
         }
 
         #endregion

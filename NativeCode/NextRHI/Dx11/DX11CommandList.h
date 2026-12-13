@@ -68,6 +68,10 @@ namespace NxRHI
 		virtual void CopyTextureRegion(ITexture* target, UINT tarSubRes, UINT DstX, UINT DstY, UINT DstZ, ITexture* src, UINT srcSubRes, const FSubresourceBox* box) override;
 		virtual void CopyBufferToTexture(ITexture* target, UINT subRes, IBuffer* src, const FSubResourceFootPrint* footprint) override;
 		virtual void CopyTextureToBuffer(IBuffer* target, const FSubResourceFootPrint* footprint, ITexture* source, UINT subRes) override;
+		// 局部区域上传: 建一张区域大小的 staging 纹理, 逐行填入后 CopySubresourceRegion 到目标 (X,Y,Z)。
+		// deferred context 上带非 0 box 偏移的 UpdateSubresource 在无命令列表支持的驱动上会把 box 偏移
+		// 错误作用到 pSrcData (见 D3D11 UpdateSubresource 文档), CopySubresourceRegion 没有这个问题。
+		void CopyCpuDataToTextureRegion(ITexture* target, UINT subRes, const void* pData, const FSubResourceFootPrint* footprint);
 
 		virtual void WriteBufferUINT32(UINT Count, FBufferWriter* BufferWriters) override;
 

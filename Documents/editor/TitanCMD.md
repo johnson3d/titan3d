@@ -12,6 +12,7 @@
   - [SaveAsLastest](#saveaslastest)
   - [Cook](#cook)
   - [TextureToRawSource](#texturetorousource)
+  - [svtile](#svtile)
   - [RunTests](#runtests)
   - [MakeSln](#makesln)
   - [LoadPlugin / StartRobot / StartRootServer / StartLoginServer / StartLevelServer / StartGateServer](#loadplugin--startrobot--startrootserver--startloginserver--startlevelserver--startgateserver)
@@ -66,6 +67,7 @@ native 库，连 `engine.jscfg` 都不读。因此它不受“工作目录必须
 | `SaveAsLastest` | one-shot | 按资产类型批量重新加载并保存资产（升级资产格式到最新） |
 | `Cook` | one-shot | 按资产类型批量 cook，或 cook 单个指定资产（产出缓存侧派生数据） |
 | `TextureToRawSource` | one-shot | 把老格式 `.srv`（PngMips/DxtMips/HdrMips）就地升级为新格式（RawSource），并按当前平台 cook |
+| `svtile` | one-shot | 把 cooked `.dxt` 的 BC 块按 (tileSize,border) 切成 `cache/cookedassets/svtile/{AssetId}.svtile`，供 SVT 按页 seek |
 | `CookServer` | service | 常驻 cook worker，从 stdin 收 `[TITAN-COOK]` 指令逐 job 干活并向 stdout 回报进度（供编辑器 CookManager 派活） |
 | `CookAudit` | one-shot | 只体检不干活：打印 asset-type 表与每个类型扫到的资产数（与 `Cook` / 编辑器菜单同一枚举逻辑） |
 | `RunTests` | one-shot | 运行引擎单元测试并输出 JUnit 报告 |
@@ -285,6 +287,67 @@ Get-ChildItem content,enginecontent -Recurse -Filter *.srv |
 ```
 
 > 参考量级：343 个资产、Debug 原生库、单线程逐张编码，全量约 25 分钟。
+
+### svtile
+
+把 cooked `.dxt` 的 BC 块数据**按 tile 切进独立文件** `cache/cookedassets/svtile/{AssetId:N}.svtile`，
+供 SVT（稀疏虚拟纹理）运行期按页 seek 上传。**只转录不重压**：读的就是 cook 阶段已经压好的块字节，
+逐字节搬进 tile，因此 `.svtile` 与 `.dxt` 的像素内容完全一致，不引入二次编码损失。
+
+```bat
+:: 单个资产
+ExeCmd=svtile Asset=utest/plant/fir_01_plant/t_fir_alba_bark_01_bc.srv
+
+:: 全量（默认扫 Game + Engine 两个 root 下所有 *.srv），并改切片参数
+ExeCmd=svtile TileSize=128 Border=4
+
+:: 忽略已有产物强制重建
+ExeCmd=svtile Asset=... Force=1
+```
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `Asset=` | 空 | 单资产相对路径（Game/Engine root 下自动定位）。缺省时扫描全部 |
+| `Roots=` | Game + Engine | 只扫这些目录，`;` 分隔 |
+| `TileSize=` | 128 | tile 载荷边长（texel），必须是 4 的倍数 |
+| `Border=` | 4 | 四周 border 宽度（texel），必须是 4 的倍数 |
+| `Force=` | 0 | `1` = 忽略 `IsSvtileValid` 直接重建 |
+
+文件格式（128 字节定长小端头 + 定长页 + 页号索引）：
+
+```
+[Header 128B][tile * IndexCount][uint64 index * IndexCount]
+```
+
+| 头字段 | 说明 |
+|---|---|
+| magic / version | `"SVT1"`（0x31545653）/ 1，不匹配直接抛 `InvalidDataException` |
+| format / texW / texH / mipCount | 源纹理的像素格式与尺寸/mip 数，用于与 cooked Desc 交叉校验 |
+| tileSize / border | 切片参数 |
+| tileColsX[16] / tileColsY[16] | 每个 mip 的横向/纵向 tile 数（u16 各 32B；非方形纹理两者不等） |
+| dataOffset / indexOffset / indexCount | `128` / `128 + indexCount*tileBytes` / `Σ(colsX*colsY)` |
+| tileBytes / rowBytes / tileRows | 每页定长字节；`rowBytes = (tileEdge/4)*blockBytes`，`tileRows = tileEdge/4`，`tileBytes = align(rowBytes*tileRows, 64)` |
+| blockBytes / flags | BC1/BC4 = 8、其余 BC = 16；bit0 = 块压缩、bit1 = sRGB |
+
+- `tileEdge = tileSize + border*2`（默认 136 texel）。BC 下即 34 块/行 × 34 行：默认 `tileBytes = align(34*34*16, 64) = 18496`。
+- 页号：`pageId = MipBase(mip) + ty*tileColsX[mip] + tx`，其中 `MipBase(mip) = Σ_{i<mip} tileColsX[i]*tileColsY[i]`。
+- border 越界区按 **clamp**（复制边缘块）填充；行尾对齐 padding 恒为 0。
+- 有效性判据（`IsSvtileValid`）：头里的 tileSize/border/format/宽高/mip 数全部匹配，且 `.svtile` 落盘时间不早于 `.dxt`；否则重建。切片参数不进文件名，改参数后重跑会自动失效重建。
+- 只接受 **BC 块压缩**：非 BC（`TCF_None` / ETC2 / ASTC）报 `no DxtMips ... svtile 只接受 BC` 并计入 `Failed`。
+- `CookRuleVersion` 已升到 3（切片依赖 cooked desc 的 `MipSizes` / `BlockDimenstions` / `BlockSize`），老缓存会自动重 cook。
+
+实测（BC3 1024x2048，8 mip）：
+
+```
+[svtile] Cooked  utest/plant/fir_01_plant/t_fir_alba_bark_01_bc.srv
+         (PXF_BC3_UNORM 1024x2048 mips=8 tile=128+4*2 grid=8x16 block=16B row=544B rows=34 pages=174 tileBytes=18496)
+[svtile] done: cooked=1 reused=0 failed=0 tile=128+4*2 in 1s
+```
+
+产物 `cache/cookedassets/svtile/598c63d330b74354a06803e8807fc0dd.svtile` = 3,219,824 B
+（= `128 + 174*18496 + 174*8`）。二次运行走 `Reuse` 分支，并回读头摘要核对。
+
+返回码：0 = 无失败；1 = 有 `Failed`（含异常）。
 
 ### CookServer
 

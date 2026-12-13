@@ -3,7 +3,6 @@
   "MultiRenderMode": 2,
   "UsePhysxMT": true,
   "UseRenderDoc": false,
-  "Feature_UseRVT": false,
   "NumOfThreadPool": 3,
   "IsParrallelWorldGather": true,
   "Interval": 15,

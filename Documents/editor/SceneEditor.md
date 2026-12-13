@@ -360,6 +360,35 @@ xxx.scene/
 - **只有高度与材质 ID 两个通道**：水高等其它通道目前不保留 CPU 副本
 - **节点 Id 变了会找不到覆盖层**：`.thl` / `.tml` 的目录名就是 `TerrainNodeId`，重建地形节点前先把目录名对上
 
+### 5.11 统一 SVT 与地形纹理
+
+打开配置项 `Feature_UseSVT` 后，地形的 height / normal / idmap 三张图不再
+直采 `Texture2D`，而是走统一稀疏虚拟纹理（页表间接采样 + PS feedback 缺页
+请求）。关闭时回到 plain 纹理；旧的 RVT 路径已在 P5 收口时删除，
+默认的 `content/config/engineconfig_windows_dx12.jscfg` 里 `Feature_UseSVT` 已打开。
+
+#### 5.11.1 地形刷新行为
+
+材质通道落笔 / 橡皮 / Undo 仍然只做 ID 图局部上传；SVT 打开后，被改动的
+成员走 `ReplaceDynamicSource` / `ResyncMember`：换拷贝源并**重灌已驻留页**，
+不需要手动 Rebuild，也没有 `.svtile` 中间产物（地形成员是动态成员，页数据
+直接从源纹理拷）。注意地形使用的是 `.trlvl` 基底缓存 + 覆盖层，
+**改 PGC 图表后需重 cook 源纹理** 才会反映到页数据。
+
+#### 5.11.2 日志与验收
+
+`SvtFeedback` 每 120 帧打一行：
+
+```
+SvtFeedback: feedback fetched=.. applied=.. lastFetch=.. lastApply=.. pending=.. resident=../.. poolUploads=.. lastTick=.. evictions=.. dispatches=..
+```
+
+- `dispatches` 每 120 帧递增 120 → resolve/reset 确实在跑；
+- `fetched > applied` 是正常的（回读与落请求跨帧）；
+- `resident` 从初值持续增长、`fetched` 随后回落到 0 → 全驻留短路生效。
+- 想要复现“从零开始流送”：设环境变量 `TITAN_SVT_NO_PRELOAD=1` 再启动编辑器
+  （`TerrainLevel.RegisterSvtMember` 会跳过首帧预灌），首帧会有洋红缺页色，几帧后补全。
+
 ---
 
 ## 6. 底部 Content Browser

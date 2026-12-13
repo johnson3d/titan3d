@@ -148,7 +148,8 @@ namespace EngineNS.Graphics.Pipeline.Shadow
                 var linker = i.FindInLinker();
                 if (linker != null)
                 {
-                    CSMCullingNode[0] = linker.OutPin.HostNode as TtCpuCullingNode;
+                    // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
+                    CSMCullingNode[0] = linker.OutPin.GetNakedHostNode<TtCpuCullingNode>();
                     CSMCullingNode[0].VisParameter.CullCamera = mShadowCameraArray[0];
                 }
             }

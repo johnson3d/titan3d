@@ -249,7 +249,10 @@ namespace EngineNS.Bricks.CodeBuilder
                 if (methodInvokeExp.Method != null)
                 {
                     var attr = methodInvokeExp.Method.GetFirstCustomAttribute<Rtti.MetaAttribute>(false);
-                    if (attr != null && attr.ShaderName != null)
+                    // 节点可改写 MethodName 选择变体入口 (如 SVT 的 _RGBA8/_R16F);
+                    // 只有仍然沿用元数据默认名时才让 [Meta(ShaderName)] 覆盖。
+                    if (attr != null && attr.ShaderName != null &&
+                        methodInvokeExp.MethodName == methodInvokeExp.Method.MethodName)
                     {
                         methodName = attr.ShaderName;
                     }

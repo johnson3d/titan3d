@@ -521,10 +521,84 @@ namespace NxRHI
 	{
 		mContext->CopySubresourceRegion((ID3D11Resource*)target->GetHWBuffer(), tarSubRes, DstX, DstY, DstZ, (ID3D11Resource*)src->GetHWBuffer(), srcSubRes, (D3D11_BOX*)box);
 	}
+	void DX11CommandList::CopyCpuDataToTextureRegion(ITexture* target, UINT subRes, const void* pData, const FSubResourceFootPrint* footprint)
+	{
+		if (target == nullptr || pData == nullptr || footprint == nullptr)
+			return;
+		if (footprint->Width == 0 || footprint->Height == 0)
+		{
+			ASSERT(false);
+			return;
+		}
+
+		const UINT regionW = footprint->Width;
+		const UINT regionH = footprint->Height;
+		const UINT regionD = footprint->Depth > 0 ? footprint->Depth : 1;
+		auto pDevice = GetDX11Device();
+
+		// staging 纹理只用来中转区域数据, 不带任何 bind
+		FTextureDesc texDesc{};
+		texDesc.SetDefault();
+		texDesc.Usage = USAGE_STAGING;
+		texDesc.CpuAccess = ECpuAccess::CAS_WRITE;
+		texDesc.BindFlags = BFT_NONE;
+		texDesc.Format = footprint->Format != EPixelFormat::PXF_UNKNOWN ? footprint->Format : target->Desc.Format;
+		texDesc.Width = regionW;
+		switch (target->GetDimension())
+		{
+			case 1:
+				texDesc.Height = 0;
+				texDesc.Depth = 0;
+				break;
+			case 3:
+				texDesc.Height = regionH;
+				texDesc.Depth = regionD;
+				break;
+			default:
+				texDesc.Height = regionH;
+				texDesc.Depth = 0;
+				break;
+		}
+
+		AutoRef<ITexture> staging = MakeWeakRef(pDevice->CreateTexture(&texDesc, __FILE__, __LINE__));
+		if (staging == nullptr)
+		{
+			ASSERT(false);
+			return;
+		}
+
+		FMappedSubResource mapped{};
+		if (staging->Map(0, &mapped, false) == false)
+		{
+			ASSERT(false);
+			return;
+		}
+		// 源是按 footprint->RowPitch 紧凑排列的区域数据, staging 的行距由驱动决定, 逐行搬运
+		const UINT srcRowBytes = footprint->RowPitch;
+		const UINT copyRowBytes = srcRowBytes < mapped.RowPitch ? srcRowBytes : mapped.RowPitch;
+		for (UINT z = 0; z < regionD; z++)
+		{
+			auto pSrcSlice = (const BYTE*)pData + srcRowBytes * regionH * z;
+			auto pDstSlice = (BYTE*)mapped.pData + mapped.DepthPitch * z;
+			for (UINT y = 0; y < regionH; y++)
+			{
+				memcpy(pDstSlice + mapped.RowPitch * y, pSrcSlice + srcRowBytes * y, copyRowBytes);
+			}
+		}
+		staging->Unmap(0);
+
+		// 命令要等到命令列表执行时才落地, 把 staging 纹理挂到 recorder 上保证生命周期
+		auto recorder = GetCmdRecorder();
+		if (recorder != nullptr)
+			recorder->UseResource(staging.GetPtr());
+
+		// 块压缩格式下 D3D11 要求 dst 偏移与区域按块对齐, 由调用方保证 (SV Tile 上传天然对齐)
+		mContext->CopySubresourceRegion((ID3D11Resource*)target->GetHWBuffer(), subRes,
+			footprint->X, footprint->Y, footprint->Z, (ID3D11Resource*)staging->GetHWBuffer(), 0, nullptr);
+	}
 	void DX11CommandList::CopyBufferToTexture(ITexture* target, UINT subRes, IBuffer* src, const FSubResourceFootPrint* footprint)
 	{
 		auto pDevice = GetDX11Device();
-		auto cmd = ((DX11CmdQueue*)pDevice->GetCmdQueue())->mHardwareContext;
 
 		AutoRef<NxRHI::IBuffer> copyBuffer;
 		if ((src->Desc.CpuAccess & ECpuAccess::CAS_READ)&&
@@ -544,38 +618,15 @@ namespace NxRHI
 			hwCmd->mContext->CopyResource((ID3D11Resource*)copyBuffer->GetHWBuffer(), (ID3D11Resource*)src->GetHWBuffer());
 		}
 		
-		auto pixelStride = GetPixelByteWidth(footprint->Format);
 		FMappedSubResource lockBuffer{};
-		FMappedSubResource lockTexture{};
 		if (copyBuffer->Map(0, &lockBuffer, true))
 		{
-			NxRHI::FSubresourceBox box;
-			box.Left = footprint->X;
-			box.Top = footprint->Y;
-			box.Front = footprint->Z;
-			box.Right = footprint->X + footprint->Width;
-			box.Bottom = footprint->Y + footprint->Height;
-			box.Back = footprint->Z + footprint->Depth;
-			target->UpdateGpuData(this, subRes, lockBuffer.pData, footprint);
-			/*if (target->Map(cmd, subRes, &lockTexture, false))
-			{
-				for (UINT z = 0; z < footprint->Depth; z++)
-				{
-					auto pSliceStart = (BYTE*)lockTexture.pData + lockTexture.DepthPitch * (z + footprint->Z);
-					auto pBufferStart = (BYTE*)lockBuffer.pData + footprint->RowPitch * footprint->Height * z;
-					for (UINT y = 0; y < footprint->Height; y++)
-					{
-						auto pRowStart = pSliceStart +
-							(y + footprint->Y) * lockTexture.RowPitch +
-							footprint->X * pixelStride;
-						memcpy(pRowStart, pBufferStart, pixelStride * footprint->Width);
-
-						pBufferStart += footprint->RowPitch;
-					}
-				}
-
-				target->Unmap(cmd, subRes);
-			}*/
+			// 源缓冲里只有该区域的紧凑数据, 目标偏移在 footprint->X/Y/Z。
+			// 局部区域走 staging 纹理 + CopySubresourceRegion, 全量仍直接 UpdateSubresource。
+			if (footprint->X != 0 || footprint->Y != 0 || footprint->Z != 0)
+				CopyCpuDataToTextureRegion(target, subRes, lockBuffer.pData, footprint);
+			else
+				target->UpdateGpuData(this, subRes, lockBuffer.pData, footprint);
 			copyBuffer->Unmap(0);
 		}
 	}

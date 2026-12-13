@@ -186,6 +186,11 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 result.UsedUniformVars.Add(i.Clone(result));
             }
 
+            foreach (var i in mtl.UsedSvtTextures)
+            {
+                result.UsedSvtTextures.Add(i.Clone(result));
+            }
+
             result.Rasterizer = mtl.Rasterizer;
             result.DepthStencil = mtl.DepthStencil;
             result.Blend = mtl.Blend;
@@ -215,6 +220,11 @@ namespace EngineNS.Graphics.Pipeline.Shader
             foreach (var i in this.UsedUniformVars)
             {
                 result.UsedUniformVars.Add(i.Clone(result));
+            }
+
+            foreach (var i in this.UsedSvtTextures)
+            {
+                result.UsedSvtTextures.Add(i.Clone(result));
             }
 
             result.mPipelineDesc = mPipelineDesc;
@@ -324,6 +334,38 @@ namespace EngineNS.Graphics.Pipeline.Shader
                             }
                         }
                         mUsedSrView = srvs;
+                    }
+                    #endregion
+
+                    #region SvtTextures match parent
+                    isMatch = true;
+                    if (mUsedSvtTextures.Count != ParentMaterial.UsedSvtTextures.Count)
+                    {
+                        isMatch = false;
+                    }
+                    else
+                    {
+                        for (int i = 0; i < mUsedSvtTextures.Count; i++)
+                        {
+                            if (mUsedSvtTextures[i].Name != ParentMaterial.UsedSvtTextures[i].Name)
+                            {
+                                isMatch = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (isMatch == false)
+                    {
+                        var svts = new List<NameRNamePair>();
+                        for (int i = 0; i < ParentMaterial.UsedSvtTextures.Count; i++)
+                        {
+                            var exist = mUsedSvtTextures.Find(x => x.Name == ParentMaterial.UsedSvtTextures[i].Name);
+                            if (exist != null)
+                                svts.Add(exist);
+                            else
+                                svts.Add(ParentMaterial.UsedSvtTextures[i]);
+                        }
+                        mUsedSvtTextures = svts;
                     }
                     #endregion
 

@@ -136,7 +136,9 @@ namespace EngineNS.NxRHI
                 Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Info, $"RenderDoc 抓帧已保存：{absTarFile}");
                 if (openRenderDoc)
                 {
-                    IRenderDocTool.GetInstance().OpenFile(absTarFile);
+                    // 不走 IRenderDocTool.OpenFile: 它内部是 LaunchReplayUI, 只在 renderdoc.dll
+                    // 自身目录找 UI; 仓库内置的 3rd 只有 dll 没有 qrenderdoc.exe, 会静默失败。
+                    Graphics.Pipeline.TtGfxDevice.OpenRenderDocUI(TtEngine.Instance, absTarFile);
                 }
                 return LastCaptureFile;
             }

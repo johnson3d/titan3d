@@ -174,10 +174,11 @@ namespace EngineNS.Graphics.Pipeline.Common
             Exposure = 1.0f;
             EyeAdapterTimeRange = 5.0f;
 
+            // GetNakedHostNode: 编辑器给 fan-out 的边会自动插 TtPolyLineNode 中转, 裸 cast 会拿到 null。
             var linker = VisiblesPinIn.FindInLinker();
             if (linker != null)
             {
-                CpuCullNode = linker.OutPin.HostNode as TtCpuCullingNode;
+                CpuCullNode = linker.OutPin.GetNakedHostNode<TtCpuCullingNode>();
             }
         }
         public override unsafe void OnResize(TtRenderPolicy policy, float x, float y)

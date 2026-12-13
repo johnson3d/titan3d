@@ -170,6 +170,10 @@ namespace EngineNS.Graphics.Pipeline
             CbvUpdater.UpdateCBVs();
             IsRenderingFrame = true;
             RenderContext?.BeginFrame();
+            // SVT 保底消费者: 编辑器里勾/取消 IsSvt、或纯空场景没有任何 SVT 使用者时,
+            // 登记/注销队列也得有人消费 —— 有排队才推 (Tick 自身按帧去重, 地形已跑过就是 no-op)
+            if (TtEngine.Instance.Config.Feature_UseSVT)
+                TtEngine.Instance.SvtManager.TickPending();
         }
         public void EndFrame()
         {
@@ -321,6 +325,59 @@ namespace EngineNS.Graphics.Pipeline
                 .TrimEnd('/', '\\');
             System.IO.Directory.CreateDirectory(directory);
             return directory;
+        }
+        /// <summary>
+        /// 用 RenderDoc UI 打开一个 .rdc。不要走 renderdoc.dll 的 LaunchReplayUI:
+        /// 它只在 dll 自身所在目录里找 UI 可执行文件, 而仓库内置的 3rd/native/renderdoc/bin 只有 dll
+        /// 没有 qrenderdoc.exe, 于是静默返回 0(native 侧只写 trace, 托管侧完全无感),
+        /// 表现就是"抓帧成功但什么都不弹"。这里按 内置目录 -> 系统安装 -> .rdc 文件关联 依次找 UI。
+        /// </summary>
+        public static bool OpenRenderDocUI(TtEngine engine, string absRdcFile)
+        {
+            if (string.IsNullOrEmpty(absRdcFile) || !System.IO.File.Exists(absRdcFile))
+                return false;
+#if PWindow
+            var candidates = new List<string>();
+            var renderDocDll = GetRenderDocPath(engine);
+            if (!string.IsNullOrEmpty(renderDocDll))
+            {
+                var dir = System.IO.Path.GetDirectoryName(renderDocDll);
+                if (!string.IsNullOrEmpty(dir))
+                    candidates.Add(System.IO.Path.Combine(dir, "qrenderdoc.exe"));
+            }
+            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            if (!string.IsNullOrEmpty(programFiles))
+                candidates.Add(System.IO.Path.Combine(programFiles, "RenderDoc", "qrenderdoc.exe"));
+            foreach (var exe in candidates)
+            {
+                if (!System.IO.File.Exists(exe))
+                    continue;
+                try
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo(exe);
+                    psi.ArgumentList.Add(absRdcFile);
+                    System.Diagnostics.Process.Start(psi);
+                    return true;
+                }
+                catch (System.Exception e)
+                {
+                    Profiler.Log.WriteException(e);
+                }
+            }
+            // 兜底: 交给 .rdc 的默认打开方式(装过 RenderDoc 一般就有文件关联)
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(absRdcFile) { UseShellExecute = true });
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Profiler.Log.WriteException(e);
+            }
+#endif
+            Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning,
+                $"RenderDoc: 无法自动打开 {absRdcFile}，请手动用 RenderDoc 打开。");
+            return false;
         }
         /// <summary>
         /// SetSDKVersion 的 SDKPath 只按 process exe 目录解析(实测传绝对路径会返回 S_OK，但随后

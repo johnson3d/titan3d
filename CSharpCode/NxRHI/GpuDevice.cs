@@ -136,9 +136,10 @@ namespace EngineNS.NxRHI
             if (caps.IsSupportSSBO_VS)
             {
                 GlobalEnvDefines.AddDefine("HW_VS_STRUCTUREBUFFER", "1");
-                if (engine.Config.Feature_UseRVT)
+                if (engine.Config.Feature_UseSVT)
                 {
-                    GlobalEnvDefines.AddDefine("FEATURE_USE_RVT", "1");
+                    // SVT 采样依赖 VS 里的 StructuredBuffer<SvtDesc> 下标访问
+                    GlobalEnvDefines.AddDefine("FEATURE_USE_SVT", "1");
                 }
             }
             if (RhiType == ERhiType.RHI_VK)
@@ -154,6 +155,9 @@ namespace EngineNS.NxRHI
                 GlobalEnvDefines.AddDefine("USE_OCTAHEDRON_NORMAL", "0");
             }
             mGlobalEnvHash = Hash160.CreateHash160(GlobalEnvDefines.ToString());
+            // 诊断: 宏是否真的注入了 (SVT 采样分支的唯一开关, 没注入 shader 会静默走 plain 直采)
+            Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(ELogTag.Info,
+                $"ShaderGlobalEnv: svt={engine.Config.Feature_UseSVT} ssboVs={caps.IsSupportSSBO_VS} rhi={RhiType} defines=[{GlobalEnvDefines.ToString()}]");
         }
         public void BeginFrame()
         {

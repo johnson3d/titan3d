@@ -215,7 +215,15 @@ v1 实现 `TtProcTransport`（`Process` + `RedirectStandardInput/Output/Error` +
 | `ExeCmd=SaveAsLastest` | **不动**。注意 AndroidBuild 面板的 "Cook" 阶段实际跑的是 `ExeCmd=SaveAsLastest`（`TtAndroidBuildCommandLine.Cook` 生成，测试有断言），它会回写源文件，与 cook 红线相反 —— 下沉 Driver 时不要顺手改掉 |
 | 编辑器内右键直接 in-process cook | 收口到 CookManager 提交（本机 worker）。不保留"worker 起不来就在编辑器进程内跑"的 fallback，维持单一语义；worker 启动失败就明确报错 |
 | `TitanCMD ExeCmd=TextureToRawSource` | **新增**，把老格式 `.srv`（`PngMips`/`DxtMips`/`HdrMips`）就地升级为 `RawSource` 并顺带 cook。**不经过 `TtCookDriver`**：它只扫 `*.srv.ameta`，而迁移正需要覆盖没有 ameta 的孤儿资产（见 `TitanCMD.md`） |
+| `TitanCMD ExeCmd=svtile` | **新增**，把 cooked `.dxt` 的 BC 块按 tile 转录成 `cache/cookedassets/svtile/{AssetId:N}.svtile`，供统一 SVT 运行期按页读取（读走 `TtRes2Memory`，打包后的资产也读得到；写盘前后夹 `OnBefore/AfterWriteFile` 失效 F2M 缓存）。只转录不重压；参数/格式变化靠 `IsSvtileValid` 自动失效（详见 `TitanCMD.md`） |
 | `TtAndroidBuildPanel` 的 CookFirst | 后续（M3 后）可改走 CookManager 以获得细进度与错误隔离；v1 不动 |
+
+**纹理 cook 与 SVT 的联动**：`TtTextureCookManager.CookRuleVersion` 已升到 3
+（切片依赖 cooked desc 的 `MipSizes` / `BlockDimenstions` / `BlockSize`），
+指纹变化的 `.srv` 会自动重 cook，随后重跑 `svtile` 即可刷新 tile 产物；
+`.svtile` 不是 `TtCookDriver` 的一等资产类型，只由 `svtile` 命令生成（或在
+代码里对 `TtSvtPool.AddTexture` 登记静态成员时按需补 cook）。现役地形成员
+都是动态成员，页数据直接从源纹理 GPU 拷贝，不产生 `.svtile`。
 
 ## 代码落点
 

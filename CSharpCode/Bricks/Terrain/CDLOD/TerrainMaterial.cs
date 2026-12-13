@@ -244,130 +244,137 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         {
             Cleanup();
 
-            var rc = TtEngine.Instance.GfxDevice.RenderContext;
             if (MaterialIdArray.Count == 0)
                 return false;
-            // 整个贴图数组的尺寸 / mip 数以下标 0 为基准, 后面尺寸不符的 slice 会被跳过
+            // 整个贴图数组的尺寸 / 格式 / mip 数以下标 0 的 cook 产物为基准;
+            // 旧实现硬编码 BC1, 与资产实际 cook 格式不符时整片跳过, 地形错贴图也查不出来 (plan P3 缺陷④)。
+            var diffuseNames = new List<RName>(MaterialIdArray.Count);
+            for (int i = 0; i < MaterialIdArray.Count; i++)
             {
-                var txDesc = NxRHI.TtTextureHelper.LoadPictureDesc(GetEffectiveTexDiffuse(0));
+                diffuseNames.Add(GetEffectiveTexDiffuse(i));
+            }
+            BuildTextureArray(cmd, "Diffuse", diffuseNames, out DiffuseTextureArray, out DiffuseTextureArraySRV);
 
-                var desc = new NxRHI.FTextureDesc();
-                desc.SetDefault();
-                if (TtEngine.Instance.CurrentPlatform == EPlatformType.PLTF_Windows)
-                {
-                    desc.Format = EPixelFormat.PXF_BC1_UNORM;
-                }
-                //desc.Format = EPixelFormat.PXF_B8G8R8A8_UNORM;
-                desc.Width = (uint)txDesc.Width;
-                desc.Height = (uint)txDesc.Height;
-                //desc.MipLevels = (uint)txDesc.MipLevel + 1;
-                desc.MipLevels = (uint)txDesc.MipLevel;
-                desc.ArraySize = (uint)MaterialIdArray.Count;
-
-                DiffuseTextureArray = TtEngine.Instance.GfxDevice.RenderContext.CreateTexture(in desc);
-                var srvDesc = new NxRHI.FSrvDesc();
-                srvDesc.SetTexture2DArray();
-                srvDesc.Format = desc.Format;
-                srvDesc.Texture2DArray.ArraySize = desc.ArraySize;
-                srvDesc.Texture2DArray.FirstArraySlice = 0;
-                srvDesc.Texture2DArray.MipLevels = desc.MipLevels;
-                srvDesc.Texture2DArray.MostDetailedMip = 0;
-                DiffuseTextureArraySRV = TtEngine.Instance.GfxDevice.RenderContext.CreateSRV(DiffuseTextureArray, in srvDesc);
-
-                for (int i = 0; i < MaterialIdArray.Count; i++)
-                {
-                    var mipDatas = NxRHI.TtSrView.LoadPixelMipLevels(GetEffectiveTexDiffuse(i), 0, txDesc);
-                    if (txDesc.Width != desc.Width || txDesc.Height != desc.Height || mipDatas.Length != desc.m_MipLevels)
-                    {
-                        continue;
-                    }
-                    //System.Diagnostics.Debug.Assert(txDesc.Format == desc.Format);
-                    for (int j = 0; j < desc.m_MipLevels; j++)
-                    {
-                        var subRes = DiffuseTextureArray.mCoreObject.GetSubResource((uint)j, (uint)i, 0);
-                        var fp = new NxRHI.FSubResourceFootPrint();
-                        fp.SetDefault();
-                        fp.Format = desc.Format;
-                        fp.Width = (uint)txDesc.MipSizes[j].X;
-                        fp.Height = (uint)txDesc.MipSizes[j].Y;
-                        fp.Depth = 1;
-                        //fp.RowPitch = (uint)txDesc.MipSizes[j].Z;
-                        if (txDesc.BlockSize == 0)
-                        {
-                            fp.RowPitch = (uint)txDesc.MipSizes[(int)j].Z;
-                        }
-                        else
-                        {
-                            var blockWidth = txDesc.BlockDimenstions[(int)j].X;
-                            fp.RowPitch = (uint)(blockWidth * txDesc.BlockSize);
-                        }
-                        fp.TotalSize = mipDatas[j].Size;
-                        DiffuseTextureArray.UpdateGpuData(cmd, subRes, mipDatas[j].DataPointer, &fp);
-                    }
-                }
+            // 法线层: 下标 0 没有法线就整组不建 (沿用旧行为)
+            var normalNames = new List<RName>(MaterialIdArray.Count);
+            for (int i = 0; i < MaterialIdArray.Count; i++)
+            {
+                normalNames.Add(GetEffectiveTexNormal(i));
+            }
+            if (normalNames.Count > 0 && normalNames[0] != null)
+            {
+                BuildTextureArray(cmd, "Normal", normalNames, out NormalTextureArray, out NormalTextureArraySRV);
             }
 
-            var dftNormal = GetEffectiveTexNormal(0);
-            if (dftNormal != null)
+            return DiffuseTextureArray != null;
+        }
+
+        /// <summary>
+        /// 按"实际 cook 产物"建纹理数组并逐层上传。格式取层 0 的 Desc (不再硬编码 BC1);
+        /// 尺寸/格式/mip 数与基准不符的层跳过并告警。
+        /// </summary>
+        private static unsafe void BuildTextureArray(NxRHI.ICommandList cmd, string role, List<RName> names,
+            out NxRHI.TtTexture array, out NxRHI.TtSrView srv)
+        {
+            array = null;
+            srv = null;
+            if (names == null || names.Count == 0)
+                return;
+            var arrayDesc = NxRHI.TtTextureCookManager.LoadEffectivePictureDesc(names[0]);
+            if (arrayDesc == null || arrayDesc.MipLevel <= 0)
             {
-                var txDesc = NxRHI.TtTextureHelper.LoadPictureDesc(dftNormal);
-
-                var desc = new NxRHI.FTextureDesc();
-                desc.SetDefault();
-                if (TtEngine.Instance.CurrentPlatform == EPlatformType.PLTF_Windows)
-                {
-                    desc.Format = EPixelFormat.PXF_BC1_UNORM;
-                }
-                //desc.Format = EPixelFormat.PXF_B8G8R8A8_UNORM;
-                desc.Width = (uint)txDesc.Width;
-                desc.Height = (uint)txDesc.Height;
-                desc.MipLevels = (uint)txDesc.MipLevel;
-                desc.ArraySize = (uint)MaterialIdArray.Count;
-
-                NormalTextureArray = TtEngine.Instance.GfxDevice.RenderContext.CreateTexture(in desc);
-                var srvDesc = new NxRHI.FSrvDesc();
-                srvDesc.SetTexture2DArray();
-                srvDesc.Format = desc.Format;
-                srvDesc.Texture2DArray.ArraySize = desc.ArraySize;
-                srvDesc.Texture2DArray.FirstArraySlice = 0;
-                srvDesc.Texture2DArray.MipLevels = desc.MipLevels;
-                srvDesc.Texture2DArray.MostDetailedMip = 0;
-                NormalTextureArraySRV = TtEngine.Instance.GfxDevice.RenderContext.CreateSRV(NormalTextureArray, in srvDesc);
-
-                for (int i = 0; i < MaterialIdArray.Count; i++)
-                {
-                    //var mipDatas = NxRHI.USrView.LoadImageLevels(MaterialIdArray[i].TexNormal, 0, ref txDesc);
-                    var mipDatas = NxRHI.TtSrView.LoadPixelMipLevels(GetEffectiveTexNormal(i), 0, txDesc);
-                    if (txDesc.Width != desc.Width || txDesc.Height != desc.Height || mipDatas.Length != desc.m_MipLevels)
-                    {
-                        continue;
-                    }
-                    //System.Diagnostics.Debug.Assert(txDesc.Format == desc.Format);
-                    for (int j = 0; j < desc.m_MipLevels; j++)
-                    {
-                        var subRes = NormalTextureArray.mCoreObject.GetSubResource((uint)j, (uint)i, 0);
-
-                        var fp = new NxRHI.FSubResourceFootPrint();
-                        fp.SetDefault();
-                        fp.Format = desc.Format;
-                        fp.Width = (uint)txDesc.MipSizes[j].X;
-                        fp.Height = (uint)txDesc.MipSizes[j].Y;
-                        fp.Depth = 1;
-                        if (txDesc.BlockSize == 0)
-                        {
-                            fp.RowPitch = (uint)txDesc.MipSizes[(int)j].Z;
-                        }
-                        else
-                        {
-                            var blockWidth = txDesc.BlockDimenstions[(int)j].X;
-                            fp.RowPitch = (uint)(blockWidth * txDesc.BlockSize);
-                        }
-                        fp.TotalSize = mipDatas[j].Size;
-                        NormalTextureArray.UpdateGpuData(cmd, subRes, mipDatas[j].DataPointer, &fp);
-                    }
-                }
+                Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning,
+                    $"TerrainMaterial.{role}: resolve picture desc failed, layer0={names[0]}");
+                return;
             }
 
+            var rc = TtEngine.Instance.GfxDevice.RenderContext;
+            var desc = new NxRHI.FTextureDesc();
+            desc.SetDefault();
+            desc.Format = arrayDesc.Format;
+            desc.Width = (uint)arrayDesc.Width;
+            desc.Height = (uint)arrayDesc.Height;
+            desc.MipLevels = (uint)arrayDesc.MipLevel;
+            desc.ArraySize = (uint)names.Count;
+
+            array = rc.CreateTexture(in desc);
+            var srvDesc = new NxRHI.FSrvDesc();
+            srvDesc.SetTexture2DArray();
+            srvDesc.Format = desc.Format;
+            srvDesc.Texture2DArray.ArraySize = desc.ArraySize;
+            srvDesc.Texture2DArray.FirstArraySlice = 0;
+            srvDesc.Texture2DArray.MipLevels = desc.MipLevels;
+            srvDesc.Texture2DArray.MostDetailedMip = 0;
+            srv = rc.CreateSRV(array, in srvDesc);
+
+            for (int i = 0; i < names.Count; i++)
+            {
+                if (UploadArraySlice(cmd, array, i, names[i], arrayDesc, out var message) == false)
+                {
+                    Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning,
+                        $"TerrainMaterial.{role}[{i}] {names[i]} -> {message}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 把第 slice 层的贴图上传进纹理数组。返回 false 表示该层与数组基准不一致 (已给出原因)。
+        /// </summary>
+        private static unsafe bool UploadArraySlice(NxRHI.ICommandList cmd, NxRHI.TtTexture texArray, int slice, RName rn,
+            TtPicDesc arrayDesc, out string message)
+        {
+            message = null;
+            if (rn == null)
+            {
+                message = "texture name is null";
+                return false;
+            }
+            var sliceDesc = NxRHI.TtTextureCookManager.LoadEffectivePictureDesc(rn);
+            if (sliceDesc == null)
+            {
+                message = "picture desc load failed";
+                return false;
+            }
+            if (sliceDesc.Width != arrayDesc.Width || sliceDesc.Height != arrayDesc.Height ||
+                sliceDesc.MipLevel != arrayDesc.MipLevel || sliceDesc.Format != arrayDesc.Format)
+            {
+                message = $"mismatch {sliceDesc.Width}x{sliceDesc.Height} mip={sliceDesc.MipLevel} fmt={sliceDesc.Format}, " +
+                          $"array {arrayDesc.Width}x{arrayDesc.Height} mip={arrayDesc.MipLevel} fmt={arrayDesc.Format}";
+                return false;
+            }
+            if (arrayDesc.MipSizes.Count < arrayDesc.MipLevel ||
+                (arrayDesc.BlockSize != 0 && arrayDesc.BlockDimenstions.Count < arrayDesc.MipLevel))
+            {
+                message = "mip size table incomplete";
+                return false;
+            }
+            var mipDatas = NxRHI.TtSrView.LoadPixelMipLevels(rn, 0, sliceDesc);
+            if (mipDatas == null || mipDatas.Length < arrayDesc.MipLevel)
+            {
+                message = "mip data unavailable";
+                return false;
+            }
+
+            for (int j = 0; j < arrayDesc.MipLevel; j++)
+            {
+                var subRes = texArray.mCoreObject.GetSubResource((uint)j, (uint)slice, 0);
+                var fp = new NxRHI.FSubResourceFootPrint();
+                fp.SetDefault();
+                fp.Format = arrayDesc.Format;
+                fp.Width = (uint)arrayDesc.MipSizes[j].X;
+                fp.Height = (uint)arrayDesc.MipSizes[j].Y;
+                fp.Depth = 1;
+                if (arrayDesc.BlockSize == 0)
+                {
+                    fp.RowPitch = (uint)arrayDesc.MipSizes[j].Z;
+                }
+                else
+                {
+                    fp.RowPitch = (uint)(arrayDesc.BlockDimenstions[j].X * arrayDesc.BlockSize);
+                }
+                fp.TotalSize = mipDatas[j].Size;
+                texArray.UpdateGpuData(cmd, subRes, mipDatas[j].DataPointer, &fp);
+            }
             return true;
         }
     }

@@ -202,10 +202,13 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
 
             foreach (var i in this.ParentGraph.Nodes)
             {
+                // SVT_Sample 不接 uv 时默认用 input.vUV (见 SvtSampleNode.GetNoneLinkedParameterExp),
+                // 同样依赖 USE_VS_UV/USE_PS_UV, 所以和 Sample2D 一样请求 UV 流
                 if (i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleLevel2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.Sample2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArrayLevel2DNode) ||
-                    i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArray2DNode))
+                    i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArray2DNode) ||
+                    i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SvtSampleNode))
                 {
                     if (result.Contains(EngineNS.NxRHI.EVertexStreamType.VST_UV) == false)
                         result.Add(EngineNS.NxRHI.EVertexStreamType.VST_UV);
@@ -235,7 +238,8 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                 if (i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleLevel2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.Sample2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArrayLevel2DNode) ||
-                    i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArray2DNode))
+                    i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArray2DNode) ||
+                    i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SvtSampleNode))
                 {
                     if (result.Contains(Graphics.Pipeline.Shader.EPixelShaderInput.PST_UV) == false)
                         result.Add(Graphics.Pipeline.Shader.EPixelShaderInput.PST_UV);

@@ -1072,7 +1072,7 @@ namespace EngineNS.Editor
             return sb.ToString();
         }
 
-        // ---------- rvt_layer_probe ----------
+        // ---------- rvt_layer_probe (RVT 已删除, 仅保留占位) ----------
 
         static float HalfToFloat(ushort h)
         {
@@ -1099,9 +1099,8 @@ namespace EngineNS.Editor
         }
 
         /// <summary>
-        /// 回读 GPU 上 HeightmapRVT atlas 中指定 level 的那一层, 与 CPU 侧 SourceHeightMap
-        /// 的 min/max 对比。GPU 层为空/全 0 而 CPU 有高度 => atlas copy 链丢失;
-        /// 两者一致 => 问题在采样/槽表/解码链。
+        /// 旧的 RVT atlas 回读探针。RVT 路径已在 P5 收口时删除,
+        /// 现在只做地形/level 存在性检查并返回迁移提示。
         /// </summary>
         static string ToolRvtLayerProbe(JsonElement args)
         {
@@ -1133,92 +1132,9 @@ namespace EngineNS.Editor
             if (level?.LevelData == null)
                 return $"level ({levelX},{levelZ}) has no LevelData";
 
-            var srv = level.LevelData.HeightMapSRV;
-            var rvt = srv?.Rvt;
-            if (rvt == null)
-                return "HeightMapSRV has no RVT registration (never RegRVT'd)";
-            if (rvt.Slot == null)
-                return $"rvt UniqueTexID={rvt.UniqueTexID} has NO slot (currently inactive)";
-            var atlas = terrain.Terrain.HeightmapRVT.TextureSlotAllocator.TextureArray;
-            if (atlas == null)
-                return "atlas TextureArray is null";
-
-            int arrayIndex = (int)rvt.Slot.ArrayIndex;
-            uint mipLevels = (uint)terrain.Terrain.HeightmapRVT.TextureSlotAllocator.TexDesc.MipLevels;
-            uint subResource = (uint)arrayIndex * mipLevels;
-
-            float gpuMin = float.MaxValue, gpuMax = float.MinValue;
-            string probeError = null;
-            err = RunOnMainAndWait(() =>
-            {
-                try
-                {
-                    var blob = new Support.TtBlobObject();
-                    if (NxRHI.TtSrView.FetchTextureSubresource(atlas.mCoreObject, (int)subResource, blob, out var fp) == false)
-                    {
-                        probeError = "FetchTextureSubresource failed";
-                        return;
-                    }
-                    unsafe
-                    {
-                        var pData = (byte*)blob.DataPointer;
-                        uint rowPitch = fp.RowPitch;
-                        pData += sizeof(uint) + sizeof(uint);
-                        int w = (int)fp.Width;
-                        int h = (int)fp.Height;
-                        for (int y = 0; y < h; y++)
-                        {
-                            ushort* row = (ushort*)(pData + (long)y * rowPitch);
-                            for (int xx = 0; xx < w; xx++)
-                            {
-                                float v = HalfToFloat(row[xx]);
-                                if (v < gpuMin) gpuMin = v;
-                                if (v > gpuMax) gpuMax = v;
-                            }
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    probeError = ex.Message;
-                }
-            });
-            if (err != null)
-                return $"probe failed: {err}";
-            if (probeError != null)
-                return $"probe failed: {probeError}";
-
-            var buf = level.LevelData.SourceHeightMap;
-            float cpuMin = float.MaxValue, cpuMax = float.MinValue;
-            for (int y = 0; y < buf.Height; y++)
-                for (int xx = 0; xx < buf.Width; xx++)
-                {
-                    float v = buf.GetPixel<float>(xx, y);
-                    if (v < cpuMin) cpuMin = v;
-                    if (v > cpuMax) cpuMax = v;
-                }
-
-            // 诊断槽表维护链 (仅 CPU 侧, 不做 GPU 回读 —— DYNAMIC buffer CreateReadable 会崩进程)
-            string slotInfo = null;
-            RunOnMainAndWait(() =>
-            {
-                var slotBuf = terrain.Terrain.HeightmapRVT.TextureSlotBuffer;
-                int n = (int)System.Math.Min(slotBuf.DataArray.Count, 8u);
-                var sb = new System.Text.StringBuilder();
-                sb.Append($"gpuBuffer={(slotBuf.GpuBuffer != null ? "OK" : "NULL")} srv={(slotBuf.Srv != null ? "OK" : "NULL")} cap={slotBuf.DataArray.Count}");
-                for (int i = 0; i < n; i++)
-                    sb.Append($" [{i}]={slotBuf.DataArray[i]}");
-                slotInfo = sb.ToString();
-            });
-
-            string verdict;
-            if (gpuMax < 0.001f && cpuMax > 0.5f)
-                verdict = "GPU ATLAS LAYER IS EMPTY while CPU has heights => atlas copy chain lost the data (upload timing or copy source)";
-            else if (Math.Abs(gpuMax - cpuMax) < 0.1f)
-                verdict = "GPU atlas layer matches CPU data => sampling/slot/decode chain is the suspect";
-            else
-                verdict = $"GPU atlas differs from CPU => stale atlas content";
-            return $"level({levelX},{levelZ}) slot={arrayIndex} texID={rvt.UniqueTexID} gpu[min={gpuMin:0.###},max={gpuMax:0.###}] cpu[min={cpuMin:0.###},max={cpuMax:0.###}] :: {verdict} | {slotInfo}";
+            // RVT atlas/slot 已随 RVT 路径删除; SVT 侧看 TtEngine.Instance.SvtManager.GetPoolStatLine()
+            // 或日志里的 "SvtFeedback:" 统计行诊断。
+            return $"level({levelX},{levelZ}) RVT path removed in P5: check TtSvtManager.GetPoolStatLine() or the SvtFeedback log line";
         }
 
         // ---------- plugin_tool ----------

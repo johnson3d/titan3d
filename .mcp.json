@@ -10,12 +10,12 @@
       "cwd": "."
     },
     "renderdoc": {
-      "command": "py",
+      "command": "3rd/native/renderdoc/python/python.exe",
       "args": [
-        "-3.13",
         "-m",
         "renderdoc_mcp"
-      ]
+      ],
+      "cwd": "."
     }
   }
 }
