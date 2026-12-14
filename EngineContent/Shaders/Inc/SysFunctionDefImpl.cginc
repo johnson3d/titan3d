@@ -64,3 +64,22 @@ FVSInstanceData GetInstanceData(VS_MODIFIER input)
 	return result;
 }
 #endif
+
+#if !defined(Def_GetInstanceExtraUint)
+uint GetInstanceExtraUint(FVSInstanceData inst, uint index)
+{
+	return 0u;
+}
+float2 GetInstanceExtraFloat2(FVSInstanceData inst, uint index)
+{
+	return (float2)0;
+}
+float3 GetInstanceExtraFloat3(FVSInstanceData inst, uint index)
+{
+	return (float3)0;
+}
+float4 GetInstanceExtraFloat4(FVSInstanceData inst, uint index)
+{
+	return (float4)0;
+}
+#endif

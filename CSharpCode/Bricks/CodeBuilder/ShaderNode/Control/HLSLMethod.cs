@@ -65,6 +65,30 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
             a = 0f;
             return new Vector4();
         }
+        // ---- 已知 texId 时的 SVT 采样入口 ----
+        // 调的是同一个 HLSL 函数 (SVT_Sample/SVT_SampleAndRequest 的首参本来就是 uint),
+        // 区别只在 C# 占位签名的类型: 这里的 texture 是 uint, 材质图上可以直接接任意 uint 源
+        // (常量 / cbPerMaterial 扩展数据 / 查表结果), 不需要先挂一个 Texture2D 资产节点。
+        [Rtti.Meta("")]
+        [TtMaterialShader(Name = "SVT_SampleTexId", Include = "@Engine/Shaders/Bricks/VirtualTexture/SvtCommon.cginc")]
+        [UserCallNode(CallNodeType = typeof(SvtSampleTexIdNode))]
+        [ContextMenu("SVT_SampleTexId", "Texture\\SVT_SampleTexId", TtMaterialGraph.MaterialEditorKeyword)]
+        public static Vector4 SVT_SampleTexId(uint texture, Vector2 uv, out Vector3 rgb, out float a)
+        {
+            rgb = new Vector3();
+            a = 0f;
+            return new Vector4();
+        }
+        [Rtti.Meta("")]
+        [TtMaterialShader(Name = "SVT_SampleAndRequestTexId", Include = "@Engine/Shaders/Bricks/VirtualTexture/SvtCommon.cginc")]
+        [UserCallNode(CallNodeType = typeof(SvtSampleTexIdNode))]
+        [ContextMenu("SVT_SampleAndRequestTexId", "Texture\\SVT_SampleAndRequestTexId", TtMaterialGraph.MaterialEditorKeyword)]
+        public static Vector4 SVT_SampleAndRequestTexId(uint texture, Vector2 uv, out Vector3 rgb, out float a)
+        {
+            rgb = new Vector3();
+            a = 0f;
+            return new Vector4();
+        }
         [Rtti.Meta("")]
         [TtMaterialShader(Name = "Sample2DBias")]
         [UserCallNode(CallNodeType = typeof(Sample2DBiasNode))]

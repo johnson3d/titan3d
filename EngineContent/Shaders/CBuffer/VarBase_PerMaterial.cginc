@@ -12,6 +12,9 @@ cbuffer cbPerMaterial DX_BIND_B(2)
 
 	#include "MaterialVar"
 
+	// 材质扩展数据: (x = 起始 uint 下标, y = uint 个数), 指向 MaterialExtraDataTable
+	uint4 MaterialExtraData;
+
 };
 
 #endif

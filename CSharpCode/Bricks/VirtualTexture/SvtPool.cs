@@ -1015,8 +1015,20 @@ namespace EngineNS.Bricks.VirtualTexture
         }
 
         /// <summary>
-        /// 把单个成员 ForceResidentMips 范围内的页一次性灌满 (不走每帧预算)。
-        /// 动态成员首帧用: 地形一开就满驻留, 避免画面出现一大片缺页洋红。
+        /// 尾部粗 mip 常驻的页数上限: 页数 ≤ 这个值的层级整层灌满。
+        /// 取 16 → 覆盖 4x4 网格及更粗的层级 (对 1024 纹理就是 mip3..5 共 6 页)。
+        /// </summary>
+        public const int TailResidentMaxPages = 16;
+
+        /// <summary>
+        /// 把单个成员的常驻页一次性灌满 (不走每帧预算)。
+        /// 两部分:
+        ///   · ForceResidentMips 从 mip0 起的细 mip (动态成员首帧防缺页);
+        ///   · 尾部粗 mip (页数 ≤ TailResidentMaxPages)。
+        /// 尾部是必需的: shader 缺页时只往更粗 mip 上溯 (SVT_SampleMipOrPool 的 hitMip++),
+        /// 走到 MipCount-1 还没页就返回洋红 SVT_MISS_COLOR; 而 feedback 只请求 mip0,
+        /// 粗 mip 的页永远没人请求。只常驻 mip0 时, 任何 mip>=1 的像素 (球体轮廓/
+        /// 极点/掠射面) 都会永久卡在洋红 —— 这不是 texId 的问题, 而是上溯链没有锚点。
         /// </summary>
         public int PreloadMember(TtSvtTexture tex)
         {
@@ -1028,24 +1040,47 @@ namespace EngineNS.Bricks.VirtualTexture
                 var cmd = tsCmd.CmdList;
                 var mips = Math.Min((int)tex.ForceResidentMips, tex.MipCount);
                 for (int mip = 0; mip < mips; mip++)
-                {
-                    var gw = tex.GridW(mip);
-                    var gh = tex.GridH(mip);
-                    for (int y = 0; y < gh; y++)
-                    {
-                        for (int x = 0; x < gw; x++)
-                        {
-                            if (EnsurePage(cmd, tex, mip, x, y, false))
-                                count++;
-                        }
-                    }
-                }
+                    count += FillMip(cmd, tex, mip);
+                count += FillTailMips(cmd, tex, mips);
                 Owner.FlushPageTable(cmd);
             }
             return count;
         }
 
-        /// <summary>启动期把 ForceResidentMips 指定的粗 mip 全量常驻 (远距离/首帧回落用)。</summary>
+        /// <summary>把单个 mip 的整层页灌满, 返回实际上传的页数</summary>
+        int FillMip(NxRHI.ICommandList cmd, TtSvtTexture tex, int mip)
+        {
+            var count = 0;
+            var gw = tex.GridW(mip);
+            var gh = tex.GridH(mip);
+            for (int y = 0; y < gh; y++)
+            {
+                for (int x = 0; x < gw; x++)
+                {
+                    if (EnsurePage(cmd, tex, mip, x, y, false))
+                        count++;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// 从最粗一级往上常驻页数很少的 mip, 直到某层页数超过上限。
+        /// startMip 之前的层级已由 ForceResidentMips 处理, 这里只补尾部, 不重复灌。
+        /// </summary>
+        int FillTailMips(NxRHI.ICommandList cmd, TtSvtTexture tex, int startMip)
+        {
+            var count = 0;
+            for (int mip = tex.MipCount - 1; mip >= startMip; mip--)
+            {
+                if (tex.GridW(mip) * tex.GridH(mip) > TailResidentMaxPages)
+                    break;
+                count += FillMip(cmd, tex, mip);
+            }
+            return count;
+        }
+
+        /// <summary>启动期把所有成员的常驻页全量灌满 (ForceResidentMips + 尾部粗 mip)</summary>
         public int PreloadForcedMips()
         {
             if (IsReady == false)
@@ -1056,19 +1091,10 @@ namespace EngineNS.Bricks.VirtualTexture
                 var cmd = tsCmd.CmdList;
                 foreach (var tex in mTextures)
                 {
-                    for (int mip = 0; mip < tex.ForceResidentMips; mip++)
-                    {
-                        var gw = tex.GridW(mip);
-                        var gh = tex.GridH(mip);
-                        for (int y = 0; y < gh; y++)
-                        {
-                            for (int x = 0; x < gw; x++)
-                            {
-                                if (EnsurePage(cmd, tex, mip, x, y, false))
-                                    count++;
-                            }
-                        }
-                    }
+                    var mips = Math.Min((int)tex.ForceResidentMips, tex.MipCount);
+                    for (int mip = 0; mip < mips; mip++)
+                        count += FillMip(cmd, tex, mip);
+                    count += FillTailMips(cmd, tex, mips);
                 }
                 Owner.FlushPageTable(cmd);
             }

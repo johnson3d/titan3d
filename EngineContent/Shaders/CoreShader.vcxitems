@@ -90,6 +90,7 @@
     <None Include="$(MSBuildThisFileDirectory)Inc\SystemEnumDefine.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Inc\VertexLayout.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Material\TestMaterial.mtl" />
+    <None Include="$(MSBuildThisFileDirectory)Material\MaterialExtraData.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Modifier\GridUVModifier.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Modifier\InstancingModifier.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Modifier\MeshletModifier.cginc" />

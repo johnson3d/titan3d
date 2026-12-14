@@ -236,6 +236,7 @@ namespace EngineNS.Graphics.Mesh.Modifier
             if (DrawArgsOffsetDict.TryGetValue(key, out drawArgs))
             {
                 drawcall.BindSRV(TtNameTable.VSInstanceDataArray, CullingBuffer.Srv);//mdf.InstanceBuffers.InstanceBuffer.Srv);// 
+                drawcall.BindSRV(TtNameTable.VSInstanceExtraData, mdf.InstanceBuffers.ExtraDataBuffer.Srv);
                 drawcall.BindIndirectDrawArgsView(DrawArgsBuffer.Iav, drawArgs.Offset * sizeof(int));
                 //if (bIndirect)
                 //    drawcall.BindIndirectDrawArgsView(DrawArgsBuffer.Iav, drawArgs.Offset * sizeof(int));
@@ -246,16 +247,28 @@ namespace EngineNS.Graphics.Mesh.Modifier
     }
     public class TtInstanceBufferSSBO : IDisposable
     {
+        /// <summary>
+        /// 每个 instance 的扩展数据预算 (uint 个数)。只影响初始容量, 实际用量超出后
+        /// 由 TtCpu2GpuBuffer.Flush2GPU 自动扩容, 不影响正确性。
+        /// </summary>
+        public const int ExtraDataBudgetPerInstance = 4;
         public Pipeline.TtCpu2GpuBuffer<Pipeline.Shader.FVSInstanceData> InstanceBuffer = new Pipeline.TtCpu2GpuBuffer<Pipeline.Shader.FVSInstanceData>();
+        /// <summary>
+        /// per-instance 扩展数据: instance 里 ExtraData 存的是本 buffer 的 uint 区间。
+        /// 按 raw buffer 创建 (TtCpu2GpuBuffer<uint>), shader 侧必须用 ByteAddressBuffer 读。
+        /// </summary>
+        public Pipeline.TtCpu2GpuBuffer<uint> ExtraDataBuffer = new Pipeline.TtCpu2GpuBuffer<uint>();
         public Pipeline.TtCpu2GpuBuffer<FCullBounding> InstanceBoundingBuffer = null;
 
         public TtInstanceBufferSSBO()
         {
             InstanceBuffer.Initialize(NxRHI.EBufferType.BFT_SRV);
+            ExtraDataBuffer.Initialize(NxRHI.EBufferType.BFT_SRV);
         }
         public void Dispose()
         {
             CoreSDK.DisposeObject(ref InstanceBuffer);
+            CoreSDK.DisposeObject(ref ExtraDataBuffer);
         }
         public int NumOfInstance
         {
@@ -267,6 +280,7 @@ namespace EngineNS.Graphics.Mesh.Modifier
         public unsafe void SetCapacity(TtInstanceModifier mdf, uint nSize, bool useInstanceBounding)
         {
             InstanceBuffer.SetCapacity((int)nSize);
+            ExtraDataBuffer.SetCapacity((int)nSize * ExtraDataBudgetPerInstance);
             if (useInstanceBounding)
             {
                 InstanceBoundingBuffer = new Pipeline.TtCpu2GpuBuffer<FCullBounding>();
@@ -281,8 +295,34 @@ namespace EngineNS.Graphics.Mesh.Modifier
         public void ResetInstance()
         {
             InstanceBuffer.SetSize(0);
+            ExtraDataBuffer.SetSize(0);
             if (InstanceBoundingBuffer != null)
                 InstanceBoundingBuffer.SetSize(0);
+        }
+        /// <summary>
+        /// 推入一个带扩展数据的 instance: extra 追加到 ExtraDataBuffer 末尾,
+        /// 起点回填到 FVSInstanceData.ExtraData, 后续 GPU 剔除只拷 instance 本体,
+        /// 区间仍在同一个 buffer 里, 偏移无需修正。
+        /// </summary>
+        public uint PushInstance(TtInstanceModifier mdf, Pipeline.Shader.FVSInstanceData instance, in FCullBounding bounding, ReadOnlySpan<uint> extra)
+        {
+            if (extra.Length > 0)
+            {
+                var offset = (uint)ExtraDataBuffer.DataArray.Count;
+                unsafe
+                {
+                    fixed (uint* p = extra)
+                    {
+                        ExtraDataBuffer.AppendData(p, extra.Length);
+                    }
+                }
+                instance.SetExtraData(offset, (uint)extra.Length);
+            }
+            else
+            {
+                instance.SetExtraData(0, 0);
+            }
+            return PushInstance(mdf, instance, in bounding);
         }
         public uint PushInstance(TtInstanceModifier mdf, in Pipeline.Shader.FVSInstanceData instance, in FCullBounding bounding)
         {
@@ -300,6 +340,7 @@ namespace EngineNS.Graphics.Mesh.Modifier
         public unsafe void Flush2GPU(NxRHI.ICommandList cmd, TtInstanceModifier mdf)
         {
             InstanceBuffer.Flush2GPU(cmd);
+            ExtraDataBuffer.Flush2GPU(cmd);
             if (InstanceBoundingBuffer != null)
             {
                 InstanceBoundingBuffer.Flush2GPU(cmd);
@@ -320,6 +361,7 @@ namespace EngineNS.Graphics.Mesh.Modifier
             {
                 this.Flush2GPU(cmd, mdf);
                 drawcall.BindSRV(TtNameTable.VSInstanceDataArray, InstanceBuffer.Srv);
+                drawcall.BindSRV(TtNameTable.VSInstanceExtraData, ExtraDataBuffer.Srv);
             }
         }
     }
@@ -415,6 +457,15 @@ namespace EngineNS.Graphics.Mesh.Modifier
         public uint PushInstance(in Pipeline.Shader.FVSInstanceData instance)
         {
             return InstanceBuffers.PushInstance(this, in instance, new FCullBounding());
+        }
+        /// <summary>带 per-instance 扩展数据 (单位: uint)。extra 为空则等价于无扩展数据</summary>
+        public uint PushInstance(in Pipeline.Shader.FVSInstanceData instance, in FCullBounding bounding, ReadOnlySpan<uint> extra)
+        {
+            return InstanceBuffers.PushInstance(this, instance, in bounding, extra);
+        }
+        public uint PushInstance(in Pipeline.Shader.FVSInstanceData instance, ReadOnlySpan<uint> extra)
+        {
+            return InstanceBuffers.PushInstance(this, instance, new FCullBounding(), extra);
         }
         public unsafe void SetInstance(uint index, in Pipeline.Shader.FVSInstanceData instance)
         {

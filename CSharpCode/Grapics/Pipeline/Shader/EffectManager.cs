@@ -467,10 +467,9 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 return compilier.CompileShader(shading.CodeName.Address, "AS_Main", NxRHI.EShaderType.SDT_AmplificationShader,
                     shading, shading.CurrentPermutationId, material, mdfType.SystemType, defines, null, null, TtEngine.Instance.Config.IsDebugShader);
             }, Thread.Async.EAsyncTarget.AsyncIO);
-            if (descAS == null)
-            {
-                this.DescAS = descAS;
-            }
+            // 原来写的是 if (descAS == null) 才赋值, 导致 AS 编译成功后 DescAS 永远停在旧值;
+            // 与下面 MS 的分支语义对齐: 成功即替换, 失败则清空。
+            this.DescAS = descAS;
             
             var descMS = await TtEngine.Instance.EventPoster.Post((state) =>
             {
@@ -553,6 +552,12 @@ namespace EngineNS.Graphics.Pipeline.Shader
             ShaderEffect = rc.CreateShaderEffect(AmplificationShader, MeshShader, VertexShader, PixelShader, hash.ToString());
             if (ShaderEffect == null)
                 return false;
+            // ShaderEffect 换成了新对象, 之前解析出来的 binder 索引全部作废。
+            // TtShaderBinderIndexer.UpdateBindResouce 只在首次绑定时解析(mEffect != null 就 return),
+            // GetTypedBindIndexer 也只在 mBindIndexer == null 时才重建, 所以必须在这里丢弃,
+            // 否则 Compile 之后 cb/SRV 仍按旧 shader 的槽位绑定, 会整体错位。
+            mBindIndexer?.Dispose();
+            mBindIndexer = null;
             ShaderEffect.mCoreObject.BindInputLayout(InputLayout.mCoreObject);
             if (await LinkShaders(this) == false)
                 return false;

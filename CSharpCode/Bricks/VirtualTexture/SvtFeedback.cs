@@ -68,9 +68,10 @@ namespace EngineNS.Bricks.VirtualTexture
     ///   Control[0] : 帧戳 (Reset 每帧 +1, PS 读出来给 stamp 表去重)
     ///   Scratch    : [0] = 计数, 4 + slot*16 起每项 TexId/Mip/PageX/PageY
     ///   OutList    : 与 Scratch 同尺寸, Resolve 拷贝出来供 AsyncFetchGpuData 回读
-    ///   StampTable : R32_UINT Texture2DArray (MaxPageGrid² x MaxTexIds),
-    ///                值 = 最近一次请求它的帧戳; 同帧同页只入列一次, 否则 1080p 一帧
-    ///                就能顶穿 1024 容量。
+    ///   StampTable : R32_UINT Texture2DArray (MaxPageGrid x (MaxPageGrid*PageMipCount) x MaxTexIds),
+    ///                键 = (page.x, page.y + mip * MaxPageGrid, texId), 值 = 最近一次请求它的帧戳;
+    ///                同帧同 (页, mip) 只入列一次, 否则 1080p 一帧就能顶穿 1024 容量。
+    ///                带 mip 维是必需的: 不同 mip 的页坐标会重合, 不带就会把请求互相吞掉。
     ///
     /// 时序 (TtSvtManager.Tick 开头调用):
     ///   1. 先把上一次回读解析出的请求灌回池 (赶在本帧上传预算之前)
@@ -171,7 +172,7 @@ namespace EngineNS.Bricks.VirtualTexture
 
             Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Info,
                 $"SvtFeedback: created scratch={1 + Capacity * EntryUints}u capacity={Capacity} " +
-                $"stamp={TtSvtManager.MaxPageGrid}x{TtSvtManager.MaxPageGrid}x{TtSvtManager.TexIdCapacity}");
+                $"stamp={TtSvtManager.MaxPageGrid}x{TtSvtManager.MaxPageGrid * TtSvtManager.PageMipCount}x{TtSvtManager.TexIdCapacity}");
         }
 
         static unsafe TtGpuBuffer<uint> AllocUintBuffer(uint count, uint* pInit)
@@ -191,7 +192,9 @@ namespace EngineNS.Bricks.VirtualTexture
             desc.BindFlags = NxRHI.EBufferType.BFT_UAV;
             desc.Format = EPixelFormat.PXF_R32_UINT;
             desc.Width = TtSvtManager.MaxPageGrid;
-            desc.Height = TtSvtManager.MaxPageGrid;
+            // 第二维按 mip 摊开: 去重键 = (page.x, page.y + mip * MaxPageGrid, slice),
+            // 与 SvtCommon.cginc 的 SVT_RequestPage 索引方式逐字对应
+            desc.Height = TtSvtManager.MaxPageGrid * TtSvtManager.PageMipCount;
             desc.ArraySize = TtSvtManager.TexIdCapacity;
             desc.MipLevels = 1;
             StampTable = rc.CreateTexture(in desc);

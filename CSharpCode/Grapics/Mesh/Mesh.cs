@@ -578,6 +578,11 @@ namespace EngineNS.Graphics.Mesh
 
                 result.TagObject = node;
 
+                // 材质扩展数据: 必须在 meshMaterial.OnDrawCall 之前 ——
+                // TtMaterialInstance.OnDrawCall 是非虚转发到 ParentMaterial, 那里拿不到实例自己
+                if (meshMaterial != null)
+                    TtEngine.Instance.MaterialExtraDataTable.Bind(meshMaterial, result);
+
                 meshMaterial?.OnDrawCall(this, result, policy);
                 var shading = node.GetPassShading(this);
                 using (new Profiler.TimeScopeHelper(ScopeOnDrawCall))

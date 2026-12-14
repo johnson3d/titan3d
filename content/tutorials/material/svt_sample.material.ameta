@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialAMeta@EngineCore">
-  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="a278310fbd648cda1cb5672e5e179da07dd93d07056a876a26d5101f4039f8a0" />
+      <Path Type="System.String@Unknown" Value="svt_sample.material" />
+    </e_0>
+  </AssetFiles>
   <AssetId Type="System.Guid@Unknown" Value="dc1a09b6-8dae-4d9f-b2f5-53adb34ff5cd" />
   <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/material/svt_sample.material,dc1a09b6-8dae-4d9f-b2f5-53adb34ff5cd" />
   <Description Type="System.String@Unknown" Value="This is a Asset" />

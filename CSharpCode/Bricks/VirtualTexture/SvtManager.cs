@@ -25,7 +25,7 @@ namespace EngineNS.Bricks.VirtualTexture
         public const uint MaxPageGrid = (uint)ESvtConstants.MaxPageGrid;
         public const uint TexIdCapacity = (uint)ESvtConstants.MaxTexIds;
         /// <summary>页表 mip 链长度 = 1 + log2(MaxPageGrid); 32x32 的满链只有 6 级</summary>
-        public const uint PageMipCount = 6;
+        public const uint PageMipCount = (uint)ESvtConstants.PageMipCount;
 
         readonly Dictionary<EPixelFormat, TtSvtPool> mPools = new Dictionary<EPixelFormat, TtSvtPool>();
         /// <summary>族 → 池 (shader 里每族只有一张 Texture2DArray, 同族多池只能后者胜)</summary>
@@ -368,8 +368,13 @@ namespace EngineNS.Bricks.VirtualTexture
                     $"SvtManager: {srvAsset.Name} 登记 SVT 失败: {msg}");
                 return;
             }
+            // 静态成员没有 PreloadMember 调用点 (只有地形动态成员会调), 所以这里必须主动补一次:
+            // 粗 mip 尾部不常驻的话, shader 缺页上溯走到 MipCount-1 仍然没页 → 洋红,
+            // 表现为球体轮廓/极点等 mip>=1 的区域永远缺页 (与 texId 来源无关)。
+            var preload = pool.PreloadMember(tex);
             Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Info,
-                $"SvtManager: +srv texId={tex.TexId} {srvAsset.Name} ({desc.Format} {tex.Width}x{tex.Height} grid={tex.GridW0}x{tex.GridH0})");
+                $"SvtManager: +srv texId={tex.TexId} {srvAsset.Name} ({desc.Format} {tex.Width}x{tex.Height} " +
+                $"grid={tex.GridW0}x{tex.GridH0} mips={tex.MipCount} preload={preload} pages)");
         }
 
         /// <summary>

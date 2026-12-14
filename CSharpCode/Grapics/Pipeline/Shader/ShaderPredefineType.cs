@@ -472,11 +472,29 @@ namespace EngineNS.Graphics.Pipeline.Shader
         public Vector4ui UserData;
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "UserData2")]
         public Vector4ui UserData2;
+
+        /// <summary>
+        /// 扩展数据在 TtInstanceBufferSSBO.ExtraDataBuffer 里的区间:
+        /// X = 起始 uint 下标, Y = uint 个数, ZW 预留。
+        /// Y == 0 表示这个 instance 没有扩展数据, shader 侧 GetInstanceExtra* 一律返回 0。
+        /// 放在末尾且凑成完整 uint4: C# 与 HLSL 两端 struct 大小都是 16 的倍数,
+        /// 不存在末尾补齐差异 (StructuredBuffer 本身只要求 stride 是 4 的倍数)。
+        /// </summary>
+        [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "ExtraData")]
+        public Vector4ui ExtraData;
         public void SetMatrix(in Matrix mat)
         {
             Position = mat.Translation;
             Scale = mat.Scale;
             Quat = mat.Rotation;
+        }
+        /// <summary>写扩展数据位置; length == 0 表示没有扩展数据</summary>
+        public void SetExtraData(uint offset, uint length)
+        {
+            ExtraData.X = offset;
+            ExtraData.Y = length;
+            ExtraData.Z = 0;
+            ExtraData.W = 0;
         }
     };
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 16)]

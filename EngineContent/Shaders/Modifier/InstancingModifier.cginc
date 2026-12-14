@@ -8,6 +8,36 @@ FVSInstanceData GetInstanceData(VS_MODIFIER input)
 	return result;
 }
 #define Def_GetInstanceData
+
+// 每个 instance 的扩展数据(raw buffer): FVSInstanceData.ExtraData.x = 起始 uint 下标, .y = uint 个数
+ByteAddressBuffer VSInstanceExtraData DX_AUTOBIND;
+
+/// 越界 / 无扩展数据 一律返回 0: Load 越界在 DX12 也返回 0, 这里再兜一层
+uint GetInstanceExtraUint(in FVSInstanceData inst, uint index)
+{
+	if (inst.ExtraData.y == 0 || index >= inst.ExtraData.y)
+		return 0u;
+	return VSInstanceExtraData.Load((inst.ExtraData.x + index) * 4u);
+}
+float2 GetInstanceExtraFloat2(in FVSInstanceData inst, uint index)
+{
+	return float2(asfloat(GetInstanceExtraUint(inst, index)),
+		asfloat(GetInstanceExtraUint(inst, index + 1)));
+}
+float3 GetInstanceExtraFloat3(in FVSInstanceData inst, uint index)
+{
+	return float3(asfloat(GetInstanceExtraUint(inst, index)),
+		asfloat(GetInstanceExtraUint(inst, index + 1)),
+		asfloat(GetInstanceExtraUint(inst, index + 2)));
+}
+float4 GetInstanceExtraFloat4(in FVSInstanceData inst, uint index)
+{
+	return float4(asfloat(GetInstanceExtraUint(inst, index)),
+		asfloat(GetInstanceExtraUint(inst, index + 1)),
+		asfloat(GetInstanceExtraUint(inst, index + 2)),
+		asfloat(GetInstanceExtraUint(inst, index + 3)));
+}
+#define Def_GetInstanceExtraUint
 #endif
 
 //#define VS_NO_WorldTransform

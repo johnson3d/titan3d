@@ -62,6 +62,17 @@ namespace EngineNS.Graphics.Pipeline
             DataArray.Add(data);
             return result;
         }
+        /// <summary>
+        /// 批量追加。直接操作 DataArray 不会置 Dirty, 必须经由这里,
+        /// 否则 Flush2GPU 会早退, GPU 端始终看不到追加的那一段。
+        /// </summary>
+        public unsafe void AppendData(T* pData, int count)
+        {
+            if (count <= 0 || pData == null)
+                return;
+            Dirty = true;
+            DataArray.Append(pData, count);
+        }
         public void UpdateData(int index, in T data)
         {
             if (index >= DataArray.Count || index < 0)
@@ -106,7 +117,9 @@ namespace EngineNS.Graphics.Pipeline
             {
                 isRaw = true;
             }
-            if (DataArray.Count >= GpuCapacity)
+            // GpuBuffer == null: 本帧 0 个元素时也要先把资源建出来,
+            // 否则 SRV 一直为 null, 绑定端只能额外判空(而 shader 侧未绑定的 SRV 是 UB)
+            if (GpuBuffer == null || DataArray.Count >= GpuCapacity)
             {
                 CoreSDK.DisposeObject(ref Iav);
                 GpuBuffer?.Dispose();
@@ -121,10 +134,10 @@ namespace EngineNS.Graphics.Pipeline
                 bfDesc.StructureStride = (uint)sizeof(T);
 
                 var initData = new NxRHI.FMappedSubResource();
-                initData.pData = DataArray.UnsafeGetElementAddress(0);
+                initData.pData = DataArray.Count > 0 ? DataArray.UnsafeGetElementAddress(0) : null;
                 initData.RowPitch = (uint)(DataArray.Count * sizeof(T));
 
-                bfDesc.InitData = &initData;
+                bfDesc.InitData = DataArray.Count > 0 ? &initData : null;
                 bfDesc.Type = BufferTypes;
                 //尽量用Default，保证update的时候cmdlist保证顺序，还能提升gpu性能
                 bfDesc.Usage = NxRHI.EGpuUsage.USAGE_DEFAULT;

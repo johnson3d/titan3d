@@ -336,6 +336,8 @@ namespace EngineNS.Graphics.Pipeline
             batch.RenderMesh.UnsafeSetPerMeshCBuffer(mesh.PerMeshCBuffer);
             batch.MdfQueue.InstanceModifier.InstanceBuffers.InstanceBuffer = mdfQueue.InstanceModifier.InstanceBuffers.InstanceBuffer;
             batch.MdfQueue.InstanceModifier.InstanceBuffers.InstanceBoundingBuffer = mdfQueue.InstanceModifier.InstanceBuffers.InstanceBoundingBuffer;
+            // 扩展数据也必须共享: instance 里的 ExtraData 是绝对下标, 且 batch 自己那份从未 flush 过
+            batch.MdfQueue.InstanceModifier.InstanceBuffers.ExtraDataBuffer = mdfQueue.InstanceModifier.InstanceBuffers.ExtraDataBuffer;
             return new FVisibleMesh() { Mesh = mesh, DrawMode = FVisibleMesh.EDrawMode.Instance };
         }
         #endregion

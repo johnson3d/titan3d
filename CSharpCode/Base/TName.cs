@@ -72,6 +72,7 @@ namespace EngineNS
         public static VNameString TerrainMeshBatchCulling = VNameString.FromString("TerrainMeshBatchCulling");
 
         public static VNameString VSInstanceDataArray = VNameString.FromString("VSInstanceDataArray");
+        public static VNameString VSInstanceExtraData = VNameString.FromString("VSInstanceExtraData");
         public static VNameString UITexture = VNameString.FromString("UITexture");
         public static VNameString cbPerMaterial = VNameString.FromString("cbPerMaterial");
         public static VNameString cbGBufferDesc = VNameString.FromString("cbGBufferDesc");

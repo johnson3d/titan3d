@@ -99,6 +99,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)Shader\EffectManager.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Shader\Material.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Shader\MaterialInstance.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shader\Material.ExtraData.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shader\MaterialExtraDataTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Shader\ShadingEnv.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)GfxDevice.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)RenderPolicy.cs" />

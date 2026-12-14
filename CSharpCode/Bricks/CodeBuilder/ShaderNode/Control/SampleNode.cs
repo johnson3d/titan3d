@@ -329,10 +329,19 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
         [System.ComponentModel.Category("Option")]
         public ESvtSamplePool PoolFamily { get; set; } = ESvtSamplePool.Auto;
 
+        /// <summary>
+        /// HLSL 入口基名 (未加池族后缀)。默认就是 C# 占位方法的元数据名;
+        /// uint 版节点换了个 C# 占位签名复用同一 HLSL 入口, 靠覆盖这里把名字改回真正的入口。
+        /// </summary>
+        protected virtual string GetInvokeBaseName()
+        {
+            return base.GetInvokeMethodName();
+        }
+
         /// <summary>按 PoolFamily 给采样入口加编译期后缀 (Auto 保持原入口名)</summary>
         protected override string GetInvokeMethodName()
         {
-            var baseName = base.GetInvokeMethodName();
+            var baseName = GetInvokeBaseName();
             switch (PoolFamily)
             {
                 case ESvtSamplePool.SvtPoolBC1:
@@ -375,6 +384,25 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
                 return new TtVariableReferenceExpression() { VariableName = "0u" };
             }
             return base.GetNoneLinkedParameterExp(pin, argIdx, ref data);
+        }
+    }
+
+    /// <summary>
+    /// SVT 采样节点 (uint 版): 首参直接吃 texId, 不需要 Texture2D 资产节点。
+    /// 上游可以是任意 uint 输出 (常量 / cbPerMaterial 扩展数据 / 查表结果);
+    /// HLSL 入口与 SvtSampleNode 相同, 只是 C# 占位签名把 texture 声明成了 uint。
+    /// </summary>
+    public class SvtSampleTexIdNode : SvtSampleNode
+    {
+        protected override string GetInvokeBaseName()
+        {
+            // Method 是 SVT_SampleTexId / SVT_SampleAndRequestTexId, HLSL 侧没有这两个名字:
+            // 去掉 TexId 尾缀回到真正的入口名 (池族后缀仍由基类统一拼)。
+            var name = Method.MethodName;
+            const string tail = "TexId";
+            if (name.EndsWith(tail, StringComparison.Ordinal))
+                return name.Substring(0, name.Length - tail.Length);
+            return name;
         }
     }
 

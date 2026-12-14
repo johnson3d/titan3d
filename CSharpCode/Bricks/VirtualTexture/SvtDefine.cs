@@ -29,6 +29,12 @@ namespace EngineNS.Bricks.VirtualTexture
         MaxPageGrid = 32,
         /// <summary>全局虚拟纹理上限 = 页表 ArraySize; texId 在 [0, MaxTexIds) 内单调分配</summary>
         MaxTexIds = 512,
+        /// <summary>
+        /// 页表 mip 链长度 = 1 + log2(MaxPageGrid); 32x32 的满链只有 6 级。
+        /// DXGI 对 32x32 纹理最多只允许 6 级 mip, 超过会让 CreateTexture 静默返回 null。
+        /// feedback 去重表的 mip 维度也按这个值开 (见 SvtCommon.cginc 的 SVT_RequestPage)。
+        /// </summary>
+        PageMipCount = 6,
     }
 
     /// <summary>

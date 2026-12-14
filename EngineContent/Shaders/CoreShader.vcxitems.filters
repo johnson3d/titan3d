@@ -153,6 +153,9 @@
     <None Include="$(MSBuildThisFileDirectory)Material\TestMaterial.mtl">
       <Filter>Material</Filter>
     </None>
+    <None Include="$(MSBuildThisFileDirectory)Material\MaterialExtraData.cginc">
+      <Filter>Material</Filter>
+    </None>
     <None Include="$(MSBuildThisFileDirectory)Modifier\SkinModifier.cginc">
       <Filter>Modifier</Filter>
     </None>

@@ -18,6 +18,9 @@
 #define SVT_POOL_LAYER_TILES   ESvtConstants_PoolLayerTiles
 #define SVT_POOL_EDGE          ESvtConstants_PoolEdge
 #define SVT_MAX_PAGE_GRID      ESvtConstants_MaxPageGrid
+// 页表 mip 链长度 (1 + log2(MaxPageGrid)), 与 C# TtSvtManager.PageMipCount 同源。
+// feedback 去重表的 mip 维度按它开: Texture2DArray 高度 = MaxPageGrid * PageMipCount。
+#define SVT_PAGE_MIP_COUNT     ESvtConstants_PageMipCount
 
 #define SVT_FAMILY_RGBA8       ESvtPoolFamily_RGBA8
 #define SVT_FAMILY_R16F        ESvtPoolFamily_R16F
@@ -32,6 +35,9 @@
 //                    slice = 全局 texId; mip m 的网格 = max(1, GridW >> m) x max(1, GridH >> m);
 //                    值 = 物理格号 phys (layer * PoolLayerTiles + local), 0xFFFFFFFF = 未驻留。
 //   · SvtDescs     : StructuredBuffer<FSvtDesc>, 下标 = 全局 texId。
+//   · SvtFeedbackStamp : R32_UINT Texture2DArray, MaxPageGrid x (MaxPageGrid*PageMipCount) x MaxTexIds。
+//                    第二维按 mip 摊开 (y + mip * MaxPageGrid), 去重键 = (page, mip, texId):
+//                    不同 mip 的页坐标会重合, 不带 mip 维会让同一帧的请求互相吞掉。
 //   · SvtPoolRGBA8 / SvtPoolR16F / SvtPoolBC1|BC3|BC5|BC7 : 每格式族一张 Texture2DArray,
 //                    每层 PoolEdge², 层内是 PoolTilesPerRow 方个 TileEdge 见方的格子。
 //                    tile 自带 Border 圈, 由 cook/拷贝时从邻页带来, 供跨页 bilinear 使用。
@@ -426,9 +432,11 @@ struct FSvtRequest
 };
 
 /// <summary>
-/// 把 uv 对应的 mip0 页登记进请求列表 (未驻留才写)。PS 专用 (要写 UAV)。
-/// stamp 是页级去重表 (R32_UINT Texture2DArray, 键 = (page, Slice)), 存"最近一次请求的帧戳":
-/// 同一帧内一个页只会被第一个命中的像素写进列表 —— 否则 1080p 一帧就能把列表冲爆。
+/// 把 uv 在屏幕上实际需要的 mip 页登记进请求列表 (未驻留才写)。PS 专用 (要写 UAV)。
+/// 请求层级取 SVT_SampleOr 的 m0 (导数算出的 mip): 只请求 mip0 的话, 屏幕空间密度
+/// 已经落到 mip3 的区域永远等不到 mip3 的页, 上溯到最粗一级仍无页 → 洋红。
+/// stamp 是页级去重表 (R32_UINT Texture2DArray, 键 = (page, mip, Slice)), 存"最近一次请求的帧戳":
+/// 同一帧内同一页只会被第一个命中的像素写进列表 —— 否则 1080p 一帧就能把列表冲爆。
 /// 本帧戳由 CS_SvtFeedbackResetScratch 递增, PS 从 control[0] 读。
 /// </summary>
 void SVT_RequestPage(uint texId, float2 uv)
@@ -438,15 +446,23 @@ void SVT_RequestPage(uint texId, float2 uv)
         return;
     FSvtDesc d = SvtDescs[texId];
     float2 pixel = uv * float2(max(d.TexW, 1u), max(d.TexH, 1u));
-    int2 page = SVT_PixelToPage(d, pixel);
+    uint lastMip = max(d.MipCount, 1u) - 1u;
+    // 与 SVT_SampleOr 同一个口径: clamp 到 [0, MipCount-1] 再取整
+    float mipF = clamp(SVT_ComputeMipLevel(d, uv), 0.0, (float)lastMip);
+    uint mip = (uint)floor(mipF);
+    // 页坐标必须在该 mip 的网格里算 (与 SVT_SampleMipOrPool 的 pixel * 2^-mip 完全一致)
+    int2 page = SVT_PixelToPage(d, pixel * exp2(-(float)mip));
 
-    // 页已驻留就不用再请求
-    if (SVT_LoadPage(d, 0, page) != SVT_PAGE_NOT_RESIDENT)
+    // 这一级已驻留就不用再请求
+    if (SVT_LoadPage(d, mip, page) != SVT_PAGE_NOT_RESIDENT)
         return;
 
     uint stampNow = SvtFeedbackControl.Load(0);
     uint prevStamp = 0;
-    InterlockedExchange(SvtFeedbackStamp[uint3((uint2)page, d.Slice)], stampNow, prevStamp);
+    // 去重键带 mip: 第二维按 mip 摊开 (y + mip * MaxPageGrid, 高度 = MaxPageGrid * PageMipCount)。
+    // 不同 mip 的页坐标会重合, 不带 mip 维时最粗那级和原级会互相吞掉请求。
+    uint stampY = (uint)page.y + mip * (uint)SVT_MAX_PAGE_GRID;
+    InterlockedExchange(SvtFeedbackStamp[uint3((uint)page.x, stampY, d.Slice)], stampNow, prevStamp);
     if (prevStamp == stampNow)
         return;
 
@@ -457,7 +473,7 @@ void SVT_RequestPage(uint texId, float2 uv)
 
     uint off = 4 + slot * SVT_FEEDBACK_ENTRY_BYTES;
     SvtFeedbackScratch.Store(off + 0, texId);
-    SvtFeedbackScratch.Store(off + 4, 0);             // mip: 只请求 mip0
+    SvtFeedbackScratch.Store(off + 4, mip);
     SvtFeedbackScratch.Store(off + 8, (uint)page.x);
     SvtFeedbackScratch.Store(off + 12, (uint)page.y);
 }

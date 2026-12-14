@@ -107,6 +107,10 @@ namespace ProjectCooker
                     // 程序化生成一张使用 SVT 的验证材质 (tutorials/material/svt_sample.material),
                     // 用来确认 SvtSampleNode.PoolFamily 的编译期选池入口全链路生效
                     return await new Command.TtSvtMaterial().ExecuteCommand(args);
+                case "ExtraByMat":
+                    // 验证"材质稳定索引 -> 材质扩展数据 -> SVT texId"闭环:
+                    // 建图 + HLSL 断言 + 真编译 PS (不需要 RHI)
+                    return await new Command.TtMaterialExtraByMat().ExecuteCommand(args);
                 case "CookServer":
                     // 常驻 cook worker, 供编辑器侧 CookManager 派活, 行为见 Command.TtCookServer
                     return await new Command.TtCookServer().ExecuteCommand(args);
