@@ -386,18 +386,26 @@ namespace EngineNS.Graphics.Pipeline.Shader
             Bricks.CodeBuilder.ShaderNode.TtMaterialGraph MaterialGraph, 
             Bricks.CodeBuilder.ShaderNode.TtMaterialOutput MaterialOutput)
         {
+            var codeText = new TtCodeText(code);
+            GenMateralGraphCode(codeText, Material, mHLSLCodeGen, MaterialGraph, MaterialOutput);
+            code = codeText.ToString();
+        }
+        public static void GenMateralGraphCode(TtCodeText code, TtMaterial Material, UHLSLCodeGenerator mHLSLCodeGen, 
+            Bricks.CodeBuilder.ShaderNode.TtMaterialGraph MaterialGraph, 
+            Bricks.CodeBuilder.ShaderNode.TtMaterialOutput MaterialOutput)
+        {
             foreach (var i in MaterialGraph.Nodes)
             {
                 var f = i as Bricks.CodeBuilder.ShaderNode.Control.TtCallMaterialFunctionNode;
                 if (f != null)
                 {
-                    f.MaterialFunction.WriteRefHLSLCode(ref code);
+                    f.MaterialFunction.WriteRefHLSLCode(code);
                 }
 
                 var cb = i as Bricks.CodeBuilder.ShaderNode.Control.TtCallCBufferParameterNode;
                 if (cb != null)
                 {
-                    cb.CBufferParameter.WriteRefHLSLCode(ref code);
+                    cb.CBufferParameter.WriteRefHLSLCode(code);
                 }
             }
 
@@ -429,7 +437,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 Material.IncludeFiles.Clear();
                 foreach (var i in MaterialClass.PreIncludeHeads)
                 {
-                    incGen.GenCodes(i, ref code, ref genData);
+                    incGen.GenCodes(i, code, ref genData);
                     Material.IncludeFiles.Add(i.FilePath);
                 }
                 genData = new TtCodeGeneratorData()
@@ -438,16 +446,16 @@ namespace EngineNS.Graphics.Pipeline.Shader
                     CodeGen = mHLSLCodeGen,
                     UserData = Material,
                 };
-                gen.GenCodes(MaterialOutput.VSFunction, ref code, ref genData);
+                gen.GenCodes(MaterialOutput.VSFunction, code, ref genData);
                 genData = new TtCodeGeneratorData()
                 {
                     Method = MaterialOutput.PSFunction,
                     CodeGen = mHLSLCodeGen,
                     UserData = Material,
                 };
-                gen.GenCodes(MaterialOutput.PSFunction, ref code, ref genData);
+                gen.GenCodes(MaterialOutput.PSFunction, code, ref genData);
 
-                Material.HLSLCode = code;
+                Material.HLSLCode = code.ToString();
             }
             catch (Exception ex)
             {
@@ -630,18 +638,18 @@ namespace EngineNS.Graphics.Pipeline.Shader
         internal virtual void UpdateShaderCode()
         {
             var codeBuilder = new Bricks.CodeBuilder.UHLSLCodeGenerator();
-            string sourceCode = "";
-            codeBuilder.AddLine($"#ifndef _Material_H_", ref sourceCode);
-            codeBuilder.AddLine($"#define _Material_H_", ref sourceCode);
+            var sourceCode = new TtCodeText();
+            codeBuilder.AddLine($"#ifndef _Material_H_", sourceCode);
+            codeBuilder.AddLine($"#define _Material_H_", sourceCode);
 
             foreach (var i in this.UsedSrView)
             {
-                codeBuilder.AddLine($"{i.ShaderType} {i.Name} DX_AUTOBIND;", ref sourceCode);
+                codeBuilder.AddLine($"{i.ShaderType} {i.Name} DX_AUTOBIND;", sourceCode);
             }
 
             foreach (var i in this.UsedSamplerStates)
             {
-                codeBuilder.AddLine($"SamplerState {i.Name} DX_AUTOBIND;", ref sourceCode);
+                codeBuilder.AddLine($"SamplerState {i.Name} DX_AUTOBIND;", sourceCode);
             }
 
             //Defines.AddDefine("USE_VS_UV", "1");
@@ -661,39 +669,39 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 //codeBuilder.AppendCode(this.HLSLCode, false, true);
                 if (sourceCode.IndexOf("DO_VS_MATERIAL_IMPL") < 0)
                 {
-                    codeBuilder.AddLine("void DO_VS_MATERIAL_IMPL(in PS_INPUT input, inout MTL_OUTPUT mtl)", ref sourceCode);
-                    codeBuilder.PushSegment(ref sourceCode);
-                    codeBuilder.PopSegment(ref sourceCode);
+                    codeBuilder.AddLine("void DO_VS_MATERIAL_IMPL(in PS_INPUT input, inout MTL_OUTPUT mtl)", sourceCode);
+                    codeBuilder.PushSegment(sourceCode);
+                    codeBuilder.PopSegment(sourceCode);
                 }
             }
 
-            codeBuilder.AddLine("#undef DO_VS_MATERIAL", ref sourceCode);
-            codeBuilder.AddLine("#define DO_VS_MATERIAL DO_VS_MATERIAL_IMPL", ref sourceCode);
-            codeBuilder.AddLine("#undef DO_PS_MATERIAL", ref sourceCode);
-            codeBuilder.AddLine("#define DO_PS_MATERIAL DO_PS_MATERIAL_IMPL", ref sourceCode);
+            codeBuilder.AddLine("#undef DO_VS_MATERIAL", sourceCode);
+            codeBuilder.AddLine("#define DO_VS_MATERIAL DO_VS_MATERIAL_IMPL", sourceCode);
+            codeBuilder.AddLine("#undef DO_PS_MATERIAL", sourceCode);
+            codeBuilder.AddLine("#define DO_PS_MATERIAL DO_PS_MATERIAL_IMPL", sourceCode);
 
             //if (Is64bitVColorAlpha)
-            //    codeBuilder.AddLine("#define MTL_ID_64BITVCOLORALPHA 1", ref sourceCode);
+            //    codeBuilder.AddLine("#define MTL_ID_64BITVCOLORALPHA 1", sourceCode);
             //else
-            //    codeBuilder.AddLine("#define MTL_ID_64BITVCOLORALPHA 0", ref sourceCode);
+            //    codeBuilder.AddLine("#define MTL_ID_64BITVCOLORALPHA 0", sourceCode);
 
-            codeBuilder.AddLine($"#define MTL_RENDERFLAGS {(uint)mRenderFlags}", ref sourceCode);
+            codeBuilder.AddLine($"#define MTL_RENDERFLAGS {(uint)mRenderFlags}", sourceCode);
 
-            //codeBuilder.AddLine($"#define MTL_LightingMode {nameof(ELightingMode)}_{System.Enum.GetName(LightingMode)}", ref sourceCode);
+            //codeBuilder.AddLine($"#define MTL_LightingMode {nameof(ELightingMode)}_{System.Enum.GetName(LightingMode)}", sourceCode);
             switch (NormalMode)
             {
                 case ENormalMode.Normal:
-                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMAL", ref sourceCode);
+                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMAL", sourceCode);
                     break;
                 case ENormalMode.NormalMap:
-                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMALMAP", ref sourceCode);
+                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMALMAP", sourceCode);
                     break;
                 case ENormalMode.NormalMapRGB:
-                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMALMAP_RGB", ref sourceCode);
+                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMALMAP_RGB", sourceCode);
                     break;
                 case ENormalMode.NormalNone:
                 default:
-                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMALNONE", ref sourceCode);
+                    codeBuilder.AddLine("#define MTL_NORMAL_MODE MTL_NORMALNONE", sourceCode);
                     break;
             }
 
@@ -702,7 +710,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
             // 未选中模式的分支及喂给它的语义字段赋值会被整体 DCE (GBuffer 是 local)。
             // 解码端 (DeferredDirLighting) 必须保持运行期分派 —— 它一次处理全屏所有材质,
             // 无法按材质特化, 所以不读这个宏。
-            codeBuilder.AddLine($"#define MTL_SHADINGMODE {(uint)ShadingMode}", ref sourceCode);
+            codeBuilder.AddLine($"#define MTL_SHADINGMODE {(uint)ShadingMode}", sourceCode);
 
             // 贴花材质域: 生成 shader 变体开关。非 RL_Decal 材质不注入,
             // DecalPS.cginc 里的 #ifndef 兜底为 0 (等效 ColorAndMaterial)。
@@ -710,32 +718,33 @@ namespace EngineNS.Graphics.Pipeline.Shader
             if (mRenderLayer == ERenderLayer.RL_Decal)
             {
                 var writeNormal = (mDecalMode == EDecalMode.WithNormal && mNormalMode != ENormalMode.NormalNone) ? 1 : 0;
-                codeBuilder.AddLine($"#define ENV_DECAL_WRITE_NORMAL {writeNormal}", ref sourceCode);
+                codeBuilder.AddLine($"#define ENV_DECAL_WRITE_NORMAL {writeNormal}", sourceCode);
             }
 
             if (IsFlowMapTangent)
             {
-                codeBuilder.AddLine("#define MTL_FLOWMAP_TANGENT 1", ref sourceCode);
+                codeBuilder.AddLine("#define MTL_FLOWMAP_TANGENT 1", sourceCode);
             }
 
             if (AlphaTest)
             {
-                codeBuilder.AddLine("#define ALPHA_TEST", ref sourceCode);
+                codeBuilder.AddLine("#define ALPHA_TEST", sourceCode);
             }
 
             if (UserDefines != null)
             {
                 foreach (var i in UserDefines)
                 {
-                    codeBuilder.AddLine($"#define {i}", ref sourceCode);
+                    codeBuilder.AddLine($"#define {i}", sourceCode);
                 }
             }
 
-            codeBuilder.AddLine("#endif//_Material_H_", ref sourceCode);
-            if (SourceCode.TextCode.ToString() != sourceCode)
+            codeBuilder.AddLine("#endif//_Material_H_", sourceCode);
+            var sourceCodeStr = sourceCode.ToString();
+            if (SourceCode.TextCode.ToString() != sourceCodeStr)
             {
                 this.SerialId++;
-                SourceCode.TextCode = sourceCode;
+                SourceCode.TextCode = sourceCodeStr;
             }
 
             string uniformVarsCode = "";

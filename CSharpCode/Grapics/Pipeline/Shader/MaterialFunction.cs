@@ -270,7 +270,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 }
             }
 
-            string code = "";
+            var code = new TtCodeText();
             var incGen = mHLSLCodeGen.GetCodeObjectGen(Rtti.TtTypeDescGetter<TtIncludeDeclaration>.TypeDesc);
             TtCodeGeneratorData genData = new TtCodeGeneratorData()
             {
@@ -281,7 +281,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
             //Material.IncludeFiles.Clear();
             foreach (var i in MaterialClass.PreIncludeHeads)
             {
-                incGen.GenCodes(i, ref code, ref genData);
+                incGen.GenCodes(i, code, ref genData);
                 //Material.IncludeFiles.Add(i.FilePath);
             }
             genData = new TtCodeGeneratorData()
@@ -290,9 +290,9 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 CodeGen = mHLSLCodeGen,
                 UserData = this,
             };
-            gen.GenCodes(MtlFunction, ref code, ref genData);
+            gen.GenCodes(MtlFunction, code, ref genData);
             
-            return code;
+            return code.ToString();
         }
         public static TtMaterialFunction LoadXnd(TtMaterialFunctionManager manager, IO.TtXndNode node)
         {
@@ -622,7 +622,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
             }
             return MaterialGraph;
         }
-        public void WriteRefHLSLCode(ref string code)
+        public void WriteRefHLSLCode(TtCodeText code)
         {
             if (EditMode == EMaterialFunctionEditMode.Graph)
             {
@@ -635,7 +635,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
                     var refFunc = f.FunctionName.GetAsset<Graphics.Pipeline.Shader.TtMaterialFunction>().GetResultUntilCompleted();
                     if (refFunc != null)
                     {
-                        refFunc.WriteRefHLSLCode(ref code);
+                        refFunc.WriteRefHLSLCode(code);
                     }
                 }
             }
@@ -648,7 +648,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
                     var refFunc = refName.GetAsset<Graphics.Pipeline.Shader.TtMaterialFunction>().GetResultUntilCompleted();
                     if (refFunc != null)
                     {
-                        refFunc.WriteRefHLSLCode(ref code);
+                        refFunc.WriteRefHLSLCode(code);
                     }
                 }
             }

@@ -147,48 +147,48 @@ namespace EngineNS.GamePlay.Scene
                 ameta.SaveAMeta((IO.IAsset)null);
                 TtEngine.Instance.AssetMetaManager.RegAsset(ameta);
 
-                string code = "";
+                var code = new Bricks.CodeBuilder.TtCodeText();
                 var creator = new TtCodeWriter();
-                creator.AddLine($"//This is a flag, Please keep it!", ref code);
-                creator.AddLine($"using System;", ref code);
-                creator.AddLine($"System.Collections.Generic;", ref code);
-                creator.AddLine($"using EngineNS;", ref code);
-                creator.AddLine($"using EngineNS.GamePlay;", ref code);
-                creator.AddLine($"using EngineNS.GamePlay.Scene;", ref code);
-                creator.AddLine($"using EngineNS.Thread.Async;", ref code);
+                creator.AddLine($"//This is a flag, Please keep it!", code);
+                creator.AddLine($"using System;", code);
+                creator.AddLine($"System.Collections.Generic;", code);
+                creator.AddLine($"using EngineNS;", code);
+                creator.AddLine($"using EngineNS.GamePlay;", code);
+                creator.AddLine($"using EngineNS.GamePlay.Scene;", code);
+                creator.AddLine($"using EngineNS.Thread.Async;", code);
 
-                creator.AddLine($"namespace TtBehavior_{ameta.AssetId.ToString().Replace('-', '_')}", ref code);
-                creator.PushSegment(ref code);
+                creator.AddLine($"namespace TtBehavior_{ameta.AssetId.ToString().Replace('-', '_')}", code);
+                creator.PushSegment(code);
                 {
-                    creator.AddLine($"public class {mName} : EngineNS.GamePlay.Scene.TtBehavior", ref code);
-                    creator.PushSegment(ref code);
+                    creator.AddLine($"public class {mName} : EngineNS.GamePlay.Scene.TtBehavior", code);
+                    creator.PushSegment(code);
                     {
-                        creator.AddLine($"public override async TtTask BeginPlay(EngineNS.GamePlay.Scene.TtNode node)", ref code);
-                        creator.PushSegment(ref code);
+                        creator.AddLine($"public override async TtTask BeginPlay(EngineNS.GamePlay.Scene.TtNode node)", code);
+                        creator.PushSegment(code);
                         {
 
                         }
-                        creator.PopSegment(ref code);
+                        creator.PopSegment(code);
 
-                        creator.AddLine($"public override void Tick(EngineNS.GamePlay.Scene.TtNode node)", ref code);
-                        creator.PushSegment(ref code);
+                        creator.AddLine($"public override void Tick(EngineNS.GamePlay.Scene.TtNode node)", code);
+                        creator.PushSegment(code);
                         {
 
                         }
-                        creator.PopSegment(ref code);
+                        creator.PopSegment(code);
 
-                        creator.AddLine($"public override void DestroyNode(EngineNS.GamePlay.Scene.TtNode node)", ref code);
-                        creator.PushSegment(ref code);
+                        creator.AddLine($"public override void DestroyNode(EngineNS.GamePlay.Scene.TtNode node)", code);
+                        creator.PushSegment(code);
                         {
 
                         }
-                        creator.PopSegment(ref code);
+                        creator.PopSegment(code);
                     }
-                    creator.PopSegment(ref code);
+                    creator.PopSegment(code);
                 }
-                creator.PopSegment(ref code);
+                creator.PopSegment(code);
 
-                IO.TtFileManager.WriteAllText(assetName.Address, code);
+                IO.TtFileManager.WriteAllText(assetName.Address, code.ToString());
             }
         }
         #region IAsset

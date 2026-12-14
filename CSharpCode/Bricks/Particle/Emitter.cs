@@ -365,39 +365,39 @@ namespace EngineNS.Bricks.Particle
         public virtual string GetEmitShapeHLSL()
         {
             var codeBuilder = new Bricks.CodeBuilder.UHLSLCodeGenerator();
-            string sourceCode = "";
+            var sourceCode = new Bricks.CodeBuilder.TtCodeText();
             //var codeBuilder = new Bricks.CodeBuilder.HLSL.UHLSLGen();
 
             var shaderName = GetEmitterShader();
             var code = IO.TtFileManager.ReadAllText($"{shaderName?.Address}");
-            codeBuilder.AddLine(code, ref sourceCode);
+            codeBuilder.AddLine(code, sourceCode);
 
-            codeBuilder.AddLine("\nvoid DoParticleEmitShape(TtEmitter emt, inout FParticle cur, uint shapeIndex)", ref sourceCode);
-            codeBuilder.PushSegment(ref sourceCode);
+            codeBuilder.AddLine("\nvoid DoParticleEmitShape(TtEmitter emt, inout FParticle cur, uint shapeIndex)", sourceCode);
+            codeBuilder.PushSegment(sourceCode);
             {
                 int index = 0;
-                codeBuilder.AddLine("switch(shapeIndex)", ref sourceCode);
-                codeBuilder.PushSegment(ref sourceCode);
+                codeBuilder.AddLine("switch(shapeIndex)", sourceCode);
+                codeBuilder.PushSegment(sourceCode);
                 {
                     foreach (var i in EmitterShapes)
                     {
-                        codeBuilder.AddLine($"case {index}:", ref sourceCode);
-                        codeBuilder.PushSegment(ref sourceCode);
+                        codeBuilder.AddLine($"case {index}:", sourceCode);
+                        codeBuilder.PushSegment(sourceCode);
                         {
-                            codeBuilder.AddLine($"{i.Name}_UpdateLocation(emt, EmitShape{index}, cur);", ref sourceCode);
+                            codeBuilder.AddLine($"{i.Name}_UpdateLocation(emt, EmitShape{index}, cur);", sourceCode);
                         }
-                        codeBuilder.PopSegment(ref sourceCode);
-                        codeBuilder.AddLine($"break;", ref sourceCode);
+                        codeBuilder.PopSegment(sourceCode);
+                        codeBuilder.AddLine($"break;", sourceCode);
                         index++;
                     }
                 }
-                codeBuilder.PopSegment(ref sourceCode);
+                codeBuilder.PopSegment(sourceCode);
             }
-            codeBuilder.PopSegment(ref sourceCode);
+            codeBuilder.PopSegment(sourceCode);
 
-            codeBuilder.AddLine("#define USER_EMITSHAPE", ref sourceCode);
+            codeBuilder.AddLine("#define USER_EMITSHAPE", sourceCode);
 
-            return sourceCode;
+            return sourceCode.ToString();
         }
         #endregion
 

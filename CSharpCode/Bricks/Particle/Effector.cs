@@ -121,21 +121,21 @@ namespace EngineNS.Bricks.Particle
                 result += i.GetHLSL();
             }
             var codeBuilder = new Bricks.CodeBuilder.UHLSLCodeGenerator();
-            string sourceCode = "";
+            var sourceCode = new Bricks.CodeBuilder.TtCodeText();
             //var codeBuilder = new Bricks.CodeBuilder.HLSL.UHLSLGen();
-            codeBuilder.AddLine("\nvoid DoParticleEffectors(TtEmitter emt, inout FParticle particle)", ref sourceCode);
-            codeBuilder.PushSegment(ref sourceCode);
+            codeBuilder.AddLine("\nvoid DoParticleEffectors(TtEmitter emt, inout FParticle particle)", sourceCode);
+            codeBuilder.PushSegment(sourceCode);
             int index = 0;
             foreach (var i in Effectors)
             {
-                codeBuilder.AddLine($"{i.Name}_EffectorExecute(emt, ParticleElapsedTime, particle, EffectorParameters{index});", ref sourceCode);
+                codeBuilder.AddLine($"{i.Name}_EffectorExecute(emt, ParticleElapsedTime, particle, EffectorParameters{index});", sourceCode);
                 index++;
             }
-            codeBuilder.PopSegment(ref sourceCode);
+            codeBuilder.PopSegment(sourceCode);
 
-            codeBuilder.AddLine("#define USER_PARTICLE_DOEFFECTORS", ref sourceCode);
+            codeBuilder.AddLine("#define USER_PARTICLE_DOEFFECTORS", sourceCode);
 
-            result += sourceCode;
+            result += sourceCode.ToString();
             return result;
         }
         public string GetCBufferDefines()
@@ -269,33 +269,33 @@ namespace EngineNS.Bricks.Particle
 
         }
 
-        protected virtual void AddParameters(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, ref string sourceCode)
+        protected virtual void AddParameters(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, Bricks.CodeBuilder.TtCodeText sourceCode)
         {
             
         }
-        protected void AddParameters(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, ref string sourceCode, System.Type paramType)
+        protected void AddParameters(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, Bricks.CodeBuilder.TtCodeText sourceCode, System.Type paramType)
         {
             var members = paramType.GetFields();
             foreach (var i in members)
             {
-                codeBuilder.AddLine($"{EngineNS.Editor.ShaderCompiler.TtShaderCodeManager.ToHLSLTypeString(i.FieldType)} {i.Name};", ref sourceCode);
+                codeBuilder.AddLine($"{EngineNS.Editor.ShaderCompiler.TtShaderCodeManager.ToHLSLTypeString(i.FieldType)} {i.Name};", sourceCode);
             }
         }
         public string GetParametersDefine()
         {
             var codeBuilder = new Bricks.CodeBuilder.UHLSLCodeGenerator();
-            string sourceCode = "";
+            var sourceCode = new Bricks.CodeBuilder.TtCodeText();
             //var codeBuilder = new Bricks.CodeBuilder.HLSL.UHLSLGen();
 
-            codeBuilder.AddLine($"struct {Name}_EffectorParameters", ref sourceCode);
-            codeBuilder.PushSegment(ref sourceCode);
+            codeBuilder.AddLine($"struct {Name}_EffectorParameters", sourceCode);
+            codeBuilder.PushSegment(sourceCode);
             {
-                AddParameters(codeBuilder, ref sourceCode);
+                AddParameters(codeBuilder, sourceCode);
             }
-            codeBuilder.PopSegment(ref sourceCode);
+            codeBuilder.PopSegment(sourceCode);
             sourceCode += ";";
 
-            return sourceCode;
+            return sourceCode.ToString();
         }
         public virtual string GetHLSL()
         {
@@ -320,9 +320,9 @@ namespace EngineNS.Bricks.Particle
             result.mEffectorParameter = mEffectorParameter;
             return result;
         }
-        protected override void AddParameters(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, ref string sourceCode)
+        protected override void AddParameters(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, Bricks.CodeBuilder.TtCodeText sourceCode)
         {
-            AddParameters(codeBuilder, ref sourceCode, typeof(T));
+            AddParameters(codeBuilder, sourceCode, typeof(T));
         }
         public override void SetCBuffer(uint index, NxRHI.TtCbView CBuffer)
         {
@@ -331,13 +331,13 @@ namespace EngineNS.Bricks.Particle
         public override string GetHLSL()
         {
             var codeBuilder = new Bricks.CodeBuilder.UHLSLCodeGenerator();
-            string sourceCode = "";
+            var sourceCode = new Bricks.CodeBuilder.TtCodeText();
             //var codeBuilder = new Bricks.CodeBuilder.HLSL.UHLSLGen();
 
             var code = IO.TtFileManager.ReadAllText($"{RName.GetRName("Shaders\\Bricks\\Particle\\Effectors.compute", RName.ERNameType.Engine).Address}");
-            codeBuilder.AddLine(code, ref sourceCode);
+            codeBuilder.AddLine(code, sourceCode);
 
-            return sourceCode;
+            return sourceCode.ToString();
         }
     }
 

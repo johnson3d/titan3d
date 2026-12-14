@@ -10,7 +10,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
     #region Modifier Permutations
     public class TtMdfPermutation
     {
-        public virtual void BuildPermutationCode(ref string codeString, Bricks.CodeBuilder.UHLSLCodeGenerator builder)
+        public virtual void BuildPermutationCode(Bricks.CodeBuilder.TtCodeText codeString, Bricks.CodeBuilder.UHLSLCodeGenerator builder)
         {
         }
     }
@@ -34,12 +34,12 @@ namespace EngineNS.Graphics.Pipeline.Shader
                 return x.FullName.CompareTo(y.FullName);
             });
         }
-        public void BuildPermutationCode(ref string codeString, Bricks.CodeBuilder.UHLSLCodeGenerator builder)
+        public void BuildPermutationCode(Bricks.CodeBuilder.TtCodeText codeString, Bricks.CodeBuilder.UHLSLCodeGenerator builder)
         {
             foreach (var i in Permutations)
             {
                 var po = Rtti.TtTypeDescManager.CreateInstance(i) as TtMdfPermutation;
-                po.BuildPermutationCode(ref codeString, builder);
+                po.BuildPermutationCode(codeString, builder);
             }
         }
         public Rtti.TtTypeDesc AddPermutation<T>() where T : TtMdfPermutation
@@ -221,63 +221,63 @@ namespace EngineNS.Graphics.Pipeline.Shader
             }
             return (NxRHI.FShaderCode*)0;
         }
-        protected virtual void BuildMdfFunctions(ref string codeString, Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder)
+        protected virtual void BuildMdfFunctions(Bricks.CodeBuilder.TtCodeText codeString, Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder)
         {
             string hashCode = "";
             foreach (var i in Modifiers)
             {
                 if (i.SourceName != null)
-                    codeBuilder.AddLine($"#include \"{i.SourceName.Address}\"", ref codeString);
+                    codeBuilder.AddLine($"#include \"{i.SourceName.Address}\"", codeString);
             }
-            codeBuilder.AddLine("void MdfQueueDoModifiers(inout PS_INPUT output, VS_MODIFIER input)", ref codeString);
-            codeBuilder.PushSegment(ref codeString);
+            codeBuilder.AddLine("void MdfQueueDoModifiers(inout PS_INPUT output, VS_MODIFIER input)", codeString);
+            codeBuilder.PushSegment(codeString);
             {
                 foreach (var i in Modifiers)
                 {
                     if (i.SourceName == null || i.ModifierNameVS == null)
                         continue;
-                    codeBuilder.AddLine($"{i.ModifierNameVS}(output, input);", ref codeString);
+                    codeBuilder.AddLine($"{i.ModifierNameVS}(output, input);", codeString);
 
                     var mdfCode = Editor.ShaderCompiler.TtShaderCodeManager.Instance.GetShaderCodeProvider(i.SourceName);
                     hashCode += mdfCode.SourceCode.TextCode;
                 }
             }
-            codeBuilder.PopSegment(ref codeString);
+            codeBuilder.PopSegment(codeString);
 
-            codeBuilder.AddLine("void MdfQueueDoModifiersPS(inout PS_INPUT input, inout MTL_OUTPUT mtl)", ref codeString);
-            codeBuilder.PushSegment(ref codeString);
+            codeBuilder.AddLine("void MdfQueueDoModifiersPS(inout PS_INPUT input, inout MTL_OUTPUT mtl)", codeString);
+            codeBuilder.PushSegment(codeString);
             {
                 foreach (var i in Modifiers)
                 {
                     if (i.SourceName == null || i.ModifierNamePS == null)
                         continue;
-                    codeBuilder.AddLine($"{i.ModifierNamePS}(input, mtl);", ref codeString);
+                    codeBuilder.AddLine($"{i.ModifierNamePS}(input, mtl);", codeString);
 
                     var mdfCode = Editor.ShaderCompiler.TtShaderCodeManager.Instance.GetShaderCodeProvider(i.SourceName);
                     hashCode += mdfCode.SourceCode.TextCode;
                 }
             }
-            codeBuilder.PopSegment(ref codeString);
+            codeBuilder.PopSegment(codeString);
 
-            codeBuilder.AddLine("#define MDFQUEUE_FUNCTION", ref codeString);
-            codeBuilder.AddLine("#define MDFQUEUE_FUNCTION_PS", ref codeString);
-            codeBuilder.AddLine($"//Hash for :{UniHash32.APHash(hashCode)}", ref codeString);
+            codeBuilder.AddLine("#define MDFQUEUE_FUNCTION", codeString);
+            codeBuilder.AddLine("#define MDFQUEUE_FUNCTION_PS", codeString);
+            codeBuilder.AddLine($"//Hash for :{UniHash32.APHash(hashCode)}", codeString);
         }
 
-        protected virtual void PreBuildMdfFunctions(ref string codeString, Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder)
+        protected virtual void PreBuildMdfFunctions(Bricks.CodeBuilder.TtCodeText codeString, Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder)
         {
 
         }
         protected void UpdateShaderCode()
         {
             var codeBuilder = new Bricks.CodeBuilder.UHLSLCodeGenerator();
-            string codeString = "";
+            var codeString = new Bricks.CodeBuilder.TtCodeText();
 
-            PreBuildMdfFunctions(ref codeString, codeBuilder);
-            BuildMdfFunctions(ref codeString, codeBuilder);
+            PreBuildMdfFunctions(codeString, codeBuilder);
+            BuildMdfFunctions(codeString, codeBuilder);
 
             SourceCode = new NxRHI.TtShaderCode();
-            SourceCode.TextCode = codeString;
+            SourceCode.TextCode = codeString.ToString();
         }
 
         public override string ToString()

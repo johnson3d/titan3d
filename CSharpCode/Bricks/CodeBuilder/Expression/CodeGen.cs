@@ -26,7 +26,138 @@ namespace EngineNS.Bricks.CodeBuilder
 
     public interface ICodeObjectGen
     {
-        void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data);
+        void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data);
+    }
+
+    /// <summary>
+    /// 基于 StringBuilder 的代码文本缓冲，替代反复的 string += 拼接 (O(n^2) -> O(n))。
+    /// operator + 仅用于兼容既有 line/expression 片段的 `sourceCode += "..."` 写法：
+    /// 它就地修改左操作数并返回自身，新代码优先显式调用 Append。
+    /// </summary>
+    public sealed class TtCodeText
+    {
+        private readonly StringBuilder mSB;
+        public TtCodeText()
+        {
+            mSB = new StringBuilder();
+        }
+        public TtCodeText(int capacity)
+        {
+            mSB = new StringBuilder(capacity);
+        }
+        public TtCodeText(string initial)
+        {
+            mSB = new StringBuilder(initial ?? string.Empty);
+        }
+        public int Length => mSB.Length;
+        public TtCodeText Append(string value)
+        {
+            if (!string.IsNullOrEmpty(value))
+                mSB.Append(value);
+            return this;
+        }
+        public TtCodeText Append(char value)
+        {
+            mSB.Append(value);
+            return this;
+        }
+        public TtCodeText Append(TtCodeText other)
+        {
+            if (other != null && other.mSB.Length > 0)
+                mSB.Append(other.mSB);
+            return this;
+        }
+        public TtCodeText Clear()
+        {
+            mSB.Clear();
+            return this;
+        }
+        public TtCodeText TrimEnd(char trimChar)
+        {
+            while (mSB.Length > 0 && mSB[mSB.Length - 1] == trimChar)
+                mSB.Length--;
+            return this;
+        }
+        public int IndexOf(string value, int startIndex = 0)
+        {
+            if (string.IsNullOrEmpty(value))
+                return startIndex <= mSB.Length ? startIndex : -1;
+            int valueLen = value.Length;
+            for (int i = startIndex; i <= mSB.Length - valueLen; i++)
+            {
+                bool match = true;
+                for (int j = 0; j < valueLen; j++)
+                {
+                    if (mSB[i + j] != value[j])
+                    {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match)
+                    return i;
+            }
+            return -1;
+        }
+        public int LastIndexOf(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return mSB.Length;
+            int valueLen = value.Length;
+            for (int i = mSB.Length - valueLen; i >= 0; i--)
+            {
+                bool match = true;
+                for (int j = 0; j < valueLen; j++)
+                {
+                    if (mSB[i + j] != value[j])
+                    {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match)
+                    return i;
+            }
+            return -1;
+        }
+        public bool Contains(string value)
+        {
+            return IndexOf(value) >= 0;
+        }
+        public TtCodeText Remove(int startIndex, int length)
+        {
+            mSB.Remove(startIndex, length);
+            return this;
+        }
+        public TtCodeText Remove(int startIndex)
+        {
+            mSB.Remove(startIndex, mSB.Length - startIndex);
+            return this;
+        }
+        public TtCodeText Insert(int index, string value)
+        {
+            if (!string.IsNullOrEmpty(value))
+                mSB.Insert(index, value);
+            return this;
+        }
+        public static TtCodeText operator +(TtCodeText left, string right)
+        {
+            if (left == null)
+                return new TtCodeText(right);
+            left.Append(right);
+            return left;
+        }
+        public static TtCodeText operator +(TtCodeText left, TtCodeText right)
+        {
+            if (left == null)
+                return right;
+            left.Append(right);
+            return left;
+        }
+        public override string ToString()
+        {
+            return mSB.ToString();
+        }
     }
 
     [Rtti.Meta("",NameAlias = new string[] { "EngineNS.Bricks.CodeBuilder.UCodeCreator@EngineCore", "EngineNS.Bricks.CodeBuilder.UCodeCreator" })]
@@ -36,6 +167,7 @@ namespace EngineNS.Bricks.CodeBuilder
         protected string mSegmentStartStr = "";
         protected string mSegmentEndStr = "";
         protected string mIndentStr = "";
+        private string[] mIndentCache = new string[] { "" };
         public byte IntentCount
         {
             get => mIndentCount;
@@ -43,15 +175,24 @@ namespace EngineNS.Bricks.CodeBuilder
         }
         public string CurIndentStr
         {
-            get
-            {
-                string retVal = "";
-                for (byte i = 0; i < mIndentCount; i++)
-                    retVal += mIndentStr;
-                return retVal;
-            }
+            get => GetIndentStr();
         }
-        
+        private string GetIndentStr()
+        {
+            int count = mIndentCount;
+            if (count < mIndentCache.Length && mIndentCache[count] != null)
+                return mIndentCache[count];
+            if (string.IsNullOrEmpty(mIndentStr))
+                return "";
+            var sb = new TtCodeText(count * mIndentStr.Length);
+            for (int i = 0; i < count; i++)
+                sb.Append(mIndentStr);
+            var result = sb.ToString();
+            if (count >= mIndentCache.Length)
+                Array.Resize(ref mIndentCache, Math.Max(count + 1, mIndentCache.Length * 2));
+            mIndentCache[count] = result;
+            return result;
+        }
         public void PushIndent()
         {
             mIndentCount++;
@@ -60,35 +201,45 @@ namespace EngineNS.Bricks.CodeBuilder
         {
             mIndentCount--;
         }
-        public void AddLine(string addCode, ref string sourceCode, bool toNextLine = true)
+        public void AddLine(string addCode, TtCodeText sourceCode, bool toNextLine = true)
         {
-            for(byte i = 0; i < mIndentCount; i++)
-                sourceCode += mIndentStr;
-            sourceCode += addCode + (toNextLine ? "\n" : "");
+            if (mIndentCount > 0)
+                sourceCode.Append(GetIndentStr());
+            sourceCode.Append(addCode);
+            if (toNextLine)
+                sourceCode.Append('\n');
         }
-        public void PushSegment(ref string sourceCode)
+        public void AddLine(TtCodeText addCode, TtCodeText sourceCode, bool toNextLine = true)
+        {
+            if (mIndentCount > 0)
+                sourceCode.Append(GetIndentStr());
+            sourceCode.Append(addCode);
+            if (toNextLine)
+                sourceCode.Append('\n');
+        }
+        public void PushSegment(TtCodeText sourceCode)
         {
             if (!string.IsNullOrEmpty(mSegmentStartStr))
-                AddLine(mSegmentStartStr, ref sourceCode);
+                AddLine(mSegmentStartStr, sourceCode);
             PushIndent();
         }
-        public void PushSegment(ref string sourceCode, in TtCodeGeneratorData data)
+        public void PushSegment(TtCodeText sourceCode, in TtCodeGeneratorData data)
         {
-            PushSegment(ref sourceCode);
+            PushSegment(sourceCode);
             if (data.Method != null)
                 data.Method.MethodSegmentDeep++;
         }
-        public void PopSegment(ref string sourceCode, bool bSemicolon = false)
+        public void PopSegment(TtCodeText sourceCode, bool bSemicolon = false)
         {
             PopIndent();
             if (!string.IsNullOrEmpty(mSegmentEndStr))
-                AddLine(mSegmentEndStr + (bSemicolon ? ";" : ""), ref sourceCode);
+                AddLine(mSegmentEndStr + (bSemicolon ? ";" : ""), sourceCode);
         }
-        public void PopSegment(ref string sourceCode, in TtCodeGeneratorData data, bool bSemicolon = false)
+        public void PopSegment(TtCodeText sourceCode, in TtCodeGeneratorData data, bool bSemicolon = false)
         {
             if (data.Method != null)
                 data.Method.MethodSegmentDeep--;
-            PopSegment(ref sourceCode, bSemicolon);
+            PopSegment(sourceCode, bSemicolon);
         }
     }
 
@@ -101,11 +252,21 @@ namespace EngineNS.Bricks.CodeBuilder
         {
             return GetCodeObjectGen(Rtti.TtTypeDesc.TypeOf(type));
         }
-        public void GenerateClassCode(TtNamespaceDeclaration ns, TtClassDeclaration cls, in RName assetName, ref string code)
+        public void GenerateClassCode(TtNamespaceDeclaration ns, TtClassDeclaration cls, in RName assetName, TtCodeText code)
         {
             var gen = GetCodeObjectGen(Rtti.TtTypeDescGetter<TtClassDeclaration>.TypeDesc);
             var data = new TtCodeGeneratorData(ns, cls, this, assetName);
-            gen.GenCodes(cls, ref code, ref data);
+            gen.GenCodes(cls, code, ref data);
+        }
+        public void GenerateClassCode(TtClassDeclaration cls, in RName assetName, TtCodeText code)
+        {
+            GenerateClassCode(cls.Namespace, cls, assetName, code);
+        }
+        public void GenerateClassCode(TtNamespaceDeclaration ns, TtClassDeclaration cls, in RName assetName, ref string code)
+        {
+            var builder = new TtCodeText(code);
+            GenerateClassCode(ns, cls, assetName, builder);
+            code = builder.ToString();
         }
         public void GenerateClassCode(TtClassDeclaration cls, in RName assetName, ref string code)
         {

@@ -17,50 +17,50 @@ namespace EngineNS.Bricks.CodeBuilder
             mIndentStr = "    ";
         }
 
-        public static void GenCommentCodes(TtCommentStatement comment, ref TtCodeGeneratorData data, ref string sourceCode)
+        public static void GenCommentCodes(TtCommentStatement comment, ref TtCodeGeneratorData data, TtCodeText sourceCode)
         {
             if (comment == null)
                 return;
 
             var commentGen = data.CodeGen.GetCodeObjectGen(comment.GetType());
-            commentGen.GenCodes(comment, ref sourceCode, ref data);
+            commentGen.GenCodes(comment, sourceCode, ref data);
         }
 
         class UDebuggerSetWatchVariableCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 if (data.CodeGen.IsEditorDebug)
                 {
                     var exp = obj as TtDebuggerSetWatchVariable;
-                    var codeStr = $"mFrame_{data.Method.UniqueMethodName}.SetWatchVariable(\"{exp.VariableName}\", ";
+                    var codeStr = new TtCodeText($"mFrame_{data.Method.UniqueMethodName}.SetWatchVariable(\"{exp.VariableName}\", ");
                     var varGen = data.CodeGen.GetCodeObjectGen(exp.VariableValue.GetType());
-                    varGen.GenCodes(exp.VariableValue, ref codeStr, ref data);
+                    varGen.GenCodes(exp.VariableValue, codeStr, ref data);
                     codeStr += ");";
-                    data.CodeGen.AddLine(codeStr, ref sourceCode);
+                    data.CodeGen.AddLine(codeStr, sourceCode);
                 }   
             }
         }
         class UDebuggerTryBreakCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 if (data.CodeGen.IsEditorDebug)
                 {
                     var exp = obj as TtDebuggerTryBreak;
                     if (exp.StackName == null)
-                        data.CodeGen.AddLine($"{exp.BreakName}.TryBreak(null, this);", ref sourceCode);
+                        data.CodeGen.AddLine($"{exp.BreakName}.TryBreak(null, this);", sourceCode);
                     else
-                        data.CodeGen.AddLine($"{exp.BreakName}.TryBreak({exp.StackName}, this);", ref sourceCode);
+                        data.CodeGen.AddLine($"{exp.BreakName}.TryBreak({exp.StackName}, this);", sourceCode);
                 }
             }
         }
         class TtAttributeCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var varDec = obj as TtAttribute;
-                string codeStr = "[";
+                var codeStr = new TtCodeText("[");
                 codeStr += data.CodeGen.GetTypeString(varDec.AttributeType);
                 if(varDec.Arguments.Count > 0)
                 {
@@ -68,14 +68,14 @@ namespace EngineNS.Bricks.CodeBuilder
                     for(int i=0; i<varDec.Arguments.Count; i++)
                     {
                         var gen = data.CodeGen.GetCodeObjectGen(varDec.Arguments[i].GetType());
-                        gen.GenCodes(varDec.Arguments[i], ref codeStr, ref data);
+                        gen.GenCodes(varDec.Arguments[i], codeStr, ref data);
                         codeStr += ",";
                     }
                     codeStr = codeStr.TrimEnd(',');
                     codeStr += ")";
                 }
                 codeStr += "]";
-                data.CodeGen.AddLine(codeStr, ref sourceCode);
+                data.CodeGen.AddLine(codeStr, sourceCode);
             }
         }
         [Category]
@@ -83,48 +83,48 @@ namespace EngineNS.Bricks.CodeBuilder
         {
             public bool IsClassMember = false;
             public bool IsProperty = false;
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var varDec = obj as TtVariableDeclaration;
-                GenCommentCodes(varDec.Comment, ref data, ref sourceCode);
+                GenCommentCodes(varDec.Comment, ref data, sourceCode);
                 var typeString = data.CodeGen.GetTypeString(varDec.VariableType);
                 if(varDec.IsBindable)
                 {
-                    string memberCode = "";
+                    var memberCode = new TtCodeText();
                     memberCode += typeString + " m" + varDec.VariableName;
                     if (varDec.InitValue != null)
                     {
                         memberCode += " = ";
                         var initClsGen = data.CodeGen.GetCodeObjectGen(varDec.InitValue.GetType());
-                        initClsGen.GenCodes(varDec.InitValue, ref memberCode, ref data);
+                        initClsGen.GenCodes(varDec.InitValue, memberCode, ref data);
                         memberCode += ";";
                     }
                     else if (!IsProperty)
                         memberCode += ";";
-                    data.CodeGen.AddLine(memberCode, ref sourceCode);
-                    data.CodeGen.AddLine("[EngineNS.UI.Bind.BindPropertyAttribute]", ref sourceCode);
+                    data.CodeGen.AddLine(memberCode, sourceCode);
+                    data.CodeGen.AddLine("[EngineNS.UI.Bind.BindPropertyAttribute]", sourceCode);
                 }
                 for(int i=0; i<varDec.Attributes.Count; i++)
                 {
                     var attGen = data.CodeGen.GetCodeObjectGen(varDec.Attributes[i].GetType());
-                    attGen.GenCodes(varDec.Attributes[i], ref sourceCode, ref data);
+                    attGen.GenCodes(varDec.Attributes[i], sourceCode, ref data);
                 }
                 if (varDec.IsAutoSaveLoad && (IsProperty || varDec.IsBindable))
-                    data.CodeGen.AddLine("[EngineNS.Rtti.Meta]", ref sourceCode);
+                    data.CodeGen.AddLine("[EngineNS.Rtti.Meta]", sourceCode);
                 if (IsProperty && !string.IsNullOrEmpty(varDec.Category))
                 {
-                    data.CodeGen.AddLine($"[System.ComponentModel.Category(\"{varDec.Category}\")]", ref sourceCode);
+                    data.CodeGen.AddLine($"[System.ComponentModel.Category(\"{varDec.Category}\")]", sourceCode);
                 }
                 var displayName = varDec.DisplayName;
                 if (IsProperty && !string.IsNullOrEmpty(displayName))
                 {
-                    data.CodeGen.AddLine($"[System.ComponentModel.DisplayName(\"{displayName}\")]", ref sourceCode);
+                    data.CodeGen.AddLine($"[System.ComponentModel.DisplayName(\"{displayName}\")]", sourceCode);
                 }
                 if (IsProperty && !varDec.IsBrowsable)
                 {
-                    data.CodeGen.AddLine($"[System.ComponentModel.Browsable(false)]", ref sourceCode);
+                    data.CodeGen.AddLine($"[System.ComponentModel.Browsable(false)]", sourceCode);
                 }
-                string codeStr = "";
+                var codeStr = new TtCodeText();
                 if(IsClassMember)
                 {
                     if(varDec.IsBindable)
@@ -182,39 +182,39 @@ namespace EngineNS.Bricks.CodeBuilder
                     {
                         codeStr += " = ";
                         var initClsGen = data.CodeGen.GetCodeObjectGen(varDec.InitValue.GetType());
-                        initClsGen.GenCodes(varDec.InitValue, ref codeStr, ref data);
+                        initClsGen.GenCodes(varDec.InitValue, codeStr, ref data);
                         codeStr += ";";
                     }
                     else if (!IsProperty)
                         codeStr += ";";
                 }
-                data.CodeGen.AddLine(codeStr, ref sourceCode);
+                data.CodeGen.AddLine(codeStr, sourceCode);
 
                 if(varDec.Next != null)
                 {
                     var nextGen = data.CodeGen.GetCodeObjectGen(varDec.Next.GetType());
-                    nextGen.GenCodes(varDec.Next, ref sourceCode, ref data);
+                    nextGen.GenCodes(varDec.Next, sourceCode, ref data);
                 }
             }
         }
 
         class UMethodDeclarationCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var methodDec = obj as TtMethodDeclaration;
 
                 // debugger code
                 var frameName = $"mFrame_{methodDec.UniqueMethodName}";
-                data.CodeGen.AddLine($"EngineNS.Macross.TtMacrossStackFrame {frameName} = new EngineNS.Macross.TtMacrossStackFrame(EngineNS.RName.GetRName(\"{data.AssetName.Name}\", {RName.GetRNameTypeCodeString(data.AssetName.RNameType)}));", ref sourceCode);
+                data.CodeGen.AddLine($"EngineNS.Macross.TtMacrossStackFrame {frameName} = new EngineNS.Macross.TtMacrossStackFrame(EngineNS.RName.GetRName(\"{data.AssetName.Name}\", {RName.GetRNameTypeCodeString(data.AssetName.RNameType)}));", sourceCode);
                 var stackName = $"mStack_{methodDec.UniqueMethodName}";
-                data.CodeGen.AddLine($"EngineNS.Macross.TtMacrossStackTracer {stackName} = new EngineNS.Macross.TtMacrossStackTracer();", ref sourceCode);
-                GenCommentCodes(methodDec.Comment, ref data, ref sourceCode);
+                data.CodeGen.AddLine($"EngineNS.Macross.TtMacrossStackTracer {stackName} = new EngineNS.Macross.TtMacrossStackTracer();", sourceCode);
+                GenCommentCodes(methodDec.Comment, ref data, sourceCode);
                 data.Method = methodDec;
                 for(int i=0; i<methodDec.Attributes.Count; i++)
                 {
                     var attGen = data.CodeGen.GetCodeObjectGen(methodDec.Attributes[i].GetType());
-                    attGen.GenCodes(methodDec.Attributes[i], ref sourceCode, ref data);
+                    attGen.GenCodes(methodDec.Attributes[i], sourceCode, ref data);
                 }
 
                 if (!string.IsNullOrEmpty(methodDec.RawBodyCode))
@@ -223,14 +223,14 @@ namespace EngineNS.Bricks.CodeBuilder
                     var lines = methodDec.RawBodyCode.Split('\n');
                     foreach (var line in lines)
                     {
-                        data.CodeGen.AddLine(line.TrimEnd('\r'), ref sourceCode);
+                        data.CodeGen.AddLine(line.TrimEnd('\r'), sourceCode);
                     }
                     data.Method.ResetRuntimeData();
                     data.Method = null;
                     return;
                 }
 
-                string methodDecStr = "";
+                var methodDecStr = new TtCodeText();
                 switch(methodDec.VisitMode)
                 {
                     case EVisisMode.Protected:
@@ -274,7 +274,7 @@ namespace EngineNS.Bricks.CodeBuilder
                 if(host != null)
                 {
                     var hostGen = data.CodeGen.GetCodeObjectGen(host.GetType());
-                    hostGen.GenCodes(host, ref methodDecStr, ref data);
+                    hostGen.GenCodes(host, methodDecStr, ref data);
                     methodDecStr += ".";
                 }
                 methodDecStr += data.Method.MethodName + "(";
@@ -297,25 +297,25 @@ namespace EngineNS.Bricks.CodeBuilder
                 if (methodDec.Arguments.Count > 0)
                     methodDecStr = methodDecStr.TrimEnd(',');
                 methodDecStr += ")";
-                data.CodeGen.AddLine(methodDecStr, ref sourceCode);
-                data.CodeGen.PushSegment(ref sourceCode, in data);
+                data.CodeGen.AddLine(methodDecStr, sourceCode);
+                data.CodeGen.PushSegment(sourceCode, in data);
                 {
                     string awaitDummyPosCode = "@@@await@@@";
-                    data.CodeGen.AddLine(awaitDummyPosCode, ref sourceCode);
+                    data.CodeGen.AddLine(awaitDummyPosCode, sourceCode);
 
                     var predefineMacrosCode = data.Class.GetPredefineMacrosCode();
                     if (!string.IsNullOrEmpty(predefineMacrosCode))
                     {
-                        data.CodeGen.AddLine("#if " + predefineMacrosCode, ref sourceCode);
+                        data.CodeGen.AddLine("#if " + predefineMacrosCode, sourceCode);
                     }
 
-                    data.CodeGen.AddLine($"using(var guard_{methodDec.MethodName} = new EngineNS.Macross.TtMacrossStackGuard({stackName},{frameName}))", ref sourceCode);
-                    data.CodeGen.PushSegment(ref sourceCode, in data);
+                    data.CodeGen.AddLine($"using(var guard_{methodDec.MethodName} = new EngineNS.Macross.TtMacrossStackGuard({stackName},{frameName}))", sourceCode);
+                    data.CodeGen.PushSegment(sourceCode, in data);
                     {
                         if(methodDec.ReturnValue != null)
                         {
                             var retValGen = data.CodeGen.GetCodeObjectGen(methodDec.ReturnValue.GetType());
-                            retValGen.GenCodes(methodDec.ReturnValue, ref sourceCode, ref data);
+                            retValGen.GenCodes(methodDec.ReturnValue, sourceCode, ref data);
                         }
                         for(int i=0; i<methodDec.Arguments.Count; i++)
                         {
@@ -325,33 +325,33 @@ namespace EngineNS.Bricks.CodeBuilder
                                 case EMethodArgumentAttribute.Out:
                                     if (arg.InitValue != null)
                                     {
-                                        var argInitStr = arg.VariableName + " = ";
+                                        var argInitStr = new TtCodeText(arg.VariableName + " = ");
                                         var argInitGen = data.CodeGen.GetCodeObjectGen(arg.InitValue.GetType());
-                                        argInitGen.GenCodes(arg.InitValue, ref argInitStr, ref data);
+                                        argInitGen.GenCodes(arg.InitValue, argInitStr, ref data);
                                         argInitStr += ";";
-                                        data.CodeGen.AddLine(argInitStr, ref sourceCode);
+                                        data.CodeGen.AddLine(argInitStr, sourceCode);
                                     }
                                     break;
                             }
                             if (data.CodeGen.IsEditorDebug)
-                                data.CodeGen.AddLine($"{frameName}.SetWatchVariable(\"{arg.VariableName}\", {arg.VariableName});", ref sourceCode);
+                                data.CodeGen.AddLine($"{frameName}.SetWatchVariable(\"{arg.VariableName}\", {arg.VariableName});", sourceCode);
                         }
                         for(int i=0; i<methodDec.LocalVariables.Count; i++)
                         {
                             var localVarCodeGen = data.CodeGen.GetCodeObjectGen(methodDec.LocalVariables[i].GetType());
-                            localVarCodeGen.GenCodes(methodDec.LocalVariables[i], ref sourceCode, ref data);
+                            localVarCodeGen.GenCodes(methodDec.LocalVariables[i], sourceCode, ref data);
                         }
 
                         var bodyCodeGen = data.CodeGen.GetCodeObjectGen(methodDec.MethodBody.GetType());
-                        bodyCodeGen.GenCodes(methodDec.MethodBody, ref sourceCode, ref data);
+                        bodyCodeGen.GenCodes(methodDec.MethodBody, sourceCode, ref data);
 
                         if(!methodDec.ReturnHasGenerated && methodDec.ReturnValue != null)
                         {
                             var retCode = "return " + methodDec.ReturnValue.VariableName + ";";
-                            data.CodeGen.AddLine(retCode, ref sourceCode);
+                            data.CodeGen.AddLine(retCode, sourceCode);
                         }
                     }
-                    data.CodeGen.PopSegment(ref sourceCode, in data);
+                    data.CodeGen.PopSegment(sourceCode, in data);
                     var unsafeIdx = sourceCode.LastIndexOf(unsafePosCode);
                     sourceCode = sourceCode.Remove(unsafeIdx, unsafePosCode.Length);
                     if (methodDec.HasUnsafeCode || methodDec.IsUnsafe)
@@ -376,16 +376,16 @@ namespace EngineNS.Bricks.CodeBuilder
                     {
                         if(methodDec.ReturnValue != null)
                         {
-                            data.CodeGen.AddLine("#elif !(" + predefineMacrosCode + ")", ref sourceCode);
+                            data.CodeGen.AddLine("#elif !(" + predefineMacrosCode + ")", sourceCode);
                             var retValGen = data.CodeGen.GetCodeObjectGen(methodDec.ReturnValue.GetType());
-                            retValGen.GenCodes(methodDec.ReturnValue, ref sourceCode, ref data);
+                            retValGen.GenCodes(methodDec.ReturnValue, sourceCode, ref data);
                             var retCode = "return " + methodDec.ReturnValue.VariableName + ";";
-                            data.CodeGen.AddLine(retCode, ref sourceCode);
+                            data.CodeGen.AddLine(retCode, sourceCode);
                         }
-                        data.CodeGen.AddLine("#endif //" + predefineMacrosCode, ref sourceCode);
+                        data.CodeGen.AddLine("#endif //" + predefineMacrosCode, sourceCode);
                     }
                 }
-                data.CodeGen.PopSegment(ref sourceCode, in data);
+                data.CodeGen.PopSegment(sourceCode, in data);
                 data.Method.ResetRuntimeData();
                 data.Method = null;
             }
@@ -393,21 +393,21 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UClassDeclarationCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var classDec = obj as TtClassDeclaration;
                 var codeGen = data.CodeGen as UCSharpCodeGenerator;
 
                 if(data.Namespace != null)
                 {
-                    data.CodeGen.AddLine("namespace " + data.Namespace.Namespace, ref sourceCode);
-                    data.CodeGen.PushSegment(ref sourceCode);
+                    data.CodeGen.AddLine("namespace " + data.Namespace.Namespace, sourceCode);
+                    data.CodeGen.PushSegment(sourceCode);
                 }
-                GenCommentCodes(classDec.Comment, ref data, ref sourceCode);
+                GenCommentCodes(classDec.Comment, ref data, sourceCode);
                 if (classDec.IsAutoSaveLoad)
-                    data.CodeGen.AddLine("[EngineNS.Rtti.Meta]", ref sourceCode);
-                data.CodeGen.AddLine("[EngineNS.Macross.TtMacross]", ref sourceCode);
-                data.CodeGen.AddLine($"[EngineNS.Macross.TtMacrossSign(RName_Name = \"{data.AssetName.Name}\", RName_Type = {RName.GetRNameTypeCodeString(data.AssetName.RNameType)})]", ref sourceCode);
+                    data.CodeGen.AddLine("[EngineNS.Rtti.Meta]", sourceCode);
+                data.CodeGen.AddLine("[EngineNS.Macross.TtMacross]", sourceCode);
+                data.CodeGen.AddLine($"[EngineNS.Macross.TtMacrossSign(RName_Name = \"{data.AssetName.Name}\", RName_Type = {RName.GetRNameTypeCodeString(data.AssetName.RNameType)})]", sourceCode);
                 string tempCode = "";
                 switch(classDec.VisitMode)
                 {
@@ -441,8 +441,8 @@ namespace EngineNS.Bricks.CodeBuilder
                     }
                     tempCode = tempCode.TrimEnd(',');
                 }
-                data.CodeGen.AddLine(tempCode, ref sourceCode);
-                data.CodeGen.PushSegment(ref sourceCode, in data);
+                data.CodeGen.AddLine(tempCode, sourceCode);
+                data.CodeGen.PushSegment(sourceCode, in data);
                 {
                     for(int i=0; i<classDec.Properties.Count; i++)
                     {
@@ -450,7 +450,7 @@ namespace EngineNS.Bricks.CodeBuilder
                         var memCodeGen = data.CodeGen.GetCodeObjectGen(mem.GetType()) as UVariableDeclarationCodeGen;
                         memCodeGen.IsClassMember = true;
                         memCodeGen.IsProperty = true;
-                        memCodeGen.GenCodes(mem, ref sourceCode, ref data);
+                        memCodeGen.GenCodes(mem, sourceCode, ref data);
                         memCodeGen.IsClassMember = false;
                         memCodeGen.IsProperty = false;
                     }
@@ -465,27 +465,27 @@ namespace EngineNS.Bricks.CodeBuilder
                         }
                         var gen = data.CodeGen.GetCodeObjectGen(classDec.PreDefineVariables[i].GetType()) as UVariableDeclarationCodeGen;
                         gen.IsClassMember = true;
-                        gen.GenCodes(classDec.PreDefineVariables[i], ref sourceCode, ref data);
+                        gen.GenCodes(classDec.PreDefineVariables[i], sourceCode, ref data);
                         gen.IsClassMember = false;
                     }
 
                     for(int i=0; i<classDec.Methods.Count; i++)
                     {
                         var methodDecGen = data.CodeGen.GetCodeObjectGen(classDec.Methods[i].GetType());
-                        methodDecGen.GenCodes(classDec.Methods[i], ref sourceCode, ref data);
+                        methodDecGen.GenCodes(classDec.Methods[i], sourceCode, ref data);
                     }
                 }
-                data.CodeGen.PopSegment(ref sourceCode, in data);
+                data.CodeGen.PopSegment(sourceCode, in data);
                 if(data.Namespace != null)
                 {
-                    data.CodeGen.PopSegment(ref sourceCode);
+                    data.CodeGen.PopSegment(sourceCode);
                 }
             }
         }
 
         class UClassReferenceExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var clsRefExp = obj as TtClassReferenceExpression;
                 sourceCode += data.CodeGen.GetTypeString(clsRefExp.Class);
@@ -493,7 +493,7 @@ namespace EngineNS.Bricks.CodeBuilder
         }
         class UTtTypeDescGetterExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 //  Rtti.TtTypeDescGetter<>.TypeDesc
                 var getterExp = obj as TtTypeDescGetterExpression;
@@ -504,13 +504,13 @@ namespace EngineNS.Bricks.CodeBuilder
         }
         class UVariableReferenceExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var varRefExp = obj as TtVariableReferenceExpression;
                 if(varRefExp.Host != null)
                 {
                     var hostGen = data.CodeGen.GetCodeObjectGen(varRefExp.Host.GetType());
-                    hostGen.GenCodes(varRefExp.Host, ref sourceCode, ref data);
+                    hostGen.GenCodes(varRefExp.Host, sourceCode, ref data);
                     sourceCode += ".";
                 }
                 if (varRefExp.PropertyDeclClass != null && varRefExp.VariableName != null)
@@ -542,21 +542,21 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class USelfReferenceExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 sourceCode += "this";
             }
         }
         class UBaseReferenceExpresiionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 sourceCode += "base";
             }
         }
         class UMethodInvokeArgumentExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var miArgExp = obj as TtMethodInvokeArgumentExpression;
                 switch(miArgExp.OperationType)
@@ -572,12 +572,12 @@ namespace EngineNS.Bricks.CodeBuilder
                         break;
                 }
                 var argExp = data.CodeGen.GetCodeObjectGen(miArgExp.Expression.GetType());
-                argExp.GenCodes(miArgExp.Expression, ref sourceCode, ref data);
+                argExp.GenCodes(miArgExp.Expression, sourceCode, ref data);
             }
         }
         class UMethodInvokeStatementCodeGen : ICodeObjectGen
         {
-            public void GenInvokeExpression(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenInvokeExpression(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var methodInvokeExp = obj as TtMethodInvokeStatement;
                 if (methodInvokeExp.IsAsync)
@@ -585,7 +585,7 @@ namespace EngineNS.Bricks.CodeBuilder
                 if(methodInvokeExp.Host != null)
                 {
                     var hostGen = data.CodeGen.GetCodeObjectGen(methodInvokeExp.Host.GetType());
-                    hostGen.GenCodes(methodInvokeExp.Host, ref sourceCode, ref data);
+                    hostGen.GenCodes(methodInvokeExp.Host, sourceCode, ref data);
                     sourceCode += ".";
                 }
                 sourceCode += methodInvokeExp.MethodName;
@@ -605,17 +605,17 @@ namespace EngineNS.Bricks.CodeBuilder
                     for(int i=0; i<methodInvokeExp.Arguments.Count; i++)
                     {
                         var argExp = data.CodeGen.GetCodeObjectGen(methodInvokeExp.Arguments[i].GetType());
-                        argExp.GenCodes(methodInvokeExp.Arguments[i], ref sourceCode, ref data);
+                        argExp.GenCodes(methodInvokeExp.Arguments[i], sourceCode, ref data);
                         sourceCode += ",";
                     }
                     sourceCode = sourceCode.TrimEnd(',');
                 }
                 sourceCode += ")";
             }
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var methodInvokeExp = obj as TtMethodInvokeStatement;
-                string invokeStr = "";
+                var invokeStr = new TtCodeText();
                 string variableName = "";
                 string taskVariableName = "";
                 if (methodInvokeExp.ReturnValue != null)
@@ -656,16 +656,16 @@ namespace EngineNS.Bricks.CodeBuilder
                     }
                 }
 
-                GenInvokeExpression(obj, ref invokeStr, ref data);
+                GenInvokeExpression(obj, invokeStr, ref data);
                 invokeStr += ";";
-                data.CodeGen.AddLine(invokeStr, ref sourceCode);
+                data.CodeGen.AddLine(invokeStr, sourceCode);
                 if((methodInvokeExp.ReturnValue != null))
                 {
                     if (methodInvokeExp.GenGetTaskResult == TtMethodDeclaration.EAsyncType.SystemTask)
                     {
                         if (methodInvokeExp.IsTaskWaitComplate)
                         {
-                            data.CodeGen.AddLine(taskVariableName + ".Wait();", ref sourceCode);
+                            data.CodeGen.AddLine(taskVariableName + ".Wait();", sourceCode);
                             if (!methodInvokeExp.IsVoidTask)
                             {
                                 string getTaskStr = "";
@@ -675,7 +675,7 @@ namespace EngineNS.Bricks.CodeBuilder
                                 if (methodInvokeExp.ForceCastReturnType)
                                     getTaskStr += "(" + data.CodeGen.GetTypeString(methodInvokeExp.ReturnValue.VariableType) + ")";
                                 getTaskStr += taskVariableName + ".Result;";
-                                data.CodeGen.AddLine(getTaskStr, ref sourceCode);
+                                data.CodeGen.AddLine(getTaskStr, sourceCode);
                             }
                         }
                         else
@@ -706,7 +706,7 @@ namespace EngineNS.Bricks.CodeBuilder
                         {
                             getTaskStr += $"EngineNS.TtEngine.Instance.TaskCollector.AddWaitTask({variableName});";
                         }
-                        data.CodeGen.AddLine(getTaskStr, ref sourceCode);
+                        data.CodeGen.AddLine(getTaskStr, sourceCode);
                     }
                 }
                 if (methodInvokeExp.IsUnsafe)
@@ -718,7 +718,7 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class ULambdaExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var exp = obj as TtLambdaExpression;
                 if(exp.MethodInvoke != null && exp.LambdaArguments.Count == exp.MethodInvoke.Arguments.Count)
@@ -736,79 +736,79 @@ namespace EngineNS.Bricks.CodeBuilder
                         for(int i=0; i<exp.LambdaArguments.Count; i++)
                         {
                             var argExp = data.CodeGen.GetCodeObjectGen(exp.LambdaArguments[i].GetType());
-                            argExp.GenCodes(exp.LambdaArguments[i], ref sourceCode, ref data);
+                            argExp.GenCodes(exp.LambdaArguments[i], sourceCode, ref data);
                             sourceCode += ",";
                         }
                         sourceCode = sourceCode.TrimEnd(',');
                     }
                     sourceCode += ")=> { ";
 
-                    data.CodeGen.AddLine("", ref sourceCode);
+                    data.CodeGen.AddLine("", sourceCode);
                     data.CodeGen.PushIndent();
                     {
                         for(int i=0; i<exp.MethodDesc.LocalVariables.Count; i++)
                         {
                             var localVarCodeGen = data.CodeGen.GetCodeObjectGen(exp.MethodDesc.LocalVariables[i].GetType());
-                            localVarCodeGen.GenCodes(exp.MethodDesc.LocalVariables[i], ref sourceCode, ref data);
+                            localVarCodeGen.GenCodes(exp.MethodDesc.LocalVariables[i], sourceCode, ref data);
                         }
                         for (int i = 0; i < exp.Sequence.Count; i++)
                         {
                             var seqGen = data.CodeGen.GetCodeObjectGen(exp.Sequence[i].GetType());
-                            seqGen.GenCodes(exp.Sequence[i], ref sourceCode, ref data);
+                            seqGen.GenCodes(exp.Sequence[i], sourceCode, ref data);
                         }
 
                         if (exp.MethodInvoke != null)
                         {
-                            string bodyCode = "";
+                            var bodyCode = new TtCodeText();
                             if (exp.ReturnType != null)
                                 bodyCode += "return ";
                             var bodyCodeGen = data.CodeGen.GetCodeObjectGen(exp.MethodInvoke.GetType()) as UMethodInvokeStatementCodeGen;
-                            bodyCodeGen.GenInvokeExpression(exp.MethodInvoke, ref bodyCode, ref data);
+                            bodyCodeGen.GenInvokeExpression(exp.MethodInvoke, bodyCode, ref data);
                             bodyCode += ";";
-                            data.CodeGen.AddLine(bodyCode, ref sourceCode);
+                            data.CodeGen.AddLine(bodyCode, sourceCode);
                         }
                         else if (exp.ReturnType != null)
                         {
-                            data.CodeGen.AddLine("return default(" + data.CodeGen.GetTypeString(exp.ReturnType) + ");", ref sourceCode);
+                            data.CodeGen.AddLine("return default(" + data.CodeGen.GetTypeString(exp.ReturnType) + ");", sourceCode);
                         }
                     }
                     data.CodeGen.PopIndent();
-                    data.CodeGen.AddLine("})", ref sourceCode, false);
+                    data.CodeGen.AddLine("})", sourceCode, false);
                 }
             }
         }
 
         class UAssignOperatorStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var assignOpExp = obj as TtAssignOperatorStatement;
-                string assignStr = "";
+                var assignStr = new TtCodeText();
                 var toGen = data.CodeGen.GetCodeObjectGen(assignOpExp.To.GetType());
-                toGen.GenCodes(assignOpExp.To, ref assignStr, ref data);
+                toGen.GenCodes(assignOpExp.To, assignStr, ref data);
                 assignStr += " = ";
                 var fromGen = data.CodeGen.GetCodeObjectGen(assignOpExp.From.GetType());
-                fromGen.GenCodes(assignOpExp.From, ref assignStr, ref data);
+                fromGen.GenCodes(assignOpExp.From, assignStr, ref data);
                 assignStr += ";";
-                data.CodeGen.AddLine(assignStr, ref sourceCode);
+                data.CodeGen.AddLine(assignStr, sourceCode);
 
                 if(assignOpExp.Next != null)
                 {
                     var nextGen = data.CodeGen.GetCodeObjectGen(assignOpExp.Next.GetType());
-                    nextGen.GenCodes(assignOpExp.Next, ref sourceCode, ref data);
+                    nextGen.GenCodes(assignOpExp.Next, sourceCode, ref data);
                 }
             }
         }
 
         class UBinaryOperatorExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var binOpExp = obj as TtBinaryOperatorExpression;
                 if(binOpExp.Cell)
                     sourceCode += "(";
                 var leftGen = data.CodeGen.GetCodeObjectGen(binOpExp.Left.GetType());
-                leftGen.GenCodes(binOpExp.Left, ref sourceCode, ref data);
+                leftGen.GenCodes(binOpExp.Left, sourceCode, ref data);
                 switch(binOpExp.Operation)
                 {
                     case TtBinaryOperatorExpression.EBinaryOperation.Add:
@@ -879,7 +879,7 @@ namespace EngineNS.Bricks.CodeBuilder
                         break;
                 }
                 var rightGen = data.CodeGen.GetCodeObjectGen(binOpExp.Right.GetType());
-                rightGen.GenCodes(binOpExp.Right, ref sourceCode, ref data);
+                rightGen.GenCodes(binOpExp.Right, sourceCode, ref data);
                 if (binOpExp.Cell)
                     sourceCode += ")";
             }
@@ -887,7 +887,7 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UUnaryOperatorExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var unaryOpExp = obj as TtUnaryOperatorExpression;
                 var valGen = data.CodeGen.GetCodeObjectGen(unaryOpExp.Value.GetType());
@@ -896,21 +896,21 @@ namespace EngineNS.Bricks.CodeBuilder
                     case TtUnaryOperatorExpression.EUnaryOperation.Negative:
                         {
                             sourceCode += "(-";
-                            valGen.GenCodes(unaryOpExp.Value, ref sourceCode, ref data);
+                            valGen.GenCodes(unaryOpExp.Value, sourceCode, ref data);
                             sourceCode += ")";
                         }
                         break;
                     case TtUnaryOperatorExpression.EUnaryOperation.BooleanNot:
                         {
                             sourceCode += "(!";
-                            valGen.GenCodes(unaryOpExp.Value, ref sourceCode, ref data);
+                            valGen.GenCodes(unaryOpExp.Value, sourceCode, ref data);
                             sourceCode += ")";
                         }
                         break;
                     case TtUnaryOperatorExpression.EUnaryOperation.BitwiseNot:
                         {
                             sourceCode += "(~";
-                            valGen.GenCodes(unaryOpExp.Value, ref sourceCode, ref data);
+                            valGen.GenCodes(unaryOpExp.Value, sourceCode, ref data);
                             sourceCode += ")";
                         }
                         break;
@@ -920,16 +920,16 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UIndexerOperatorExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var indexerOpExp = obj as TtIndexerOperatorExpression;
                 var tagGen = data.CodeGen.GetCodeObjectGen(indexerOpExp.Target.GetType());
-                tagGen.GenCodes(indexerOpExp.Target, ref sourceCode, ref data);
+                tagGen.GenCodes(indexerOpExp.Target, sourceCode, ref data);
                 for(int i=0; i<indexerOpExp.Indices.Count; i++)
                 {
                     sourceCode += "[";
                     var idxGen = data.CodeGen.GetCodeObjectGen(indexerOpExp.Indices[i].GetType());
-                    idxGen.GenCodes(indexerOpExp.Indices[i], ref sourceCode, ref data);
+                    idxGen.GenCodes(indexerOpExp.Indices[i], sourceCode, ref data);
                     sourceCode += "]";
                 }
             }
@@ -937,7 +937,7 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UPrimitiveExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var primitiveExp = obj as TtPrimitiveExpression;
                 // 浮点分量的值类型: 必须生成 new Type(xf, yf, ...)
@@ -1021,7 +1021,7 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UCastExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var castExp = obj as TtCastExpression;
 
@@ -1033,7 +1033,7 @@ namespace EngineNS.Bricks.CodeBuilder
                         if (baseExp.SourceType == castExp.TargetType)
                         {
                             var eGen = data.CodeGen.GetCodeObjectGen(baseExp.Expression.GetType());
-                            eGen.GenCodes(baseExp.Expression, ref sourceCode, ref data);
+                            eGen.GenCodes(baseExp.Expression, sourceCode, ref data);
                             return;
                         }
                     }
@@ -1043,9 +1043,9 @@ namespace EngineNS.Bricks.CodeBuilder
                     baseExp = baseExp.Expression as TtCastExpression;
                 }
 
-                string srcExpStr = "";
+                var srcExpStr = new TtCodeText();
                 var expGen = data.CodeGen.GetCodeObjectGen(castExp.Expression.GetType());
-                expGen.GenCodes(castExp.Expression, ref srcExpStr, ref data);
+                expGen.GenCodes(castExp.Expression, srcExpStr, ref data);
                 if (castExp.TargetType.IsEqual(typeof(sbyte)))
                 {
                     if(castExp.SourceType.IsEqual(typeof(string)))
@@ -1125,10 +1125,10 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UStackallocStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var saExp = obj as TtStackallocStatement;
-                string code = "";
+                var code = new TtCodeText();
                 code += "System.Span<" + data.CodeGen.GetTypeString(saExp.Type) + "> ";
                 code += saExp.VarName + " = stackalloc ";
                 code += data.CodeGen.GetTypeString(saExp.Type);
@@ -1140,26 +1140,26 @@ namespace EngineNS.Bricks.CodeBuilder
                     for(int i=0; i<saExp.Contents.Count; i++)
                     {
                         var expGen = data.CodeGen.GetCodeObjectGen(saExp.Contents[i].GetType());
-                        expGen.GenCodes(saExp.Contents[i], ref code, ref data);
+                        expGen.GenCodes(saExp.Contents[i], code, ref data);
                         code += ",";
                     }
                     code = code.TrimEnd(',');
                     code += "};";
                 }
-                data.CodeGen.AddLine(code, ref sourceCode);
+                data.CodeGen.AddLine(code, sourceCode);
             }
         }
 
         class UCreateObjectExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var createExp = obj as TtCreateObjectExpression;
                 sourceCode += "new " + createExp.TypeName + "(";
                 for(int i=0; i<createExp.Parameters.Count; i++)
                 {
                     var paramGen = data.CodeGen.GetCodeObjectGen(createExp.Parameters[i].GetType());
-                    paramGen.GenCodes(createExp.Parameters[i], ref sourceCode, ref data);
+                    paramGen.GenCodes(createExp.Parameters[i], sourceCode, ref data);
                     sourceCode += ",";
                 }
                 sourceCode = sourceCode.TrimEnd(',');
@@ -1169,7 +1169,7 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UDefaultValueExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var defaultValExp = obj as TtDefaultValueExpression;
                 if (defaultValExp.Type.IsRefType == false)
@@ -1185,7 +1185,7 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UNullValueExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 sourceCode += "null";
             }
@@ -1193,7 +1193,7 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class TtTypeOfExpressionCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var ex = obj as TtTypeOfExpression;
                 sourceCode += "typeof(" + data.CodeGen.GetTypeString(ex.Variable) + ")";
@@ -1202,20 +1202,20 @@ namespace EngineNS.Bricks.CodeBuilder
 
         class UExecuteSequenceStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var exeSeqExp = obj as TtExecuteSequenceStatement;
                 for(int i=0; i<exeSeqExp.Sequence.Count; i++)
                 {
                     var seqGen = data.CodeGen.GetCodeObjectGen(exeSeqExp.Sequence[i].GetType());
-                    seqGen.GenCodes(exeSeqExp.Sequence[i], ref sourceCode, ref data);
+                    seqGen.GenCodes(exeSeqExp.Sequence[i], sourceCode, ref data);
                 }
             }
         }
 
         class UReturnStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var retExp = obj as TtReturnStatement;
                 string retStr = "return";
@@ -1227,197 +1227,197 @@ namespace EngineNS.Bricks.CodeBuilder
                 {
                     retStr += ";";
                 }
-                data.CodeGen.AddLine(retStr, ref sourceCode);
+                data.CodeGen.AddLine(retStr, sourceCode);
                 if (data.Method.MethodSegmentDeep <= 2)
                     data.Method.ReturnHasGenerated = true;
             }
         }
         class TtSwitchStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var switchExp = obj as TtSwitchStatement;
-                string switchStr = "switch (";
+                var switchStr = new TtCodeText("switch (");
                 var codeGen = data.CodeGen.GetCodeObjectGen(switchExp.Condition.GetType());
-                codeGen.GenCodes(switchExp.Condition, ref switchStr, ref data);
+                codeGen.GenCodes(switchExp.Condition, switchStr, ref data);
                 switchStr += ")";
-                data.CodeGen.AddLine(switchStr, ref sourceCode);
-                data.CodeGen.PushSegment(ref sourceCode, in data);
+                data.CodeGen.AddLine(switchStr, sourceCode);
+                data.CodeGen.PushSegment(sourceCode, in data);
                 {
                     foreach(var v in switchExp.Statements)
                     {
-                        var caseStr = "case ";
+                        var caseStr = new TtCodeText("case ");
                         var caseCodeGen = data.CodeGen.GetCodeObjectGen(v.Key.GetType());
-                        caseCodeGen.GenCodes(v.Key, ref caseStr, ref data);
+                        caseCodeGen.GenCodes(v.Key, caseStr, ref data);
                         caseStr += ":";
-                        data.CodeGen.AddLine(caseStr, ref sourceCode);
-                        data.CodeGen.PushSegment(ref sourceCode, in data);
+                        data.CodeGen.AddLine(caseStr, sourceCode);
+                        data.CodeGen.PushSegment(sourceCode, in data);
                         {
                             var stCodeGen = data.CodeGen.GetCodeObjectGen(v.Value.GetType());
-                            stCodeGen.GenCodes(v.Value, ref sourceCode, ref data);
+                            stCodeGen.GenCodes(v.Value, sourceCode, ref data);
                         }
-                        data.CodeGen.PopSegment(ref sourceCode, in data);
-                        data.CodeGen.AddLine("break;", ref sourceCode);
+                        data.CodeGen.PopSegment(sourceCode, in data);
+                        data.CodeGen.AddLine("break;", sourceCode);
                     }
                 }
-                data.CodeGen.PopSegment(ref sourceCode, in data);
+                data.CodeGen.PopSegment(sourceCode, in data);
 
                 if(switchExp.Next != null)
                 {
                     var nextGen = data.CodeGen.GetCodeObjectGen(switchExp.Next.GetType());
-                    nextGen.GenCodes(switchExp.Next, ref sourceCode, ref data);
+                    nextGen.GenCodes(switchExp.Next, sourceCode, ref data);
                 }
             }
         }
         class UIfStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var ifExp = obj as TtIfStatement;
-                string ifStr = "if (";
+                var ifStr = new TtCodeText("if (");
                 var condGen = data.CodeGen.GetCodeObjectGen(ifExp.Condition.GetType());
-                condGen.GenCodes(ifExp.Condition, ref ifStr, ref data);
+                condGen.GenCodes(ifExp.Condition, ifStr, ref data);
                 ifStr += ")";
-                data.CodeGen.AddLine(ifStr, ref sourceCode);
-                data.CodeGen.PushSegment(ref sourceCode, in data);
+                data.CodeGen.AddLine(ifStr, sourceCode);
+                data.CodeGen.PushSegment(sourceCode, in data);
                 {
                     var trueGen = data.CodeGen.GetCodeObjectGen(ifExp.TrueStatement.GetType());
-                    trueGen.GenCodes(ifExp.TrueStatement, ref sourceCode, ref data);
+                    trueGen.GenCodes(ifExp.TrueStatement, sourceCode, ref data);
                 }
-                data.CodeGen.PopSegment(ref sourceCode, in data);
+                data.CodeGen.PopSegment(sourceCode, in data);
                 for(int i=0; i<ifExp.ElseIfs.Count; i++)
                 {
-                    string elseIfStr = "else if (";
+                    var elseIfStr = new TtCodeText("else if (");
                     var elseIfCondGen = data.CodeGen.GetCodeObjectGen(ifExp.ElseIfs[i].Condition.GetType());
-                    elseIfCondGen.GenCodes(ifExp.ElseIfs[i].Condition, ref elseIfStr, ref data);
+                    elseIfCondGen.GenCodes(ifExp.ElseIfs[i].Condition, elseIfStr, ref data);
                     elseIfStr += ")";
-                    data.CodeGen.AddLine(elseIfStr, ref sourceCode);
-                    data.CodeGen.PushSegment(ref sourceCode, in data);
+                    data.CodeGen.AddLine(elseIfStr, sourceCode);
+                    data.CodeGen.PushSegment(sourceCode, in data);
                     {
                         var elseIfGen = data.CodeGen.GetCodeObjectGen(ifExp.ElseIfs[i].TrueStatement.GetType());
-                        elseIfGen.GenCodes(ifExp.ElseIfs[i].TrueStatement, ref sourceCode, ref data);
+                        elseIfGen.GenCodes(ifExp.ElseIfs[i].TrueStatement, sourceCode, ref data);
                     }
-                    data.CodeGen.PopSegment(ref sourceCode, in data);
+                    data.CodeGen.PopSegment(sourceCode, in data);
                 }
                 if (ifExp.FalseStatement != null)
                 {
-                    data.CodeGen.AddLine("else", ref sourceCode);
-                    data.CodeGen.PushSegment(ref sourceCode, in data);
+                    data.CodeGen.AddLine("else", sourceCode);
+                    data.CodeGen.PushSegment(sourceCode, in data);
                     {
                         var falseGen = data.CodeGen.GetCodeObjectGen(ifExp.FalseStatement.GetType());
-                        falseGen.GenCodes(ifExp.FalseStatement, ref sourceCode, ref data);
+                        falseGen.GenCodes(ifExp.FalseStatement, sourceCode, ref data);
                     }
-                    data.CodeGen.PopSegment(ref sourceCode, in data);
+                    data.CodeGen.PopSegment(sourceCode, in data);
                 }
 
                 if(ifExp.Next != null)
                 {
                     var nextGen = data.CodeGen.GetCodeObjectGen(ifExp.Next.GetType());
-                    nextGen.GenCodes(ifExp.Next, ref sourceCode, ref data);
+                    nextGen.GenCodes(ifExp.Next, sourceCode, ref data);
                 }
             }
         }
 
         class UForLoopStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var forExp = obj as TtForLoopStatement;
-                string forStr = "for (var " + forExp.LoopIndexName + " = ";
+                var forStr = new TtCodeText("for (var " + forExp.LoopIndexName + " = ");
                 var beginGen = data.CodeGen.GetCodeObjectGen(forExp.BeginExpression.GetType());
-                beginGen.GenCodes(forExp.BeginExpression, ref forStr, ref data);
+                beginGen.GenCodes(forExp.BeginExpression, forStr, ref data);
                 forStr += "; " + forExp.LoopIndexName + (forExp.IncludeEnd ? " <= " : " < ");
                 var condGen = data.CodeGen.GetCodeObjectGen(forExp.EndExpression.GetType());
-                condGen.GenCodes(forExp.EndExpression, ref forStr, ref data);
+                condGen.GenCodes(forExp.EndExpression, forStr, ref data);
                 forStr += "; " + forExp.LoopIndexName + " = " + forExp.LoopIndexName + " + ";
                 var stepGen = data.CodeGen.GetCodeObjectGen(forExp.StepExpression.GetType());
-                stepGen.GenCodes(forExp.StepExpression, ref forStr, ref data);
+                stepGen.GenCodes(forExp.StepExpression, forStr, ref data);
                 forStr += ")";
-                data.CodeGen.AddLine(forStr, ref sourceCode);
-                data.CodeGen.PushSegment(ref sourceCode, in data);
+                data.CodeGen.AddLine(forStr, sourceCode);
+                data.CodeGen.PushSegment(sourceCode, in data);
                 {
                     if(forExp.LoopBody != null)
                     {
                         var bodyGen = data.CodeGen.GetCodeObjectGen(forExp.LoopBody.GetType());
-                        bodyGen.GenCodes(forExp.LoopBody, ref sourceCode, ref data);
+                        bodyGen.GenCodes(forExp.LoopBody, sourceCode, ref data);
                     }
                 }
-                data.CodeGen.PopSegment(ref sourceCode, in data);
+                data.CodeGen.PopSegment(sourceCode, in data);
 
                 if(forExp.Next != null)
                 {
                     var nextGen = data.CodeGen.GetCodeObjectGen(forExp.Next.GetType());
-                    nextGen.GenCodes(forExp.Next, ref sourceCode, ref data);
+                    nextGen.GenCodes(forExp.Next, sourceCode, ref data);
                 }
             }
         }
 
         class UWhileLoopStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var whileExp = obj as TtWhileLoopStatement;
-                string whileStr = "while (";
+                var whileStr = new TtCodeText("while (");
                 var condExpGen = data.CodeGen.GetCodeObjectGen(whileExp.Condition.GetType());
-                condExpGen.GenCodes(whileExp.Condition, ref whileStr, ref data);
+                condExpGen.GenCodes(whileExp.Condition, whileStr, ref data);
                 whileStr += ")";
-                data.CodeGen.AddLine(whileStr, ref sourceCode);
-                data.CodeGen.PushSegment(ref sourceCode, in data);
+                data.CodeGen.AddLine(whileStr, sourceCode);
+                data.CodeGen.PushSegment(sourceCode, in data);
                 {
                     if(whileExp.LoopBody != null)
                     {
                         var bodyGen = data.CodeGen.GetCodeObjectGen(whileExp.LoopBody.GetType());
-                        bodyGen.GenCodes(whileExp.LoopBody, ref sourceCode, ref data);
+                        bodyGen.GenCodes(whileExp.LoopBody, sourceCode, ref data);
                     }
                 }
-                data.CodeGen.PopSegment(ref sourceCode, in data);
+                data.CodeGen.PopSegment(sourceCode, in data);
             }
         }
 
         class UContinueStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
-                data.CodeGen.AddLine("continue;", ref sourceCode);
+                data.CodeGen.AddLine("continue;", sourceCode);
             }
         }
 
         class UBreakStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
-                data.CodeGen.AddLine("break;", ref sourceCode);
+                data.CodeGen.AddLine("break;", sourceCode);
             }
         }
 
         class UCommentStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var commentExp = obj as TtCommentStatement;
                 if(!string.IsNullOrEmpty(commentExp.CommentString))
                 {
                     var comment = "//" + commentExp.CommentString;
-                    data.CodeGen.AddLine(comment, ref sourceCode);
+                    data.CodeGen.AddLine(comment, sourceCode);
                 }
             }
         }
 
         class UExpressionStatementCodeGen : ICodeObjectGen
         {
-            public void GenCodes(TtCodeObject obj, ref string sourceCode, ref TtCodeGeneratorData data)
+            public void GenCodes(TtCodeObject obj, TtCodeText sourceCode, ref TtCodeGeneratorData data)
             {
                 var expSt = obj as TtExpressionStatement;
                 var expGen = data.CodeGen.GetCodeObjectGen(expSt.Expression.GetType());
-                string tempCode = "";
-                expGen.GenCodes(expSt.Expression, ref tempCode, ref data);
+                var tempCode = new TtCodeText();
+                expGen.GenCodes(expSt.Expression, tempCode, ref data);
                 tempCode += ";";
-                data.CodeGen.AddLine(tempCode, ref sourceCode);
+                data.CodeGen.AddLine(tempCode, sourceCode);
 
                 if(expSt.Next != null)
                 {
                     var nextGen = data.CodeGen.GetCodeObjectGen(expSt.Next.GetType());
-                    nextGen.GenCodes(expSt.Next, ref sourceCode, ref data);
+                    nextGen.GenCodes(expSt.Next, sourceCode, ref data);
                 }
             }
         }

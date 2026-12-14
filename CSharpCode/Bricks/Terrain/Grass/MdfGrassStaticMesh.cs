@@ -15,11 +15,11 @@ namespace EngineNS.Bricks.Terrain.Grass
     public class UMdfGrassStaticMeshPermutation<TGrassFollowHeight> : UMdfGrassStaticMesh 
         where TGrassFollowHeight : UMdf_Grass_VertexFollowHeight
     {
-        protected override void PreBuildMdfFunctions(ref string codeString, Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder)
+        protected override void PreBuildMdfFunctions(Bricks.CodeBuilder.TtCodeText codeString, Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder)
         {
             if (typeof(TGrassFollowHeight) == typeof(UMdf_Grass_VertexFollowHeight))
             {
-                codeBuilder.AddLine("#define GRASS_VERTEXFOLLOWHEIGHT 1", ref codeString);
+                codeBuilder.AddLine("#define GRASS_VERTEXFOLLOWHEIGHT 1", codeString);
             }
             else if (typeof(TGrassFollowHeight) == typeof(UMdf_Grass_VertexNotFollowHeight))
             {

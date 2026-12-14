@@ -138,12 +138,12 @@ namespace EngineNS.Graphics.Pipeline.Shader
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "vMultiDrawId")]
         public uint vMultiDrawId;
 
-        public static void VSInput_2_VSModifier(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, ref string sourceCode)
+        public static void VSInput_2_VSModifier(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, Bricks.CodeBuilder.TtCodeText sourceCode)
         {
-            codeBuilder.AddLine($"VS_MODIFIER VS_INPUT_TO_VS_MODIFIER(VS_INPUT input)", ref sourceCode);
-            codeBuilder.PushSegment(ref sourceCode);
+            codeBuilder.AddLine($"VS_MODIFIER VS_INPUT_TO_VS_MODIFIER(VS_INPUT input)", sourceCode);
+            codeBuilder.PushSegment(sourceCode);
             {
-                codeBuilder.AddLine($"VS_MODIFIER result = (VS_MODIFIER)0;", ref sourceCode);
+                codeBuilder.AddLine($"VS_MODIFIER result = (VS_MODIFIER)0;", sourceCode);
                 var tarFields = typeof(VS_MODIFIER).GetFields();
                 foreach (var i in tarFields)
                 {
@@ -154,18 +154,18 @@ namespace EngineNS.Graphics.Pipeline.Shader
                     var attr = src.GetCustomAttribute<EngineNS.Editor.ShaderCompiler.TtShaderDefineAttribute>(false);
                     if (attr.Condition != null)
                     {
-                        codeBuilder.AddLine($"#if {attr.Condition}", ref sourceCode);
-                        codeBuilder.AddLine($"result.{tarName} = input.{attr.ShaderName};", ref sourceCode);
-                        codeBuilder.AddLine($"#endif//{attr.Condition}", ref sourceCode);
+                        codeBuilder.AddLine($"#if {attr.Condition}", sourceCode);
+                        codeBuilder.AddLine($"result.{tarName} = input.{attr.ShaderName};", sourceCode);
+                        codeBuilder.AddLine($"#endif//{attr.Condition}", sourceCode);
                     }
                     else
                     {
-                        codeBuilder.AddLine($"result.{tarName} = input.{attr.ShaderName};", ref sourceCode);
+                        codeBuilder.AddLine($"result.{tarName} = input.{attr.ShaderName};", sourceCode);
                     }
                 }
-                codeBuilder.AddLine($"return result;", ref sourceCode);
+                codeBuilder.AddLine($"return result;", sourceCode);
             }
-            codeBuilder.PopSegment(ref sourceCode);
+            codeBuilder.PopSegment(sourceCode);
         }
     };
 
@@ -316,10 +316,10 @@ namespace EngineNS.Graphics.Pipeline.Shader
             return psCustomUV0;
         }
 
-        public static void VSModifier_2_PSInput(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, ref string sourceCode)
+        public static void VSModifier_2_PSInput(Bricks.CodeBuilder.UHLSLCodeGenerator codeBuilder, Bricks.CodeBuilder.TtCodeText sourceCode)
         {
-            codeBuilder.AddLine($"void Default_VSInput2PSInput(inout PS_INPUT output, VS_MODIFIER input)", ref sourceCode);
-            codeBuilder.PushSegment(ref sourceCode);
+            codeBuilder.AddLine($"void Default_VSInput2PSInput(inout PS_INPUT output, VS_MODIFIER input)", sourceCode);
+            codeBuilder.PushSegment(sourceCode);
             {
                 var tarFields = typeof(PS_INPUT).GetFields();
                 foreach (var i in tarFields)
@@ -327,9 +327,9 @@ namespace EngineNS.Graphics.Pipeline.Shader
                     var tarAttr = i.GetCustomAttribute<Editor.ShaderCompiler.TtShaderDefineAttribute>(false);
                     if (tarAttr.ShaderName == "vWorldPos")
                     {
-                        codeBuilder.AddLine($"#if {tarAttr.Condition}", ref sourceCode);
-                        codeBuilder.AddLine($"output.{tarAttr.ShaderName} = input.vPosition;", ref sourceCode);
-                        codeBuilder.AddLine($"#endif//{tarAttr.Condition}", ref sourceCode);
+                        codeBuilder.AddLine($"#if {tarAttr.Condition}", sourceCode);
+                        codeBuilder.AddLine($"output.{tarAttr.ShaderName} = input.vPosition;", sourceCode);
+                        codeBuilder.AddLine($"#endif//{tarAttr.Condition}", sourceCode);
                         continue;
                     }
                     var src = typeof(VS_MODIFIER).GetField(i.Name);
@@ -340,22 +340,22 @@ namespace EngineNS.Graphics.Pipeline.Shader
                     {
                         if (tarAttr.ShaderName == "vPosition")
                         {
-                            codeBuilder.AddLine($"#if {tarAttr.Condition}", ref sourceCode);
-                            codeBuilder.AddLine($"output.{tarAttr.ShaderName} = float4(input.{srcAttr.ShaderName}, 1);", ref sourceCode);
-                            codeBuilder.AddLine($"#endif//{tarAttr.Condition}", ref sourceCode);
+                            codeBuilder.AddLine($"#if {tarAttr.Condition}", sourceCode);
+                            codeBuilder.AddLine($"output.{tarAttr.ShaderName} = float4(input.{srcAttr.ShaderName}, 1);", sourceCode);
+                            codeBuilder.AddLine($"#endif//{tarAttr.Condition}", sourceCode);
                             continue;
                         }
-                        codeBuilder.AddLine($"#if {tarAttr.Condition}", ref sourceCode);
-                        codeBuilder.AddLine($"output.{tarAttr.ShaderName} = input.{srcAttr.ShaderName};", ref sourceCode);
-                        codeBuilder.AddLine($"#endif//{tarAttr.Condition}", ref sourceCode);
+                        codeBuilder.AddLine($"#if {tarAttr.Condition}", sourceCode);
+                        codeBuilder.AddLine($"output.{tarAttr.ShaderName} = input.{srcAttr.ShaderName};", sourceCode);
+                        codeBuilder.AddLine($"#endif//{tarAttr.Condition}", sourceCode);
                     }
                     else
                     {
-                        codeBuilder.AddLine($"output.{tarAttr.ShaderName} = input.{srcAttr.ShaderName};", ref sourceCode);
+                        codeBuilder.AddLine($"output.{tarAttr.ShaderName} = input.{srcAttr.ShaderName};", sourceCode);
                     }
                 }
             }
-            codeBuilder.PopSegment(ref sourceCode);
+            codeBuilder.PopSegment(sourceCode);
         }
     }
 

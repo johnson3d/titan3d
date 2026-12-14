@@ -380,7 +380,7 @@ namespace EngineNS.Graphics.Pipeline.UserParameters
             }
         }
 
-        public void WriteRefHLSLCode(ref string code)
+        public void WriteRefHLSLCode(Bricks.CodeBuilder.TtCodeText code)
         {
             if (string.IsNullOrEmpty(HLSLCode))
             {

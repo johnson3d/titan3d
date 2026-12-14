@@ -475,11 +475,11 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
                                 }
                                 continue;
                             }
-                            string funcCode = "";
+                            var funcCode = new TtCodeText();
                             var data = new TtCodeGeneratorData(DefClass.Namespace, DefClass, mHlslCodeGen, null);
                             var methodDecGen = data.CodeGen.GetCodeObjectGen(j.MethodDec.GetType());
-                            methodDecGen.GenCodes(j.MethodDec, ref funcCode, ref data);
-                            code += funcCode;
+                            methodDecGen.GenCodes(j.MethodDec, funcCode, ref data);
+                            code += funcCode.ToString();
                         }
                     }
                     //mHlslCodeGen.GenerateClassCode(DefClass, AssetName, ref code);
@@ -555,7 +555,7 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
         }
         public string GenerateMethodCode(TtCodeGeneratorBase gen, TtMethodDeclaration methodDesc)
         {
-            string funcCode = "";
+            var funcCode = new TtCodeText();
             try
             {
                 var mtd = methodDesc;
@@ -577,7 +577,7 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
                 
                 var data = new TtCodeGeneratorData(DefClass.Namespace, DefClass, gen, null);
                 var methodDecGen = data.CodeGen.GetCodeObjectGen(mtd.GetType());
-                methodDecGen.GenCodes(mtd, ref funcCode, ref data);
+                methodDecGen.GenCodes(mtd, funcCode, ref data);
             }
             catch (NodeGraph.GraphException ex)
             {
@@ -596,7 +596,7 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
             }
             
 
-            return funcCode;
+            return funcCode.ToString();
         }
 
         //void GenerateAssemblyDescCreateInstanceCode()

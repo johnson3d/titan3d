@@ -265,7 +265,7 @@ namespace EngineNS.Editor.ShaderCompiler
         {
             var result = new TtShaderSourceCode();
             var codeBuilder = new Bricks.CodeBuilder.UHLSLCodeGenerator();
-            string sourceCode = "";
+            var sourceCode = new Bricks.CodeBuilder.TtCodeText();
 
             var ShaderEnums = new List<KeyValuePair<TtShaderDefineAttribute, Rtti.TtTypeDesc>>();
             var ShaderStructs = new List<KeyValuePair<TtShaderDefineAttribute, Rtti.TtTypeDesc>>();
@@ -300,11 +300,11 @@ namespace EngineNS.Editor.ShaderCompiler
                 else
                     return x.Key.ShaderName.CompareTo(y.Key.ShaderName);
             });
-            codeBuilder.AddLine($"#ifndef ENGINE_PREPROCESSORTS_INC", ref sourceCode);
-            codeBuilder.AddLine($"#define ENGINE_PREPROCESSORTS_INC", ref sourceCode);
+            codeBuilder.AddLine($"#ifndef ENGINE_PREPROCESSORTS_INC", sourceCode);
+            codeBuilder.AddLine($"#define ENGINE_PREPROCESSORTS_INC", sourceCode);
             foreach (var kv in ShaderEnums)
             {
-                codeBuilder.AddLine($"//Begin enum {kv.Key.ShaderName}", ref sourceCode);
+                codeBuilder.AddLine($"//Begin enum {kv.Key.ShaderName}", sourceCode);
                 var values = Enum.GetValues(kv.Value.SystemType);
                 var names = Enum.GetNames(kv.Value.SystemType);
                 // C++ 生成的枚举没有基类型, C# 侧就是 int 底层; 对 int 底层枚举做 (uint)boxedValue
@@ -316,16 +316,16 @@ namespace EngineNS.Editor.ShaderCompiler
                 {
                     var raw = Convert.ChangeType(values.GetValue(i), underlying);
                     ulong uval = raw is ulong rawU64 ? rawU64 : unchecked((ulong)Convert.ToInt64(raw));
-                    codeBuilder.AddLine($"#define {kv.Key.ShaderName}_{names[i]} {unchecked((uint)uval)}", ref sourceCode);
+                    codeBuilder.AddLine($"#define {kv.Key.ShaderName}_{names[i]} {unchecked((uint)uval)}", sourceCode);
                 }
-                codeBuilder.AddLine($"//End enum {kv.Key.ShaderName}", ref sourceCode);
-                codeBuilder.AddLine("\n", ref sourceCode);
+                codeBuilder.AddLine($"//End enum {kv.Key.ShaderName}", sourceCode);
+                codeBuilder.AddLine("\n", sourceCode);
             }
 
             foreach (var kv in ShaderStructs)
             {
-                codeBuilder.AddLine($"struct {kv.Key.ShaderName}", ref sourceCode);
-                codeBuilder.PushSegment(ref sourceCode);
+                codeBuilder.AddLine($"struct {kv.Key.ShaderName}", sourceCode);
+                codeBuilder.PushSegment(sourceCode);
                 {
                     var members = kv.Value.SystemType.GetFields();
                     foreach (var i in members)
@@ -346,62 +346,62 @@ namespace EngineNS.Editor.ShaderCompiler
                             }
                             if (attr.Condition != null)
                             {
-                                codeBuilder.AddLine($"#if {attr.Condition}", ref sourceCode);
+                                codeBuilder.AddLine($"#if {attr.Condition}", sourceCode);
                             }
-                            codeBuilder.AddLine($"{prefix}{typeStr} {attr.ShaderName}{suffix};", ref sourceCode);
+                            codeBuilder.AddLine($"{prefix}{typeStr} {attr.ShaderName}{suffix};", sourceCode);
                             if (attr.Condition != null)
                             {
-                                codeBuilder.AddLine($"#endif//{attr.Condition}", ref sourceCode);
+                                codeBuilder.AddLine($"#endif//{attr.Condition}", sourceCode);
                             }
                             if ((attr.Flags & EShaderDefine.HasGet) != 0)
                             {
-                                codeBuilder.AddLine($"{typeStr} Get_{attr.ShaderName}()", ref sourceCode);
-                                codeBuilder.PushSegment(ref sourceCode);
+                                codeBuilder.AddLine($"{typeStr} Get_{attr.ShaderName}()", sourceCode);
+                                codeBuilder.PushSegment(sourceCode);
                                 {
                                     if (attr.Condition != null)
                                     {
-                                        codeBuilder.AddLine($"#if {attr.Condition}", ref sourceCode);
+                                        codeBuilder.AddLine($"#if {attr.Condition}", sourceCode);
                                     }
 
-                                    codeBuilder.AddLine($"return {attr.ShaderName};", ref sourceCode);
+                                    codeBuilder.AddLine($"return {attr.ShaderName};", sourceCode);
 
                                     if (attr.Condition != null)
                                     {
-                                        codeBuilder.AddLine($"#else", ref sourceCode);
-                                        codeBuilder.AddLine($"return ({typeStr})0;", ref sourceCode);
-                                        codeBuilder.AddLine($"#endif//{attr.Condition}", ref sourceCode);
+                                        codeBuilder.AddLine($"#else", sourceCode);
+                                        codeBuilder.AddLine($"return ({typeStr})0;", sourceCode);
+                                        codeBuilder.AddLine($"#endif//{attr.Condition}", sourceCode);
                                     }
                                 }
-                                codeBuilder.PopSegment(ref sourceCode);
+                                codeBuilder.PopSegment(sourceCode);
                             }
                             if ((attr.Flags & EShaderDefine.HasSet) != 0)
                             {
-                                codeBuilder.AddLine($"void Set_{attr.ShaderName}({typeStr} v)", ref sourceCode);
-                                codeBuilder.PushSegment(ref sourceCode);
+                                codeBuilder.AddLine($"void Set_{attr.ShaderName}({typeStr} v)", sourceCode);
+                                codeBuilder.PushSegment(sourceCode);
                                 {
                                     if (attr.Condition != null)
                                     {
-                                        codeBuilder.AddLine($"#if {attr.Condition}", ref sourceCode);
+                                        codeBuilder.AddLine($"#if {attr.Condition}", sourceCode);
                                     }
 
-                                    codeBuilder.AddLine($"{attr.ShaderName} = v;", ref sourceCode);
+                                    codeBuilder.AddLine($"{attr.ShaderName} = v;", sourceCode);
 
                                     if (attr.Condition != null)
                                     {
-                                        codeBuilder.AddLine($"#endif//{attr.Condition}", ref sourceCode);
+                                        codeBuilder.AddLine($"#endif//{attr.Condition}", sourceCode);
                                     }
                                 }
-                                codeBuilder.PopSegment(ref sourceCode);
+                                codeBuilder.PopSegment(sourceCode);
                             }
                         }
                         else
                         {
                             System.Diagnostics.Debug.Assert(i.Name[0] == 'm');
-                            codeBuilder.AddLine($"{typeStr} {i.Name.Substring(1)};", ref sourceCode);
+                            codeBuilder.AddLine($"{typeStr} {i.Name.Substring(1)};", sourceCode);
                         }
                     }
 
-                    codeBuilder.AddLine($"// Method declaration", ref sourceCode);
+                    codeBuilder.AddLine($"// Method declaration", sourceCode);
                     var methods = kv.Value.SystemType.GetMethods();
                     foreach (var i in methods)
                     {
@@ -420,27 +420,28 @@ namespace EngineNS.Editor.ShaderCompiler
                         {
                             callArg = callArg.Substring(0, callArg.Length - 1);
                         }
-                        codeBuilder.AddLine($"{retType} {attr.ShaderName}({callArg});", ref sourceCode);
+                        codeBuilder.AddLine($"{retType} {attr.ShaderName}({callArg});", sourceCode);
                     }
                 }
-                codeBuilder.PopSegment(ref sourceCode, true);
+                codeBuilder.PopSegment(sourceCode, true);
             }
 
-            Graphics.Pipeline.Shader.VS_MODIFIER.VSInput_2_VSModifier(codeBuilder, ref sourceCode);
-            Graphics.Pipeline.Shader.PS_INPUT.VSModifier_2_PSInput(codeBuilder, ref sourceCode);
+            Graphics.Pipeline.Shader.VS_MODIFIER.VSInput_2_VSModifier(codeBuilder, sourceCode);
+            Graphics.Pipeline.Shader.PS_INPUT.VSModifier_2_PSInput(codeBuilder, sourceCode);
 
-            codeBuilder.AddLine($"#endif//define ENGINE_PREPROCESSORTS_INC", ref sourceCode);
+            codeBuilder.AddLine($"#endif//define ENGINE_PREPROCESSORTS_INC", sourceCode);
 
-            result.SourceCode.TextCode = sourceCode;
+            var sourceCodeStr = sourceCode.ToString();
+            result.SourceCode.TextCode = sourceCodeStr;
             result.CodeName = name;
 
             if (bWriteFile)
             {
                 var file = TtEngine.Instance.FileManager.GetPath(IO.TtFileManager.ERootDir.Cache, IO.TtFileManager.ESystemDir.DebugUtility) + $"/engine_preprocessors.cginc";
                 var code = IO.TtFileManager.ReadAllText(file);
-                if (code != sourceCode)
+                if (code != sourceCodeStr)
                 {
-                    IO.TtFileManager.WriteAllText(file, sourceCode);
+                    IO.TtFileManager.WriteAllText(file, sourceCodeStr);
                 }
             }
             return result;
