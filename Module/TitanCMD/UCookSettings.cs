@@ -32,6 +32,15 @@ namespace ProjectCooker
         {
             return string.IsNullOrEmpty(configurationPath) || System.IO.File.Exists(configurationPath);
         }
+
+        public static string ResolveNativeConfiguration(string requested, string cached)
+        {
+            if (!string.IsNullOrEmpty(requested))
+                return requested;
+            if (!string.IsNullOrEmpty(cached))
+                return cached;
+            return "release";
+        }
     }
 
     class TtCookCommand

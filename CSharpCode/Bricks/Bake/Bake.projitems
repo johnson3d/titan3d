@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <MSBuildAllProjects Condition="'$(MSBuildVersion)' == '' Or '$(MSBuildVersion)' &lt; '16.0'">$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    <HasSharedItems>true</HasSharedItems>
+    <SharedGUID>5f0c7a7e-3e1d-4a52-9c39-2f7e07c1a101</SharedGUID>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration">
+    <Import_RootNamespace>EngineNS.Bricks.Bake</Import_RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)BakerContract.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerModels.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerCodec.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerSceneBuilder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtBakeSceneExporter.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerLightmapAtlas.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerLightmapImage.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerLightmapSceneLayout.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerLightmapJob.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerLightmapRuntimeAsset.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)BakerLightmapSceneBinding.cs" />
+  </ItemGroup>
+</Project>

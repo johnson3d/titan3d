@@ -2,7 +2,7 @@
 <Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstanceAMeta@EngineCore">
   <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="2">
     <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
-      <Hash Type="System.String@Unknown" Value="1141f1a95952eafb1ea5ebef13e4f37e537a263b78feb2a28322aadef8aa4443" />
+      <Hash Type="System.String@Unknown" Value="326ea82c3a48b3a7cd84ab97eb4c72f2fa617643035d979e5149cb8fffe9ac82" />
       <Path Type="System.String@Unknown" Value="redcolor.uminst" />
     </e_0>
     <e_1 Type="EngineNS.IO.TtFileInfo@EngineCore">

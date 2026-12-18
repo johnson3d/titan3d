@@ -236,7 +236,8 @@ namespace EngineNS.Graphics.Mesh.Modifier
             if (DrawArgsOffsetDict.TryGetValue(key, out drawArgs))
             {
                 drawcall.BindSRV(TtNameTable.VSInstanceDataArray, CullingBuffer.Srv);//mdf.InstanceBuffers.InstanceBuffer.Srv);// 
-                drawcall.BindSRV(TtNameTable.VSInstanceExtraData, mdf.InstanceBuffers.ExtraDataBuffer.Srv);
+                if (mdf.InstanceBuffers.ExtraDataBuffer.Srv != null)
+                    drawcall.BindSRV(TtNameTable.VSInstanceExtraData, mdf.InstanceBuffers.ExtraDataBuffer.Srv);
                 drawcall.BindIndirectDrawArgsView(DrawArgsBuffer.Iav, drawArgs.Offset * sizeof(int));
                 //if (bIndirect)
                 //    drawcall.BindIndirectDrawArgsView(DrawArgsBuffer.Iav, drawArgs.Offset * sizeof(int));

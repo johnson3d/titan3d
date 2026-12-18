@@ -26,6 +26,119 @@ namespace EngineNS.EGui.Controls
         static readonly SemaphoreSlim DirectoryShowCheckSemaphore = new SemaphoreSlim(1, 1);
         int mDirectoryShowCheckVersion = 0;
 
+        public const string VisibleRootTypesConfigKey = "ContentBrowserVisibleRoots";
+        public static readonly RName.ERNameType[] ConfigurableRootTypes = new RName.ERNameType[]
+        {
+            RName.ERNameType.Game,
+            RName.ERNameType.Engine,
+            RName.ERNameType.Cloud,
+            RName.ERNameType.Runtime,
+        };
+        public static readonly RName.ERNameType[] DefaultVisibleRootTypes = new RName.ERNameType[]
+        {
+            RName.ERNameType.Game,
+            RName.ERNameType.Engine,
+            RName.ERNameType.Cloud,
+        };
+        readonly HashSet<RName.ERNameType> mVisibleRootTypes = new HashSet<RName.ERNameType>(DefaultVisibleRootTypes);
+        public int VisibleRootTypeCount => mVisibleRootTypes.Count;
+
+        public static bool IsConfigurableRootType(RName.ERNameType type)
+        {
+            for (int i = 0; i < ConfigurableRootTypes.Length; i++)
+            {
+                if (ConfigurableRootTypes[i] == type)
+                    return true;
+            }
+            return false;
+        }
+
+        public static List<RName.ERNameType> NormalizeVisibleRootTypes(IEnumerable<RName.ERNameType> types)
+        {
+            var visible = new HashSet<RName.ERNameType>();
+            if (types != null)
+            {
+                foreach (var type in types)
+                {
+                    if (IsConfigurableRootType(type))
+                        visible.Add(type);
+                }
+            }
+            var result = new List<RName.ERNameType>();
+            for (int i = 0; i < ConfigurableRootTypes.Length; i++)
+            {
+                var type = ConfigurableRootTypes[i];
+                if (visible.Contains(type))
+                    result.Add(type);
+            }
+            if (result.Count == 0)
+            {
+                for (int i = 0; i < DefaultVisibleRootTypes.Length; i++)
+                    result.Add(DefaultVisibleRootTypes[i]);
+            }
+            return result;
+        }
+
+        public static string FormatVisibleRootTypesConfig(IEnumerable<RName.ERNameType> types)
+        {
+            var normalized = NormalizeVisibleRootTypes(types);
+            var sb = new StringBuilder();
+            for (int i = 0; i < normalized.Count; i++)
+            {
+                if (i > 0)
+                    sb.Append(',');
+                sb.Append(normalized[i].ToString());
+            }
+            return sb.ToString();
+        }
+
+        public static List<RName.ERNameType> ParseVisibleRootTypesConfig(string configValue)
+        {
+            var parsed = new List<RName.ERNameType>();
+            if (!string.IsNullOrWhiteSpace(configValue))
+            {
+                var tokens = configValue.Split(',');
+                for (int i = 0; i < tokens.Length; i++)
+                {
+                    var token = tokens[i].Trim();
+                    if (token.Length == 0)
+                        continue;
+                    if (!Enum.TryParse<RName.ERNameType>(token, true, out var type))
+                        continue;
+                    if (!IsConfigurableRootType(type))
+                        continue;
+                    if (parsed.Contains(type))
+                        continue;
+                    parsed.Add(type);
+                }
+            }
+            return NormalizeVisibleRootTypes(parsed);
+        }
+
+        public static bool ToggleVisibleRootType(HashSet<RName.ERNameType> visibleTypes, RName.ERNameType type, bool visible)
+        {
+            if (visibleTypes == null || !IsConfigurableRootType(type))
+                return false;
+            bool currentlyVisible = visibleTypes.Contains(type);
+            if (currentlyVisible == visible)
+                return false;
+            if (visible)
+            {
+                visibleTypes.Add(type);
+                return true;
+            }
+            int visibleCount = 0;
+            foreach (var t in visibleTypes)
+            {
+                if (IsConfigurableRootType(t))
+                    visibleCount++;
+            }
+            if (visibleCount <= 1)
+                return false;
+            visibleTypes.Remove(type);
+            return true;
+        }
+
         struct DirectoryShowCheckResult
         {
             public string Path;
@@ -41,6 +154,81 @@ namespace EngineNS.EGui.Controls
             while (mDirectoryShowCheckResults.TryDequeue(out _))
             {
             }
+        }
+
+        public void LoadVisibleRootTypesFromConfig()
+        {
+            string cfg = null;
+            if (TtEngine.Instance != null &&
+                TtEngine.Instance.DynConfigData.TryGetConfig<string>(VisibleRootTypesConfigKey, out var value) &&
+                value != null)
+            {
+                cfg = value;
+            }
+            mVisibleRootTypes.Clear();
+            var parsed = ParseVisibleRootTypesConfig(cfg);
+            for (int i = 0; i < parsed.Count; i++)
+                mVisibleRootTypes.Add(parsed[i]);
+        }
+
+        public void SaveVisibleRootTypesToConfig()
+        {
+            if (TtEngine.Instance == null)
+                return;
+            TtEngine.Instance.DynConfigData.SetConfig(VisibleRootTypesConfigKey, FormatVisibleRootTypesConfig(mVisibleRootTypes));
+        }
+
+        public List<RName.ERNameType> GetVisibleRootTypes()
+        {
+            return NormalizeVisibleRootTypes(mVisibleRootTypes);
+        }
+
+        public bool IsRootTypeVisible(RName.ERNameType type)
+        {
+            return mVisibleRootTypes.Contains(type);
+        }
+
+        public bool SetRootTypeVisible(RName.ERNameType type, bool visible, bool saveToConfig)
+        {
+            if (!ToggleVisibleRootType(mVisibleRootTypes, type, visible))
+                return false;
+            ClearDirectoryShowCache();
+            if (saveToConfig)
+                SaveVisibleRootTypesToConfig();
+            return true;
+        }
+
+        public void SetVisibleRootTypes(IEnumerable<RName.ERNameType> types, bool saveToConfig)
+        {
+            var normalized = NormalizeVisibleRootTypes(types);
+            bool changed = normalized.Count != mVisibleRootTypes.Count;
+            if (!changed)
+            {
+                for (int i = 0; i < normalized.Count; i++)
+                {
+                    if (!mVisibleRootTypes.Contains(normalized[i]))
+                    {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if (!changed)
+                return;
+            mVisibleRootTypes.Clear();
+            for (int i = 0; i < normalized.Count; i++)
+                mVisibleRootTypes.Add(normalized[i]);
+            ClearDirectoryShowCache();
+            if (saveToConfig)
+                SaveVisibleRootTypesToConfig();
+        }
+
+        public RName GetFirstVisibleRootRName()
+        {
+            var visible = GetVisibleRootTypes();
+            if (visible.Count == 0)
+                return null;
+            return RName.GetRName("", visible[0]);
         }
 
         void ApplyDirectoryShowCheckResults()
@@ -147,6 +335,12 @@ namespace EngineNS.EGui.Controls
                 }
             }
 
+            LoadVisibleRootTypesFromConfig();
+            if (this.CurrentDir != null && !IsRootTypeVisible(this.CurrentDir.RNameType))
+            {
+                this.CurrentDir = GetFirstVisibleRootRName();
+            }
+
             return true;
         }
         public void Draw(in Vector2 size)
@@ -171,9 +365,11 @@ namespace EngineNS.EGui.Controls
                 ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderActive, UIProxy.StyleConfig.Instance.TVHeaderActive);
                 ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderHovered, UIProxy.StyleConfig.Instance.TVHeaderHovered);
                 TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_18px);
-                DrawDirectories(RName.GetRName("", RName.ERNameType.Game));
-                DrawDirectories(RName.GetRName("", RName.ERNameType.Engine));
-                DrawDirectories(RName.GetRName("", RName.ERNameType.Cloud));
+                var visibleRootTypes = GetVisibleRootTypes();
+                for (int rootIdx = 0; rootIdx < visibleRootTypes.Count; rootIdx++)
+                {
+                    DrawDirectories(RName.GetRName("", visibleRootTypes[rootIdx]));
+                }
                 TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
                 ImGuiAPI.PopStyleColor(3);
             }
@@ -195,6 +391,10 @@ namespace EngineNS.EGui.Controls
                 else if (TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Cloud) == mCreateFolderDir)
                 {
                     pathName = "Cloud";
+                }
+                else if (TtEngine.Instance.FileManager.GetRoot2(RName.ERNameType.Runtime) == mCreateFolderDir)
+                {
+                    pathName = "Runtime";
                 }
                 else if (TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Editor) == mCreateFolderDir)
                 {

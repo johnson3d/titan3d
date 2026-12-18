@@ -43,6 +43,7 @@
     <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\SvtCommon.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\VirtualTexture\SvtResolve.cginc" />
     <None Include="$(MSBuildThisFileDirectory)Bricks\VXGI\VxDebugModifier.cginc" />
+    <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_Lightmap.cginc" />
     <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_PerCamera.cginc" />
     <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_PerFrame.cginc" />
     <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_PerMaterial.cginc" />

@@ -428,9 +428,11 @@ namespace EngineNS.Bricks.AdvanceShadow
         /// CameraOffset-relative space (see AdvanceShadowShading.GatherShadowCastersForPageLV).</param>
         /// <param name="outNear">Actual near plane used (for FVSMClipmapPageData).</param>
         /// <param name="outFar">Actual far plane used (for FVSMClipmapPageData).</param>
+        /// <param name="bFlushCb">false 时只刷新 CPU 侧 GPU 状态镜像 (供预演相机的 WhichContainTypeFast 剔除用),
+        /// 不提交 cbPerCamera; 最终用于绘制的 tight 相机必须传 true。</param>
         public void BuildPageCamera(in FVSMClipmapDirtyPage dirtyPage, TtCamera camera,
             GamePlay.TtWorld world, in DBoundingBox casterAABB,
-            out float outNear, out float outFar)
+            out float outNear, out float outFar, bool bFlushCb = true)
         {
             ref var lv = ref mLevels[dirtyPage.Level];
             float fullSize = lv.HalfExtent * 2.0f;
@@ -492,7 +494,11 @@ namespace EngineNS.Bricks.AdvanceShadow
             camera.SetMatrixStartPosition(in DVector3.Zero);
             camera.LookAtLH(eye, pageCenterWorld, in up);
             camera.DoOrthoProjectionForShadow(orthoSize, orthoSize, outNear, outFar, 0, 0);
-            camera.UpdateConstBufferData(TtEngine.Instance.GfxDevice.RenderContext);
+            // 页相机的 cbPerCamera 必须用 Immediately 立即提交, 不能走 Auto (延迟到下一帧 BeginFrame 才 flush):
+            // 否则本帧 ClipmapPage pass 光栅化用的是上一帧的页相机 VP/near/far, 而接收端采样用的是本帧
+            // 写入 ClipmapPageDataBuffer 的 VP/near/far, 相机运动时页深度与采样投影错位 → AdvShadow 闪烁.
+            // (历史 1f9b52a83 因同样问题改为 Immediately, bdff0cae5 改回 Auto 后回归)
+            camera.UpdateConstBufferData(TtEngine.Instance.GfxDevice.RenderContext, NxRHI.TtCbView.EUpdateMode.Immediately, bFlushCb);
         }
 
         /// <summary>

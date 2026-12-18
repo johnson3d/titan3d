@@ -857,7 +857,9 @@ namespace EngineNS.Bricks.AdvanceShadow
                 // 2) Provisional camera (conservative depth range from all casters) so the
                 //    gather below has a valid frustum to cull against
                 var pageCamera = GetClipmapPageCamera(localIndex);
-                Clipmap.BuildPageCamera(in dirtyPage, pageCamera, world, in provisionalAABB, out _, out _);
+                // 预演相机只用于 CPU 剔除, 不提交 cbPerCamera (bFlushCb:false), 避免同帧对同一 cbPerCamera
+                // 先 Auto/预演写入再 Immediately 最终写入导致最终 Immediately flush 被跳过
+                Clipmap.BuildPageCamera(in dirtyPage, pageCamera, world, in provisionalAABB, out _, out _, bFlushCb: false);
                 mVisParameter.CullCamera = pageCamera;
 
                 // 3) Gather casters: test caster AABB overlap in light-view XY space
@@ -871,6 +873,7 @@ namespace EngineNS.Bricks.AdvanceShadow
                 pageTableEntry.MarkDynamicDirty();
 
                 // 4) Rebuild the page camera with tight depth range from the gathered casters
+                //    (bFlushCb 默认 true: 以 Immediately 提交 cbPerCamera, 保证与本帧 ClipmapPageData 同帧生效)
                 Clipmap.BuildPageCamera(in dirtyPage, pageCamera, world, in mergedAABB, out float tightNear, out float tightFar);
 
                 // 5) Fill per-page data for shader
@@ -1274,7 +1277,11 @@ namespace EngineNS.Bricks.AdvanceShadow
             {
                 if (mDirLightingCBV == null)
                 {
-                    mDirLightingCBV = TtEngine.Instance.GfxDevice.RenderContext.CreateCBV(index);
+                    // 用 USAGE_DEFAULT: DYNAMIC 位于 upload heap, 每帧 FlushDirty(false) 是 CPU 原地覆盖,
+                    // 上一帧仍在 GPU 上 in-flight 的主光照会读到本帧新写的 ClipmapCenter/WorldToLightView,
+                    // 与上一帧的 PageTable/ClipmapPageData 不匹配 → 相机运动时阴影闪烁.
+                    // DEFAULT 的更新走 staging 拷贝在 GPU 队列中排队, 与 cbPerCamera 同理由 (见 7a91aaa1b)
+                    mDirLightingCBV = TtEngine.Instance.GfxDevice.RenderContext.CreateCBV(index, NxRHI.EGpuUsage.USAGE_DEFAULT);
                     mDirLightingCBV.SetValue("BoxMin", mShadowQTree.Root.AABB.Minimum.AsSingleVector());
                     mDirLightingCBV.SetValue("BoxMax", mShadowQTree.Root.AABB.Maximum.AsSingleVector());
                     mDirLightingCBV.SetValue("NodeCount", mShadowQTree.QNodes.Length);

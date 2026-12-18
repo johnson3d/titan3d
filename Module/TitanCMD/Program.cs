@@ -119,6 +119,12 @@ namespace ProjectCooker
                     return await new Command.TCookAudit().ExecuteCommand(args);
                 case "RunTests":
                     return await new Command.TtRunTests().ExecuteCommand(args);
+                case "Bake":
+                    // TitanBaker 端到端：落盘 scene/request -> 拉起独立 worker -> 读回校验 result
+                    return await new Command.TtBaker().ExecuteCommand(args);
+                case "BakeSceneGen":
+                    // TitanBaker 教程场景程序化生成：floor.vms + lightbacker.scene
+                    return await new Command.TtBakeSceneGen().ExecuteCommand(args);
                 case "MakeSln":
                     return 0;
                 case "StartDS":

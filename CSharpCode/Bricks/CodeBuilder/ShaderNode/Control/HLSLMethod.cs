@@ -41,6 +41,29 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
             a = 0f;
             return new Vector4();
         }
+        // ---- Lightmap 采样节点: 按 input.vExtraUV 采样场景烘焙图集 (Runtime srv) ----
+        // 占位签名对应 HLSL SysFunction.cginc 的 SampleLightmap/SampleLightmapLinear,
+        // Linearize 选项由 LightmapSampleNode.GetInvokeMethodName 选择入口后缀。
+        [Rtti.Meta("")]
+        [TtMaterialShader(Name = "SampleLightmap")]
+        [UserCallNode(CallNodeType = typeof(LightmapSampleNode))]
+        [ContextMenu("SampleLightmap", "Texture\\SampleLightmap", TtMaterialGraph.MaterialEditorKeyword)]
+        public static Vector4 SampleLightmap(Var.Texture2D texture, Var.SamplerState sampler, Vector4 extraUV, Vector2 uvScale, Vector2 uvBias, out Vector3 rgb, out float a)
+        {
+            rgb = new Vector3();
+            a = 0f;
+            return new Vector4();
+        }
+        // ---- 全自动 ShadowMask 采样节点: 图集/uvScale/uvBias/实例 extra 由渲染提交阶段自动绑定 ----
+        // 占位签名对应 HLSL SysFunction.cginc 的 SampleShadowMask(extraUV)。
+        [Rtti.Meta("")]
+        [TtMaterialShader(Name = "SampleShadowMask")]
+        [UserCallNode(CallNodeType = typeof(ShadowMaskSampleNode))]
+        [ContextMenu("SampleShadowMask", "Texture\\SampleShadowMask", TtMaterialGraph.MaterialEditorKeyword)]
+        public static float SampleShadowMask(Vector4 extraUV)
+        {
+            return 0f;
+        }
         // ---- SVT 采样节点: 和 Sample2D 一样接 Var.Texture2D ----
         // 连线即代表“这张图走 SVT 流送”: 节点把纹理节点的 texId(cbPerMaterial 的 uint 字段)
         // + uv 传给 SvtCommon.cginc 的 SVT_Sample(uint,float2,out...); 资源声明/池选择/

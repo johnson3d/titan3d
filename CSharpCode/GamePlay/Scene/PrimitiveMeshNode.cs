@@ -26,7 +26,7 @@ namespace EngineNS.GamePlay.Scene
         }
 
         [Rtti.Meta]
-        public class TtPrimitiveMeshNodeData : TtNodeData
+        public class TtPrimitiveMeshNodeData : TtMeshBaseData
         {
             public TtPrimitiveMeshNodeData()
             {
@@ -381,6 +381,18 @@ namespace EngineNS.GamePlay.Scene
                     return;
                 meshData.CollisionMode = value;
                 ReloadCollisionDataProvider().AddWaitTask();
+            }
+        }
+
+        [System.ComponentModel.Category("Lightmap")]
+        public TtNodeLightmapSettings Lightmap
+        {
+            get => (NodeData as TtPrimitiveMeshNodeData)?.Lightmap;
+            set
+            {
+                var meshData = NodeData as TtPrimitiveMeshNodeData;
+                if (meshData != null)
+                    meshData.Lightmap = value;
             }
         }
 

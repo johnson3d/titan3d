@@ -582,7 +582,8 @@ namespace EngineNS.IO
         public void SaveAMeta(string fileName)
         {
             IO.TtFileManager.SaveObjectToXml(fileName, this);
-            TtEngine.Instance.SourceControlModule.AddFile(fileName, true);
+            if (TtEngine.Instance != null)
+                TtEngine.Instance.SourceControlModule?.AddFile(fileName, true);
         }
         public void GetAllRefAssets(HashSet<IAssetMeta> names)
         {
@@ -1204,21 +1205,33 @@ namespace EngineNS.IO
         public static string ItemShadowImgName = "uestyle/content/uniformshadow.srv";
         public void LoadMetas(string dir)
         {
-            var type = TtEngine.Instance.FileManager.GetRootDirType(dir);
+            // Runtime 根（cache/bake/runtime）位于 Cache 下，GetRootDirType 会误判成 Cache，必须先显式匹配。
+            var runtimeRoot = TtEngine.Instance.FileManager.GetRoot2(RName.ERNameType.Runtime);
+            var normalizedDir = TtFileManager.GetValidDirectory(dir);
             RName.ERNameType rnType = RName.ERNameType.Game;
-            switch(type)
+            string root;
+            if (!string.IsNullOrEmpty(runtimeRoot) && normalizedDir.StartsWith(runtimeRoot))
             {
-                case TtFileManager.ERootDir.Game:
-                    rnType = RName.ERNameType.Game;
-                    break;
-                case TtFileManager.ERootDir.Engine:
-                    rnType = RName.ERNameType.Engine;
-                    break;
-                case TtFileManager.ERootDir.Cloud:
-                    rnType = RName.ERNameType.Cloud;
-                    break;
+                rnType = RName.ERNameType.Runtime;
+                root = runtimeRoot;
             }
-            var root = TtEngine.Instance.FileManager.GetRoot(type);
+            else
+            {
+                var type = TtEngine.Instance.FileManager.GetRootDirType(dir);
+                switch(type)
+                {
+                    case TtFileManager.ERootDir.Game:
+                        rnType = RName.ERNameType.Game;
+                        break;
+                    case TtFileManager.ERootDir.Engine:
+                        rnType = RName.ERNameType.Engine;
+                        break;
+                    case TtFileManager.ERootDir.Cloud:
+                        rnType = RName.ERNameType.Cloud;
+                        break;
+                }
+                root = TtEngine.Instance.FileManager.GetRoot(type);
+            }
             var metas = IO.TtFileManager.GetFiles(dir, "*" + IAssetMeta.MetaExt, true);
             foreach (var i in metas)
             {
@@ -1254,6 +1267,9 @@ namespace EngineNS.IO
             LoadMetas(TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Engine));
             LoadMetas(TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Game));
             LoadMetas(TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Cloud));
+            var runtimeRoot = TtEngine.Instance.FileManager.GetRoot2(RName.ERNameType.Runtime);
+            if (!string.IsNullOrEmpty(runtimeRoot) && IO.TtFileManager.DirectoryExists(runtimeRoot))
+                LoadMetas(runtimeRoot);
 
             foreach (var i in this.Assets)
             {

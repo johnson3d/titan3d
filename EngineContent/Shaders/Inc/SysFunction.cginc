@@ -5,9 +5,13 @@
 #include "../CBuffer/VarBase_PerViewport.cginc"
 #include "../CBuffer/VarBase_PerCamera.cginc"
 #include "../CBuffer/VarBase_PerFrame.cginc"
+#include "../CBuffer/VarBase_Lightmap.cginc"
 
 Texture2D DefaultTexture DX_AUTOBIND;
 SamplerState DefaultSampLinear DX_AUTOBIND;
+// 场景烘焙 lightmap 图集 (渲染提交阶段按材质图自动绑定)
+Texture2D LightmapAtlasTexture DX_AUTOBIND;
+SamplerState LightmapAtlasSamp DX_AUTOBIND;
 
 float4 SampleLevel2D(Texture2D tex, SamplerState samp, float2 uv, float level, out float3 outRgb, out float a)
 {
@@ -30,6 +34,35 @@ float4 Sample2D(Texture2D tex, SamplerState samp, float2 uv, out float3 outRgb, 
 	outRgb = clr.rgb;
     a = clr.a;
 	return clr;
+}
+
+// lightmap 图集采样: atlasUV = extraUV.xy * uvScale + uvBias (UVScale/UVBias 来自每实例 cell 布局)
+float4 SampleLightmap(Texture2D tex, SamplerState samp, float4 extraUV, float2 uvScale, float2 uvBias, out float3 outRgb, out float a)
+{
+	float4 clr = tex.Sample(samp, extraUV.xy * uvScale + uvBias);
+	outRgb = clr.rgb;
+	a = clr.a;
+	return clr;
+}
+
+// 烘焙图集按 1/2.2 gamma 编码落盘 (desc.sRGB=false), 这里解码回线性辐照度
+float4 SampleLightmapLinear(Texture2D tex, SamplerState samp, float4 extraUV, float2 uvScale, float2 uvBias, out float3 outRgb, out float a)
+{
+	float4 clr = tex.Sample(samp, extraUV.xy * uvScale + uvBias);
+	clr.rgb = pow(max(clr.rgb, 0.0), 2.2);
+	outRgb = clr.rgb;
+	a = clr.a;
+	return clr;
+}
+
+// 全自动 ShadowMask 采样: 图集 / uvScale / uvBias / 每实例 extra 均由渲染提交阶段自动绑定,
+// 材质图里只需要一个 ShadowMaskSampleNode, 无需手工配置任何资源
+float SampleShadowMask(float4 extraUV)
+{
+	float2 atlasUV = extraUV.xy * LightmapUVScaleBias.xy + LightmapUVScaleBias.zw;
+	float4 clr = LightmapAtlasTexture.Sample(LightmapAtlasSamp, atlasUV);
+	float3 linearRgb = pow(max(clr.rgb, 0.0), 2.2);
+	return saturate(dot(linearRgb, float3(0.2126, 0.7152, 0.0722)));
 }
 
 float4 Sample2DBias(Texture2D tex, SamplerState samp, float2 uv, float bias, out float3 outRgb, out float a)

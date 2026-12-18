@@ -81,6 +81,18 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
         }
         [Browsable(false)]
         public List<PinIn> FieldPins { get; } = new List<PinIn>();
+        // pin 名带尾随空格 (如 "ShadowMask "), 比较时统一 Trim; 判断该输出输入是否已连线
+        public bool IsFieldPinLinked(string fieldName)
+        {
+            if (ParentGraph == null || FieldPins == null)
+                return false;
+            foreach (var pin in FieldPins)
+            {
+                if (pin.Name != null && pin.Name.Trim() == fieldName)
+                    return ParentGraph.PinHasLinker(pin);
+            }
+            return false;
+        }
         
         //[Browsable(false)]
         //public PinIn Albedo { get; set; } = new PinIn();
@@ -187,7 +199,8 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                 iPin == FindPinIn("AlphaTest") ||
                 iPin == FindPinIn("RampIndex") ||
                 iPin == FindPinIn("RimIntensity") ||
-                iPin == FindPinIn("SpecStep"))
+                iPin == FindPinIn("SpecStep") ||
+                iPin.Name.Trim() == "ShadowMask")
             {
                 if (!type.IsEqual(typeof(float)))
                     return false;
@@ -202,9 +215,17 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
 
             foreach (var i in this.ParentGraph.Nodes)
             {
+                // Lightmap/ShadowMask 采样节点用 input.vExtraUV (网格 lightmap UV), 需要 VS_INPUT/VS_MODIFIER
+                // 具备 ExtraUV 流 (USE_VS_ExtraUV) 才能经 Default_VSInput2PSInput 传到 PS
+                if (i is Bricks.CodeBuilder.ShaderNode.Control.LightmapSampleNode ||
+                    i is Bricks.CodeBuilder.ShaderNode.Control.ShadowMaskSampleNode)
+                {
+                    if (result.Contains(EngineNS.NxRHI.EVertexStreamType.VST_ExtraUV) == false)
+                        result.Add(EngineNS.NxRHI.EVertexStreamType.VST_ExtraUV);
+                }
                 // SVT_Sample 不接 uv 时默认用 input.vUV (见 SvtSampleNode.GetNoneLinkedParameterExp),
                 // 同样依赖 USE_VS_UV/USE_PS_UV, 所以和 Sample2D 一样请求 UV 流
-                if (i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleLevel2DNode) ||
+                else if (i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleLevel2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.Sample2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArrayLevel2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArray2DNode) ||
@@ -235,7 +256,14 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
             var result = new List<Graphics.Pipeline.Shader.EPixelShaderInput>();
             foreach (var i in this.ParentGraph.Nodes)
             {
-                if (i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleLevel2DNode) ||
+                // Lightmap/ShadowMask 采样节点默认采样 input.vExtraUV, 请求 PST_ExtraUV (USE_PS_ExtraUV)
+                if (i is Bricks.CodeBuilder.ShaderNode.Control.LightmapSampleNode ||
+                    i is Bricks.CodeBuilder.ShaderNode.Control.ShadowMaskSampleNode)
+                {
+                    if (result.Contains(Graphics.Pipeline.Shader.EPixelShaderInput.PST_ExtraUV) == false)
+                        result.Add(Graphics.Pipeline.Shader.EPixelShaderInput.PST_ExtraUV);
+                }
+                else if (i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleLevel2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.Sample2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArrayLevel2DNode) ||
                     i.GetType() == typeof(Bricks.CodeBuilder.ShaderNode.Control.SampleArray2DNode) ||

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using EngineNS.Bricks.NodeGraph;
 using EngineNS.Graphics.Pipeline.Shader;
 
@@ -804,6 +805,245 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode.Control
                 }
             }
             base.BuildStatements(pin, ref data);
+        }
+    }
+
+    /// <summary>
+    /// Lightmap 采样节点：按网格 lightmap UV (input.vExtraUV) 对烘焙出的场景图集做仿射采样，
+    /// atlasUV = extraUV.xy * UVScale + UVBias（UVScale/UVBias 来自 &lt;scene&gt;.srv.atlas.json 的每实例 cell）。
+    /// 用于在扩充 GBuffer 之前，手动把烘焙结果接到 Albedo/Emissive 验证 lightmask 是否正确。
+    /// 场景图集是 Runtime 资产（如 "lightmap/cornell.srv:Runtime"），ContentBrowser 不显示 Runtime 根，
+    /// 因此用字符串 AssetRName 手填；普通 .srv 仍可用 AssetName 资产选择器。
+    /// </summary>
+    public class LightmapSampleNode : CallNode
+    {
+        public LightmapSampleNode()
+        {
+            PrevSize = new Vector2(130, 110);
+            TextureVarName = $"Texture_{(uint)NodeId.GetHashCode()}";
+            // 与原生 FSamplerDesc::SetDefault() 一致的字段初值, 直接写托管布局字段,
+            // 避免构造节点就 P/Invoke Core.Window (无原生库环境如单测也能创建节点).
+            mSampler.m_Filter = NxRHI.ESamplerFilter.SPF_MIN_MAG_MIP_LINEAR;
+            mSampler.m_CmpMode = NxRHI.EComparisionMode.CMP_NEVER;
+            mSampler.m_AddressU = NxRHI.EAddressMode.ADM_WRAP;
+            mSampler.m_AddressV = NxRHI.EAddressMode.ADM_WRAP;
+            mSampler.m_AddressW = NxRHI.EAddressMode.ADM_WRAP;
+            mSampler.m_MaxAnisotropy = 0;
+            mSampler.m_MipLODBias = 0;
+            mSampler.m_MinLOD = 0;
+            mSampler.m_MaxLOD = float.MaxValue;
+        }
+        ~LightmapSampleNode()
+        {
+            CoreSDK.DisposeObject(ref CmdParameters);
+        }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public string TextureVarName { get; set; }
+        RName mAssetName;
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        [RName.PGRName(FilterExts = NxRHI.TtSrView.AssetExt)]
+        public RName AssetName
+        {
+            get => mAssetName;
+            set
+            {
+                // 用户通过资产选择器改选了其它资产时，清掉手填的 Runtime 文本；反序列化顺序
+                // 可能导致 AssetName 指向 AssetRName 解析出的同一资产，此时保留文本。
+                if (value != ResolveRuntimeAssetRName(mAssetRName))
+                    mAssetRName = null;
+                mAssetName = value;
+                if (value == null)
+                {
+                    TextureSRV = null;
+                    return;
+                }
+                LoadPreview(value);
+            }
+        }
+        string mAssetRName;
+        /// <summary>
+        /// Runtime lightmap atlas 资产文本，填 "lightmap/&lt;scene&gt;.srv:Runtime"（省略 ":Runtime" 时按 Runtime 解析）。
+        /// 非空时优先于 AssetName。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public string AssetRName
+        {
+            get => mAssetRName;
+            set
+            {
+                mAssetRName = value;
+                var rn = ResolveRuntimeAssetRName(value);
+                if (rn == null)
+                    return;
+                mAssetName = rn;
+                LoadPreview(rn);
+            }
+        }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public Vector2 UVScale { get; set; } = new Vector2(1, 1);
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public Vector2 UVBias { get; set; } = new Vector2(0, 0);
+        /// <summary>
+        /// 烘焙图集按 1/2.2 gamma 编码落盘（desc.sRGB=false），默认在 shader 里 pow 2.2 解码回线性辐照度，
+        /// 避免接到 Albedo 后再被当作 sRGB 编码二次变亮；关闭则直接返回采样值。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public bool Linearize { get; set; } = true;
+        TtGraphicsEffect mSlateEffect;
+        EngineNS.Editor.Forms.TtTextureViewerCmdParams CmdParameters = null;
+        NxRHI.FSamplerDesc mSampler;
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public NxRHI.FSamplerDesc Sampler { get => mSampler; set => mSampler = value; }
+        private NxRHI.TtSrView TextureSRV;
+        void LoadPreview(RName rn)
+        {
+            if (rn == null || TtEngine.Instance == null)
+                return;
+            System.Action exec = async () =>
+            {
+                TextureSRV = await rn.GetAsset<NxRHI.TtSrView>();
+                mSlateEffect = await TtEngine.Instance.GfxDevice.EffectManager.GetGraphicEffect(
+                    await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<EngineNS.Editor.Forms.TtSlateTextureViewerShading>(),
+                    TtEngine.Instance.GfxDevice.MaterialManager.ScreenMaterial, new Graphics.Mesh.TtMdfStaticMesh());
+            };
+            exec();
+        }
+        public unsafe override void OnPreviewDraw(in Vector2 prevStart, in Vector2 prevEnd, ImDrawList cmdlist)
+        {
+            if (TextureSRV == null || mSlateEffect == null)
+                return;
+            Var.Texture2D.PreviewDraw(ref CmdParameters, mSlateEffect, TextureSRV, in prevStart, in prevEnd, cmdlist);
+        }
+        /// <summary>
+        /// "name:Type"（如 "lightmap/cornell.srv:Runtime"）按后缀类型解析；没有合法类型后缀时按 Runtime 资产处理。
+        /// 不直接用 RName.ParseFrom，因为非法后缀会被 TConvert.ToEnumValue 落成 Game。
+        /// </summary>
+        public static RName ResolveRuntimeAssetRName(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return null;
+            text = text.Trim();
+            int sep = text.LastIndexOf(':');
+            if (sep > 0 && sep + 1 < text.Length)
+            {
+                var typeText = text.Substring(sep + 1).Trim();
+                foreach (RName.ERNameType t in Enum.GetValues(typeof(RName.ERNameType)))
+                {
+                    if (!string.Equals(t.ToString(), typeText, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if ((int)t >= (int)RName.ERNameType.Count)
+                        return null;
+                    return RName.GetRName(text.Substring(0, sep), t);
+                }
+            }
+            return RName.GetRName(text, RName.ERNameType.Runtime);
+        }
+        /// <summary>BuildStatements 使用的有效资产：AssetRName 非空优先，否则回退 AssetName。</summary>
+        public RName ResolveAssetName()
+        {
+            return ResolveRuntimeAssetRName(mAssetRName) ?? mAssetName;
+        }
+        protected override string GetInvokeMethodName()
+        {
+            return base.GetInvokeMethodName() + (Linearize ? "Linear" : "");
+        }
+        static TtPrimitiveExpression MakeVector2Exp(Vector2 v)
+        {
+            return new TtPrimitiveExpression(v)
+            {
+                ObjectStr = v.X.ToString("R", CultureInfo.InvariantCulture) + "," + v.Y.ToString("R", CultureInfo.InvariantCulture),
+            };
+        }
+        protected override TtExpressionBase GetNoneLinkedParameterExp(NodeGraph.PinIn pin, int argIdx, ref NodeGraph.BuildCodeStatementsData data)
+        {
+            var paramName = Method.Parameters[argIdx].Name;
+            if (paramName == "texture")
+            {
+                return new TtVariableReferenceExpression() { VariableName = TextureVarName };
+            }
+            else if (paramName == "sampler")
+            {
+                var texPin = FindPinIn("texture");
+                if (texPin != null && texPin.HasLinker())
+                {
+                    return new TtVariableReferenceExpression() { VariableName = "DefaultSampLinear" };
+                }
+                return new TtVariableReferenceExpression() { VariableName = "Samp_" + TextureVarName };
+            }
+            else if (paramName == "extraUV")
+            {
+                return new TtVariableReferenceExpression() { VariableName = "input.vExtraUV" };
+            }
+            else if (paramName == "uvScale")
+            {
+                return MakeVector2Exp(UVScale);
+            }
+            else if (paramName == "uvBias")
+            {
+                return MakeVector2Exp(UVBias);
+            }
+            return base.GetNoneLinkedParameterExp(pin, argIdx, ref data);
+        }
+        public override void BuildStatements(NodePin pin, ref NodeGraph.BuildCodeStatementsData data)
+        {
+            var hostNodeStore = data.GraphHostNode;
+            data.GraphHostNode = this;
+            var material = data.UserData as TtMaterial;
+            var texturePinIn = FindPinIn("texture");
+            if (material != null && texturePinIn != null && texturePinIn.HasLinker() == false)
+            {
+                var tmp = new TtMaterial.NameRNamePair();
+                tmp.Name = TextureVarName;
+                tmp.ShaderType = "Texture2D";
+                if (material.FindSRV(tmp.Name) == null)
+                {
+                    tmp.Value = ResolveAssetName();
+                    material.UsedSrView.Add(tmp);
+                }
+            }
+            var samplerPinIn = FindPinIn("sampler");
+            if (material != null && samplerPinIn != null && samplerPinIn.HasLinker() == false)
+            {
+                var tmp = new TtMaterial.NameSamplerStateDescPair();
+                tmp.Name = "Samp_" + TextureVarName;
+                if (material.FindSampler(tmp.Name) == null)
+                {
+                    tmp.Value = Sampler;
+                    material.UsedSamplerStates.Add(tmp);
+                }
+            }
+            base.BuildStatements(pin, ref data);
+            data.GraphHostNode = hostNodeStore;
+        }
+    }
+
+    /// <summary>
+    /// 全自动 ShadowMask 采样节点：材质图只需放这一个节点并输出 float 接 MTL_OUTPUT.ShadowMask，
+    /// 无需手工配置任何纹理/UV 参数。场景 lightmap 图集 (AtlasRName)、每 submesh/实例的 UV 仿射
+    /// 以及实例 per-instance extra 均由渲染提交阶段自动绑定 (cbLightmap + LightmapAtlasTexture/Samp)。
+    /// 未连线时默认采样 input.vExtraUV（并请求 ExtraUV 流）。
+    /// </summary>
+    public class ShadowMaskSampleNode : CallNode
+    {
+        public ShadowMaskSampleNode()
+        {
+            PrevSize = new Vector2(130, 80);
+        }
+        protected override TtExpressionBase GetNoneLinkedParameterExp(NodeGraph.PinIn pin, int argIdx, ref NodeGraph.BuildCodeStatementsData data)
+        {
+            var paramName = Method.Parameters[argIdx].Name;
+            if (paramName == "extraUV")
+            {
+                return new TtVariableReferenceExpression() { VariableName = "input.vExtraUV" };
+            }
+            return base.GetNoneLinkedParameterExp(pin, argIdx, ref data);
         }
     }
 }

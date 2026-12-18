@@ -536,6 +536,20 @@ PS_OUTPUT PS_Main(PS_INPUT input)
     //}
 
     output.RT0.a = 1.0h;
+	// 烘焙 ShadowMask (单 bit 近似 UE 的静态阴影因子 PrecomputedShadowFactors, 1=受光):
+	// 只有带 ShadowMaskValid 标记的像素才参与; IsShadowMask()=true 表示处于烘焙阴影内。
+	// 烘焙阴影取“天光级别的最淡阴影”: 阴影因子 = 天光辐照度 / (太阳直射辐照度 + 天光辐照度),
+	// 天光越强/颜色越亮阴影越淡, 太阳越强阴影越深; 烘焙阴影外不产生烘焙阴影 (1.0)
+	half BakedShadowValue = 1.0h;
+	if (GBuffer.HasShadowMaskValid() && GBuffer.IsShadowMask())
+	{
+		half3 LumWeights = half3(0.2126h, 0.7152h, 0.0722h);
+		half SunNoL = saturate(dot(N, L));
+		half SunIrr = dot(Cdir, LumWeights) * Idir * SunNoL;
+		half3 SkyColor = lerp(Cground, Csky, 0.5h * N.y + 0.5h);
+		half SkyIrr = dot(SkyColor, LumWeights) * Ienv_light;
+		BakedShadowValue = saturate(SkyIrr / max(SunIrr + SkyIrr, 1e-4h));
+	}
 #if ENV_EShadowMode == EShadowMode_Csm
 	ShadowFilterData mSFD;
 	mSFD.mShadowMap = GShadowMap;
@@ -674,6 +688,8 @@ PS_OUTPUT PS_Main(PS_INPUT input)
 		}
 	}
 #endif
+	// 动态/接触阴影与烘焙 ShadowMask 取较暗者合并: 动态阴影可加深烘焙阴影, 不会把烘焙暗部重新拉亮
+	ShadowValue = min(ShadowValue, BakedShadowValue);
 
 	half Sdiff = 1.0h - Metallic;
 	half3 OptDiffShading = Sdiff * Albedo;

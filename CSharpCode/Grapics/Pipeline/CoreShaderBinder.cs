@@ -15,6 +15,7 @@ namespace EngineNS.Graphics.Pipeline
             TtPerMeshCBufferVarIndexer.Instance.UpdateFieldVar(effect.mCoreObject, "cbPerMesh");
             TtPerGpuSceneCBufferVarIndexer.Instance.UpdateFieldVar(effect.mCoreObject, "cbPerGpuScene");
             TtPerSkinMeshCBufferVarIndexer.Instance.UpdateFieldVar(effect.mCoreObject, "cbSkinMesh");
+            TtLightmapCBufferVarIndexer.Instance.UpdateFieldVar(effect.mCoreObject, "cbLightmap");
         }
         public static void FinalCleanup()
         {
@@ -189,6 +190,15 @@ namespace EngineNS.Graphics.Pipeline
             public NxRHI.FShaderVarDesc AbsBonePos;
             [NxRHI.TtShader.TtShaderVar(VarType = typeof(Quaternion), NumElement = 360)]
             public NxRHI.FShaderVarDesc AbsBoneQuat;
+        }
+
+        public class TtLightmapCBufferVarIndexer : NxRHI.TtShader.AuxCBufferVarIndexer<TtLightmapCBufferVarIndexer>
+        {
+            // 字段顺序与 VarBase_Lightmap.cginc 的 cbLightmap 一致
+            [NxRHI.TtShader.TtShaderVar(VarType = typeof(Vector4))]
+            public NxRHI.FShaderVarDesc LightmapUVScaleBias;
+            [NxRHI.TtShader.TtShaderVar(VarType = typeof(Vector4))]
+            public NxRHI.FShaderVarDesc LightmapExtraData;
         }
 
         public class TtPerTerrainCBufferVarIndexer : NxRHI.TtShader.AuxCBufferVarIndexer<TtPerTerrainCBufferVarIndexer>

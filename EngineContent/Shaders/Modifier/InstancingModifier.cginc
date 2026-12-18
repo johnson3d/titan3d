@@ -1,4 +1,6 @@
 
+#include "../CBuffer/VarBase_Lightmap.cginc"
+
 #if HW_VS_STRUCTUREBUFFER == 1
 StructuredBuffer<FVSInstanceData> VSInstanceDataArray DX_AUTOBIND;//: register(t13);
 FVSInstanceData GetInstanceData(VS_MODIFIER input)
@@ -80,7 +82,21 @@ void DoInstancingModifierVS(inout PS_INPUT vsOut, inout VS_MODIFIER vert)
         vsOut.vColor.xyz = float3(grayScale, grayScale, grayScale);
 #endif
     }
-	//vsOut.vWorldPos = Pos;
+
+	// lightmap 图集 UV 映射: 每个实例按 (submesh, inst) 在 extra buffer 里存了 uvScale/uvBias,
+	// 由 cbLightmap.LightmapExtraData.x 指向当前子网格的起始相对下标 (extra = [scaleU, scaleV, biasU, biasV])
+	#if USE_VS_ExtraUV == 1 && USE_PS_ExtraUV == 1
+	{
+		uint extraBase = (uint)LightmapExtraData.x;
+		if (instData.ExtraData.y >= extraBase + 4u)
+		{
+			float4 scaleBias = GetInstanceExtraFloat4(instData, extraBase);
+			vsOut.vExtraUV.xy = vsOut.vExtraUV.xy * scaleBias.xy + scaleBias.zw;
+		}
+	}
+	#endif
+
+	//vsOut.vWorldPos = Pos;	
 	
 //#if HW_VS_STRUCTUREBUFFER
 //	VSInstanceData InstData = VSInstanceDataArray[vert.vInstanceId];

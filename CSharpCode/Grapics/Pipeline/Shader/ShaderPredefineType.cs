@@ -419,6 +419,11 @@ namespace EngineNS.Graphics.Pipeline.Shader
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "mSpecStep")]
         public float mSpecStep;
 
+        // ---- ShadowMask ----
+        // 0-1 测试输入：DeferredBasePassPS 中 >= 0.5 时把 ERenderFlags_ShadowMask 写进 GBuffer rt3.b 的保留位
+        [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "mShadowMask")]
+        public float mShadowMask;
+
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "GetWorldNormal")]
         public Vector3 GetWorldNormal(PS_INPUT input)
         {

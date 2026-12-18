@@ -88,6 +88,8 @@ namespace EngineNS.NxRHI
             public NxRHI.TtEffectBinder cbPreFramePerMesh;
             [NxRHI.TtShader.TtShaderVar(VarType = typeof(NxRHI.TtBuffer))]
             public NxRHI.TtEffectBinder cbPerMaterial;
+            [NxRHI.TtShader.TtShaderVar(VarType = typeof(NxRHI.TtBuffer))]
+            public NxRHI.TtEffectBinder cbLightmap;
             [NxRHI.TtShader.TtShaderVar(VarType = typeof(NxRHI.TtSrView))]
             public NxRHI.TtEffectBinder gEnvMap;
             [NxRHI.TtShader.TtShaderVar(VarType = typeof(NxRHI.TtSrView))]

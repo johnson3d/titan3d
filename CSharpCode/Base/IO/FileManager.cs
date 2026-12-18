@@ -227,6 +227,7 @@ namespace EngineNS.IO
             SetSysDir(ESystemDir.DebugUtility, "debugutility");
             SetSysDir(ESystemDir.AfterMath, "aftermath");
             SetSysDir(ESystemDir.CookedAssets, "cookedassets");
+            SetSysDir(ESystemDir.BakeRuntime, "bake/runtime");
             SureDirectory(GetPath(ERootDir.Engine, ESystemDir.MetaData));
             SureDirectory(GetPath(ERootDir.Game, ESystemDir.Config));
             SureDirectory(GetPath(ERootDir.Cache, ESystemDir.GraphicEffect));
@@ -238,6 +239,7 @@ namespace EngineNS.IO
             SureDirectory(GetPath(ERootDir.Cache, ESystemDir.DebugUtility));
             SureDirectory(GetPath(ERootDir.Cache, ESystemDir.AfterMath));
             SureDirectory(GetPath(ERootDir.Cache, ESystemDir.CookedAssets));
+            SureDirectory(GetPath(ERootDir.Cache, ESystemDir.BakeRuntime));
             SureDirectory(GetRoot(ERootDir.Cache) + "snapshots/");
 
 #if PWindow
@@ -274,6 +276,7 @@ namespace EngineNS.IO
             DebugUtility,
             AfterMath,
             CookedAssets,
+            BakeRuntime,
             Count,
         }
         public string BinariesDir { get; private set; }
@@ -303,6 +306,8 @@ namespace EngineNS.IO
                     return Roots[(int)ERootDir.Game];
                 case RName.ERNameType.Cloud:
                     return Roots[(int)ERootDir.Cloud];
+                case RName.ERNameType.Runtime:
+                    return GetPath(ERootDir.Cache, ESystemDir.BakeRuntime);
             }
             return null;
         }

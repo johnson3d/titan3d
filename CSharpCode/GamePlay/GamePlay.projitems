@@ -65,6 +65,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)World.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\BoundVolume.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\Node.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Scene\NodeLightmapSettings.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\Scene.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)GameBase.cs" />
   </ItemGroup>

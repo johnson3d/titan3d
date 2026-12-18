@@ -474,7 +474,9 @@ namespace EngineNS.Graphics.Pipeline.Shadow
                 mFadeParam.X = 1.0f / (ShadowDistance - FadeStartDistance + 0.0001f);
                 mFadeParam.Y = -FadeStartDistance * mFadeParam.X;
 
-                mShadowCameraArray[CsmIdx].UpdateConstBufferData(TtEngine.Instance.GfxDevice.RenderContext);
+                // 阴影相机 cbPerCamera 必须 Immediately 同帧生效: 否则本帧 ShadowDepth pass 用上一帧
+                // 阴影相机矩阵光栅化, 而光照采样用本帧 mViewer2ShadowMtxArray (CPU 新值) → 相机运动时 CSM 阴影错位
+                mShadowCameraArray[CsmIdx].UpdateConstBufferData(TtEngine.Instance.GfxDevice.RenderContext, TtCbView.EUpdateMode.Immediately);
                 
                 var cmdlist = TtCommandList.GetCmdList();
                 using (new NxRHI.TtCmdListScope(cmdlist, "ShadowMap"))

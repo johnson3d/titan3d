@@ -152,20 +152,53 @@ namespace NxRHI
 	}
 	bool FMeshDataProvider::BuildLightMap(float& aspect)
 	{
-		mVertexBuffers[VST_ExtraUV] = CreateStream(EVertexStreamType::VST_ExtraUV);
+		// 用 xatlas(MIT) 重新参数化并打包 lightmap UV 到 VST_ExtraUV(xy)。
+		// xatlas 会为 chart seam 复制/重排顶点并输出新的 index buffer，
+		// 因此这里必须按 xref 重映射所有顶点流并重建索引，不能按原顶点序号直接写 uv。
+		auto posVB = mVertexBuffers[VST_Position];
+		if (posVB == nullptr || posVB->GetData() == nullptr || VertexNumber == 0)
+			return false;
+		if (IndexBuffer == nullptr || IndexBuffer->GetData() == nullptr || PrimitiveNumber == 0)
+			return false;
+		UINT indexStride = IsIndex32 ? sizeof(UINT) : sizeof(USHORT);
+		if (IndexBuffer->GetSize() < (UINT)PrimitiveNumber * 3 * indexStride)
+			return false;
+
 		xatlas::SetPrint(Print, false);
 		xatlas::Atlas* atlas = xatlas::Create();
 		xatlas::MeshDecl meshDecl;
-		meshDecl.vertexPositionData = mVertexBuffers[VST_Position]->GetData();
+		meshDecl.vertexPositionData = posVB->GetData();
 		meshDecl.vertexPositionStride = sizeof(v3dxVector3);
-		if (mVertexBuffers[VST_Normal])
 		{
-			meshDecl.vertexNormalData = mVertexBuffers[VST_Normal]->GetData();
+			// xatlas 默认 epsilon == FLT_EPSILON 时会走精确哈希焊接；非索引 triangle soup 或
+			// 导入网格的共享角点常带 1e-7 级浮点抖动，精确哈希无法合并，会退化成逐个三角形独立
+			// chart（UV 面积利用率极低）。按 AABB 对角线取相对容差强制走 BVH 容差焊接。
+			auto pPos = (const v3dxVector3*)posVB->GetData();
+			float minX = pPos[0].X, minY = pPos[0].Y, minZ = pPos[0].Z;
+			float maxX = minX, maxY = minY, maxZ = minZ;
+			for (UINT i = 1; i < VertexNumber; i++)
+			{
+				const auto& p = pPos[i];
+				if (p.X < minX) minX = p.X; if (p.X > maxX) maxX = p.X;
+				if (p.Y < minY) minY = p.Y; if (p.Y > maxY) maxY = p.Y;
+				if (p.Z < minZ) minZ = p.Z; if (p.Z > maxZ) maxZ = p.Z;
+			}
+			float dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
+			float diag = sqrtf(dx * dx + dy * dy + dz * dz);
+			float eps = diag * 1e-5f;
+			if (eps < 1e-6f) eps = 1e-6f;
+			meshDecl.epsilon = eps;
+		}
+		auto norVB = mVertexBuffers[VST_Normal];
+		if (norVB != nullptr && norVB->GetData() != nullptr)
+		{
+			meshDecl.vertexNormalData = norVB->GetData();
 			meshDecl.vertexNormalStride = sizeof(v3dxVector3);
 		}
-		if (mVertexBuffers[VST_UV])
+		auto uvVB = mVertexBuffers[VST_UV];
+		if (uvVB != nullptr && uvVB->GetData() != nullptr)
 		{
-			meshDecl.vertexUvData = mVertexBuffers[VST_UV]->GetData();
+			meshDecl.vertexUvData = uvVB->GetData();
 			meshDecl.vertexUvStride = sizeof(v3dxVector2);
 		}
 		meshDecl.indexData = IndexBuffer->GetData();
@@ -173,11 +206,54 @@ namespace NxRHI
 		meshDecl.indexCount = PrimitiveNumber * 3;
 		meshDecl.indexFormat = IsIndex32 ? xatlas::IndexFormat::UInt32 : xatlas::IndexFormat::UInt16;
 		xatlas::AddMeshError error = xatlas::AddMesh(atlas, meshDecl);
-		xatlas::AddMeshJoin(atlas); // Not necessary. Only called here so geometry totals are printed after the AddMesh progress indicator.
-		xatlas::Generate(atlas);
-		uint32_t firstVertex = 0;
-		auto pUV = mVertexBuffers[VST_ExtraUV]->GetDataPtr<v3dVector4_t>();
-		ASSERT(atlas->meshCount == 1);
+		if (error != xatlas::AddMeshError::Success)
+		{
+			xatlas::Destroy(atlas);
+			return false;
+		}
+		xatlas::AddMeshJoin(atlas);
+		xatlas::ChartOptions chartOptions;
+		chartOptions.fixWinding = true; // 避免镜像/负绕序的 lightmap chart
+		xatlas::ComputeCharts(atlas, chartOptions);
+		xatlas::PackOptions packOptions;
+		// 固定方形输出分辨率与 padding：使 padding 归一化后占稳定比例 4/256≈1.56%（64/128 cell 约 1/2 texel），
+		// 避免默认自动分辨率(≈1024)把 padding 稀释到 0.2%，同时保证 U/V texel 密度一致。
+		packOptions.padding = 4;
+		packOptions.bilinear = true;
+		packOptions.resolution = 256;
+		// 小 chart 集能排得更紧（如 6 面盒体可排 3x2 而不是 2x3）。
+		packOptions.bruteForce = true;
+		xatlas::PackCharts(atlas, packOptions);
+		if (atlas->atlasCount > 1)
+		{
+			// 固定分辨率按 75% 利用率估算 texelsPerUnit，打包放不下时会拆成多个 atlas；
+			// 逐步降低密度重试，保证单 atlas 且仍为方形 resolution。
+			for (int attempt = 0; attempt < 4 && atlas->atlasCount > 1; attempt++)
+			{
+				packOptions.texelsPerUnit = atlas->texelsPerUnit * 0.8f;
+				xatlas::PackCharts(atlas, packOptions);
+			}
+			if (atlas->atlasCount > 1)
+			{
+				// 兜底：退回自动分辨率（单 atlas 旧行为），仍保留更大的 padding。
+				packOptions.resolution = 0;
+				packOptions.texelsPerUnit = 0;
+				xatlas::PackCharts(atlas, packOptions);
+			}
+		}
+		if (atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0)
+		{
+			xatlas::Destroy(atlas);
+			return false;
+		}
+		const xatlas::Mesh& outMesh = atlas->meshes[0];
+		// 输出保持输入三角形顺序，索引数必须与原三角形数一致，否则 atom 区间会失效。
+		if (outMesh.vertexCount == 0 || outMesh.indexCount != meshDecl.indexCount)
+		{
+			xatlas::Destroy(atlas);
+			return false;
+		}
+
 		float width = (float)atlas->width;
 		float height = (float)atlas->height;
 		if (aspect == 0)
@@ -201,7 +277,7 @@ namespace NxRHI
 			{
 				if (aspect > 1)
 				{
-					width = height * aspect; 
+					width = height * aspect;
 				}
 				else
 				{
@@ -209,18 +285,74 @@ namespace NxRHI
 				}
 			}
 		}
-		for (uint32_t i = 0; i < atlas->meshCount; i++) 
+
+		UINT oldVertexCount = VertexNumber;
+		AutoRef<IBlobObject> oldBuffers[VST_Number];
+		for (int i = 0; i < VST_Number; i++)
+			oldBuffers[i] = mVertexBuffers[i];
+
+		UINT newVertexCount = (UINT)outMesh.vertexCount;
+		for (int i = 0; i < VST_Number; i++)
 		{
-			const xatlas::Mesh& mesh = atlas->meshes[i];
-			for (uint32_t v = 0; v < mesh.vertexCount; v++) 
+			if (i == VST_ExtraUV)
+				continue;
+			auto oldVB = oldBuffers[i];
+			if (oldVB == nullptr || oldVB->GetData() == nullptr)
+				continue;
+			UINT stride = 0;
+			NxRHI::GetVertexStreamInfo((EVertexStreamType)i, &stride);
+			if (stride == 0 || oldVB->GetSize() < oldVertexCount * stride)
+				continue;
+			auto newVB = MakeWeakRef(new IBlobObject());
+			newVB->ReSize(newVertexCount * stride);
+			BYTE* dst = (BYTE*)newVB->GetData();
+			const BYTE* src = (const BYTE*)oldVB->GetData();
+			for (UINT v = 0; v < newVertexCount; v++)
 			{
-				const xatlas::Vertex& vertex = mesh.vertexArray[v];
-			
-				pUV[v].X = vertex.uv[0] / width;
-				pUV[v].Y = vertex.uv[1] / height;
+				UINT xref = outMesh.vertexArray[v].xref;
+				if (xref >= oldVertexCount)
+					xref = 0;
+				memcpy(dst + (size_t)v * stride, src + (size_t)xref * stride, stride);
 			}
-			firstVertex += mesh.vertexCount;
+			mVertexBuffers[i] = newVB;
 		}
+
+		auto extraVB = MakeWeakRef(new IBlobObject());
+		extraVB->ReSize(newVertexCount * sizeof(v3dVector4_t));
+		auto pUV = extraVB->GetDataPtr<v3dVector4_t>();
+		for (UINT v = 0; v < newVertexCount; v++)
+		{
+			const xatlas::Vertex& vertex = outMesh.vertexArray[v];
+			pUV[v].X = vertex.uv[0] / width;
+			pUV[v].Y = vertex.uv[1] / height;
+			pUV[v].Z = 0.0f;
+			pUV[v].W = 0.0f;
+		}
+		mVertexBuffers[VST_ExtraUV] = extraVB;
+		StreamTypes |= (1 << VST_ExtraUV);
+
+		bool needIndex32 = IsIndex32 || newVertexCount > 0xFFFF;
+		auto newIB = MakeWeakRef(new IBlobObject());
+		UINT newIndexCount = (UINT)outMesh.indexCount;
+		if (needIndex32)
+		{
+			newIB->ReSize(newIndexCount * sizeof(UINT));
+			auto pDst = newIB->GetDataPtr<UINT>();
+			for (UINT i = 0; i < newIndexCount; i++)
+				pDst[i] = outMesh.indexArray[i];
+		}
+		else
+		{
+			newIB->ReSize(newIndexCount * sizeof(USHORT));
+			auto pDst = newIB->GetDataPtr<USHORT>();
+			for (UINT i = 0; i < newIndexCount; i++)
+				pDst[i] = (USHORT)outMesh.indexArray[i];
+		}
+		IndexBuffer = newIB;
+		IsIndex32 = needIndex32;
+		VertexNumber = newVertexCount;
+		PrimitiveNumber = newIndexCount / 3;
+		CalcAABB();
 		xatlas::Destroy(atlas);
 		return true;
 	}

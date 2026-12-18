@@ -479,9 +479,18 @@ namespace EngineNS.Graphics.Pipeline
         {
             return mCoreObject.GetToViewPortMatrix();
         }
-        public void UpdateConstBufferData(NxRHI.TtGpuDevice rc, NxRHI.TtCbView.EUpdateMode mode = NxRHI.TtCbView.EUpdateMode.Auto)
+        // bFlush=false: 只推进 GPU 状态镜像 (mGpuState/mGpuFrustum 等 CPU 剔除用的快照), 不提交 cbPerCamera,
+        // 用于同帧内随后还会以最终参数再调用一次 UpdateConstBufferData 的临时/预演相机, 避免多余 flush
+        public void UpdateConstBufferData(NxRHI.TtGpuDevice rc, NxRHI.TtCbView.EUpdateMode mode = NxRHI.TtCbView.EUpdateMode.Auto, bool bFlush = true)
         {
-            mCoreObject.UpdateConstBufferData(rc.mCoreObject, PerCameraCBuffer.mCoreObject, true, mode == NxRHI.TtCbView.EUpdateMode.Immediately ? new NxRHI.FCbvUpdater() : TtEngine.Instance.GfxDevice.CbvUpdater.mCoreObject);
+            mCoreObject.UpdateConstBufferData(rc.mCoreObject, PerCameraCBuffer.mCoreObject, bFlush, mode == NxRHI.TtCbView.EUpdateMode.Immediately ? new NxRHI.FCbvUpdater() : TtEngine.Instance.GfxDevice.CbvUpdater.mCoreObject);
+            if (bFlush && mode == NxRHI.TtCbView.EUpdateMode.Immediately && PerCameraCBuffer.IsDirty)
+            {
+                // native SetValue 对 memcmp 相同的字段不触发 FlushWrite: 若此前 bFlush=false 的预演调用
+                // 已把同一组值写进 MapBuffer, 本次 tight 调用所有字段都"未变化", 脏数据不会被任何 updater 提交
+                // (GPU 上 cb 仍为全零/旧值). Immediately 必须保证本次数据同帧上 GPU, 这里兜底提交.
+                PerCameraCBuffer.FlushDirty(false);
+            }
         }
 
         public void TickLogic(float ellapse)

@@ -94,6 +94,16 @@ PS_OUTPUT PS_MobileBasePass(PS_INPUT input)
 #endif
 
     GBuffer.RenderFlags_10Bit = MaterialRenderFlags | MeshRenderFlags;
+#if defined(MTL_USE_SHADOWMASK)
+	// 只有材质图 Output 的 ShadowMask pin 连线时 C# 端才生成 MTL_USE_SHADOWMASK 宏, 未连线整段裁掉
+	// ShadowMaskValid: 标记该像素带烘焙 ShadowMask 数据 (与没连节点的普通材质区分)
+	GBuffer.RenderFlags_10Bit |= ERenderFlags_ShadowMaskValid;
+	// SampleShadowMask 返回图集亮度 (亮=受光), < 0.5 表示处于烘焙阴影内, 写入 ERenderFlags_ShadowMask 位
+	if (mtl.mShadowMask < 0.5)
+	{
+		GBuffer.RenderFlags_10Bit |= ERenderFlags_ShadowMask;
+	}
+#endif
 	//GBuffer.MotionVector.xy = input.psCustomUV0.xy;
 	
     float2 previousScreenPos = (input.psCustomUV1.xy / input.psCustomUV1.w) * 0.5 + 0.5;

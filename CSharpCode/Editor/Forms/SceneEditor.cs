@@ -842,6 +842,24 @@ namespace EngineNS.Editor.Forms
             });
             mMenuItems.Add(new EGui.UIProxy.MenuItemProxy()
             {
+                MenuName = TtLocalization.Tr("Bake"),
+                IsTopMenuItem = true,
+                SubMenus = new List<EGui.UIProxy.IUIProxyBase>()
+                {
+                    new EGui.UIProxy.MenuItemProxy()
+                    {
+                        MenuName = TtLocalization.Tr("Bake Lightmap"),
+                        Selected = false,
+                        Action = (EGui.UIProxy.MenuItemProxy item, Support.TtAnyPointer data) =>
+                        {
+                            StartLightmapBake();
+                        },
+                    },
+                    mBakeShow,
+                },
+            });
+            mMenuItems.Add(new EGui.UIProxy.MenuItemProxy()
+            {
                 MenuName = TtLocalization.Tr("Windows"),
                 IsTopMenuItem = true,
                 SubMenus = new List<EGui.UIProxy.IUIProxyBase>()
@@ -856,6 +874,7 @@ namespace EngineNS.Editor.Forms
                     //mMacrossShow,
                     mContentBrowserShow,
                     mPlaceItemPanelShow,
+                    mBakeShow,
                 }
             });
             //mainEditor.AppendToMainMenu(mMenuItems.ToArray());
@@ -958,6 +977,7 @@ namespace EngineNS.Editor.Forms
         public void Dispose()
         {
             DisposeSplineEditing();
+            ReleaseBakePreview();
             Scene = null;
             CoreSDK.DisposeObject(ref PreviewViewport);
             ScenePropGrid.Target = null;
@@ -1133,6 +1153,7 @@ namespace EngineNS.Editor.Forms
             ImGuiAPI.DockBuilderDockWindow(EGui.UIProxy.DockProxy.GetDockWindowName("NodeDetails", mDockKeyClass), rightDownId);
             ImGuiAPI.DockBuilderDockWindow(EGui.UIProxy.DockProxy.GetDockWindowName("Editor Settings", mDockKeyClass), rightDownId);
             ImGuiAPI.DockBuilderDockWindow(EGui.UIProxy.DockProxy.GetDockWindowName("History", mDockKeyClass), rightDownId);
+            ImGuiAPI.DockBuilderDockWindow(EGui.UIProxy.DockProxy.GetDockWindowName("Bake", mDockKeyClass), rightDownId);
             ImGuiAPI.DockBuilderDockWindow(EGui.UIProxy.DockProxy.GetDockWindowName("Camera Settings", mDockKeyClass), rightUpId);
             ImGuiAPI.DockBuilderDockWindow(EGui.UIProxy.DockProxy.GetDockWindowName("Outliner", mDockKeyClass), rightUpId);
             ImGuiAPI.DockBuilderDockWindow(EGui.UIProxy.DockProxy.GetDockWindowName("Terrain Brush", mDockKeyClass), rightUpId);
@@ -1186,6 +1207,7 @@ namespace EngineNS.Editor.Forms
             DrawPreview();
             DrawContentBrowser();
             DrawPlaceItemPanel();
+            DrawBakePanel();
             if (mEditorHistory != null)
             {
                 mHistoryPanel.OnDraw(in mDockKeyClass, "History", mEditorHistory);
@@ -1245,6 +1267,11 @@ namespace EngineNS.Editor.Forms
             if (EGui.UIProxy.CustomButton.ToolButton("Reload", in btSize))
             {
                 Reload();
+            }
+            ImGuiAPI.SameLine(0, -1);
+            if (EGui.UIProxy.CustomButton.ToolButton("Bake Lightmap", in btSize))
+            {
+                StartLightmapBake();
             }
             ImGuiAPI.SameLine(0, -1);
             // mEditorHistory为null时按钮/快捷键均为空操作, 与旧行为一致
@@ -1446,6 +1473,7 @@ namespace EngineNS.Editor.Forms
             var show = EGui.UIProxy.DockProxy.BeginPanel(mDockKeyClass, "NodeDetails", ref mDrawNodeDetailsShow.Selected, ImGuiWindowFlags_.ImGuiWindowFlags_None);
             if (show)
             {
+                DrawNodeDetailsBakeOutputs();
                 NodeInspector.OnDraw(true, false, false);
             }
             EGui.UIProxy.DockProxy.EndPanel(show);

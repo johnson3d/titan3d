@@ -109,6 +109,7 @@ namespace EngineNS.Graphics.Pipeline.Deferred
             public bool IsHair() => GetShadingMode() == (int)EShadingMode.Hair;
             public bool IsSubsurface() => GetShadingMode() == (int)EShadingMode.Subsurface;
             public bool IsToon() => GetShadingMode() == (int)EShadingMode.Toon;
+            public bool IsShadowMask() => (mRenderFlags_10Bit & (int)ERenderFlags.ShadowMask) != 0;
             #endregion
 
             #region MRT Encode / Decode

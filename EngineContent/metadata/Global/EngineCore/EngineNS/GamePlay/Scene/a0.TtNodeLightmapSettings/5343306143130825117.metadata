@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_5343306143130825117 Type="EngineNS.GamePlay.Scene.TtNodeLightmapSettings@EngineCore">
+  <AtlasRName Type="System.String@Unknown" Order="0" />
+  <AtlasSize Type="System.Int32@Unknown" Order="0" />
+  <Cells Type="System.Collections.Generic.List&lt;EngineNS.GamePlay.Scene.TtNodeLightmapCell@EngineCore,&gt;@Unknown" Order="0" />
+  <Enabled Type="System.Boolean@Unknown" Order="0" />
+  <Exposure Type="System.Single@Unknown" Order="0" />
+</Hash_5343306143130825117>

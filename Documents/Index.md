@@ -90,6 +90,10 @@
     - Shader 规则: `SM=6_10` + `OPT=O3`、Wave vs Thread 作用域（只有 Wave 矩阵×矩阵才吃 Tensor Core）、F16、
       descriptor 与 groupshared 两套 API 的 stride 单位差异、groupshared 桥接、过度 dispatch 与守卫顺序。
     - 含 GPU 回读校验链路与排障清单，参考实现为 NTC 的 GPU 解码：`NtcCommon.cginc` + `NtcProbe.cginc` + `NtcProbeNode.cs`。
+- - **[TitanBaker 独立光追烘焙服务](Architecture/TitanBaker.md)**
+    - 参考 UE Lightmass 的 Export → 独立 Solver 进程 → Import 流程：引擎导出 `*.baker` 场景快照与任务请求，独立 worker 进程求解并写回结果。
+    - M0 交付契约 v1（Request / Scene / Result 三份容器）与可运行的最小 CPU 光追闭环，后续扩展直接光、GI、Embree/DXR 后端。
+    - 含细粒度步骤状态表，随提交持续更新。
 
 - **架构与行业对比**
 - - **[Render Graph 与业界主流引擎横向对比](engine/RenderGraph.Industry.Compare.md)**

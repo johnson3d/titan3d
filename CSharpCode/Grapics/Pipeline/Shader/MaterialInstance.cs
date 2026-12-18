@@ -555,6 +555,19 @@ namespace EngineNS.Graphics.Pipeline.Shader
 
             }
         }
+        public override bool HasShadowMaskOutput
+        {
+            get
+            {
+                if (mParentMaterial == null)
+                    return false;
+                return mParentMaterial.HasShadowMaskOutput;
+            }
+            set
+            {
+
+            }
+        }
         [Browsable(false)]
         public override Hash160 MaterialHash
         {

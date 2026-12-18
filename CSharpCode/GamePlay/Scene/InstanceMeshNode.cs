@@ -229,7 +229,7 @@ namespace EngineNS.GamePlay.Scene
     public partial class TtInstanceMeshNode : TtGpuSceneNode
     {
         [Rtti.Meta("")]
-        public class TtInstanceMeshNodeData : TtNodeData
+        public class TtInstanceMeshNodeData : TtMeshBaseData
         {
             public TtInstanceMeshNodeData()
             {
@@ -380,6 +380,22 @@ namespace EngineNS.GamePlay.Scene
                 // Re-apply capacity to InstanceModifier if already initialized
                 var mdfQueue = mRenderMesh?.MdfQueue as TtMdfInstanceStaticMesh;
                 mdfQueue?.InstanceModifier.SetCapacity(value, meshData.UseInstanceBounding);
+            }
+        }
+
+        [System.ComponentModel.Category("Lightmap")]
+        public TtNodeLightmapSettings Lightmap
+        {
+            get
+            {
+                var meshData = NodeData as TtInstanceMeshNodeData;
+                return meshData?.Lightmap;
+            }
+            set
+            {
+                var meshData = NodeData as TtInstanceMeshNodeData;
+                if (meshData != null)
+                    meshData.Lightmap = value;
             }
         }
 
@@ -638,6 +654,7 @@ namespace EngineNS.GamePlay.Scene
         /// </summary>
         private const int ParallelCullThreshold = 64;
         private byte[] mCullVisibility = null;
+        private uint[] mInstanceLightmapExtra = null;
 
         public override void OnGatherVisibleMeshes_OnRenderThread(TtWorld.TtVisParameter rp)
         {
@@ -676,10 +693,11 @@ namespace EngineNS.GamePlay.Scene
 
             // 1. Push manual instances from NodeData
             var nodeData = NodeData as TtInstanceMeshNodeData;
+            var lightmap = nodeData?.Lightmap;
+            var transforms = nodeData?.InstanceTransforms;
+            int manualCount = transforms != null ? transforms.Count : 0;
             if (nodeData != null)
             {
-                var transforms = nodeData.InstanceTransforms;
-                int manualCount = transforms.Count;
                 var cameraOffset = rp.World.CameraOffset;
 
                 if (doFrustumCull && manualCount >= ParallelCullThreshold)
@@ -710,14 +728,15 @@ namespace EngineNS.GamePlay.Scene
                         inst.Position = (t.mPosition - cameraOffset).ToSingleVector3();
                         inst.Scale = t.mScale;
                         inst.Quat = t.mQuat;
-                        instanceMod.PushInstance(in inst);
+                        instanceMod.PushInstance(in inst, BuildInstanceLightmapExtra(lightmap, i));
                     }
                 }
                 else
                 {
                     // Serial path (small count or no frustum cull)
-                    foreach (var t in transforms)
+                    for (int i = 0; i < manualCount; i++)
                     {
+                        var t = transforms[i];
                         if (doFrustumCull)
                         {
                             var instAABB = new DBoundingBox(
@@ -731,7 +750,7 @@ namespace EngineNS.GamePlay.Scene
                         inst.Position = (t.mPosition - cameraOffset).ToSingleVector3();
                         inst.Scale = t.mScale;
                         inst.Quat = t.mQuat;
-                        instanceMod.PushInstance(in inst);
+                        instanceMod.PushInstance(in inst, BuildInstanceLightmapExtra(lightmap, i));
                     }
                 }
             }
@@ -769,7 +788,7 @@ namespace EngineNS.GamePlay.Scene
                         inst.Position = (absT.mPosition - rp.World.CameraOffset).ToSingleVector3();
                         inst.Scale = absT.mScale;
                         inst.Quat = absT.mQuat;
-                        instanceMod.PushInstance(in inst);
+                        instanceMod.PushInstance(in inst, BuildInstanceLightmapExtra(lightmap, manualCount + i));
                     }
                 }
                 else
@@ -792,7 +811,7 @@ namespace EngineNS.GamePlay.Scene
                         inst.Position = (absT.mPosition - rp.World.CameraOffset).ToSingleVector3();
                         inst.Scale = absT.mScale;
                         inst.Quat = absT.mQuat;
-                        instanceMod.PushInstance(in inst);
+                        instanceMod.PushInstance(in inst, BuildInstanceLightmapExtra(lightmap, manualCount + i));
                     }
                 }
             }
@@ -808,6 +827,36 @@ namespace EngineNS.GamePlay.Scene
         {
             if (mCullVisibility == null || mCullVisibility.Length < count)
                 mCullVisibility = new byte[Math.Max(count, 64)];
+        }
+
+        /// <summary>
+        /// 打包一个实例的 lightmap 扩展数据: 按 submesh 依次存 [scaleU, scaleV, biasU, biasV] (float bits),
+        /// 与 InstancingModifier.cginc 中 cbLightmap.LightmapExtraData.x = submeshIndex * 4 的约定对应。
+        /// 无烘焙 cell 时填 identity (1,1,0,0); 整个节点未烘焙时返回空 span。
+        /// </summary>
+        private ReadOnlySpan<uint> BuildInstanceLightmapExtra(TtNodeLightmapSettings lightmap, int localInstanceIndex)
+        {
+            if (lightmap == null || lightmap.Cells.Count == 0)
+                return ReadOnlySpan<uint>.Empty;
+            var materialMesh = mRenderMesh?.MaterialMesh;
+            if (materialMesh == null)
+                return ReadOnlySpan<uint>.Empty;
+            int subMeshCount = materialMesh.SubMeshes.Count;
+            if (subMeshCount <= 0)
+                return ReadOnlySpan<uint>.Empty;
+            int need = subMeshCount * 4;
+            if (mInstanceLightmapExtra == null || mInstanceLightmapExtra.Length < need)
+                mInstanceLightmapExtra = new uint[need];
+            for (int sm = 0; sm < subMeshCount; sm++)
+            {
+                lightmap.TryGetUVTransform(sm, localInstanceIndex, out var scale, out var bias);
+                int baseIdx = sm * 4;
+                mInstanceLightmapExtra[baseIdx + 0] = (uint)BitConverter.SingleToInt32Bits(scale.X);
+                mInstanceLightmapExtra[baseIdx + 1] = (uint)BitConverter.SingleToInt32Bits(scale.Y);
+                mInstanceLightmapExtra[baseIdx + 2] = (uint)BitConverter.SingleToInt32Bits(bias.X);
+                mInstanceLightmapExtra[baseIdx + 3] = (uint)BitConverter.SingleToInt32Bits(bias.Y);
+            }
+            return new ReadOnlySpan<uint>(mInstanceLightmapExtra, 0, need);
         }
 
         protected override void OnCameralOffsetChanged(TtWorld world)

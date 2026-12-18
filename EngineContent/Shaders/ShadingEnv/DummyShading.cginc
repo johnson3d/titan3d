@@ -15,6 +15,8 @@ float GetReferValue()
     result += HdrMiddleGrey; //cbPerGpuScene
     result += MaterialRenderFlags; //cbPerMaterial
     result += AbsBonePos[0].x; //cbSkinMesh
+    result += LightmapUVScaleBias.x; //cbLightmap
+    result += LightmapExtraData.x; //cbLightmap
     return result;
 }
 

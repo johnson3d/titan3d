@@ -541,6 +541,7 @@ namespace EngineNS
             Engine,
             Transient,
             Cloud,
+            Runtime, // cache/bake/runtime，烘焙产出的运行时资产；ContentBrowser 默认隐藏，可在 ContentBrowser 根目录设置中开启显示
             Count,
             Unkown = ushort.MaxValue,
         }
@@ -736,6 +737,14 @@ namespace EngineNS
         public static RName GetRNameFromAbsPath(string path)
         {
             path = IO.TtFileManager.GetValidFileName(path);
+            if (TtEngine.Instance == null)
+                return null;
+            // Runtime 位于 Cache 根之下，必须先于 Cache 根匹配，否则会被识别成 Cache 根下的普通文件
+            var runtimeRoot = TtEngine.Instance.FileManager.GetPath(IO.TtFileManager.ERootDir.Cache, IO.TtFileManager.ESystemDir.BakeRuntime);
+            if (path.StartsWith(runtimeRoot))
+            {
+                return RNameManager.Instance.GetRName(path.Substring(runtimeRoot.Length), ERNameType.Runtime);
+            }
             ERNameType rNameType = ERNameType.Count;
             string name = null;
             for (var i = IO.TtFileManager.ERootDir.Game; i < IO.TtFileManager.ERootDir.Count; i++)
@@ -798,6 +807,8 @@ namespace EngineNS
                         Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Warning, "RName", $"Cloud RName get address failed, AMeta not exist! RName:{rn} is a directory?");
                     }
                     return TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Cloud) + name;
+                case ERNameType.Runtime:
+                    return TtEngine.Instance.FileManager.GetPath(IO.TtFileManager.ERootDir.Cache, IO.TtFileManager.ESystemDir.BakeRuntime) + name;
                 default:
                     {
                         return null;

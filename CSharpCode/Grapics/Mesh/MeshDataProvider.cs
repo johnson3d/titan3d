@@ -24,6 +24,14 @@ namespace EngineNS.Graphics.Mesh
         {
             return mCoreObject.InitFromMesh(TtEngine.Instance.GfxDevice.RenderContext.mCoreObject, mesh.mCoreObject);
         }
+        /// <summary>
+        /// 使用 xatlas 重新参数化网格并把 lightmap UV 写入 VST_ExtraUV(xy)；
+        /// 顶点会按 chart seam 拆分并重建索引，aspect=0 输出真实图集宽高比。
+        /// </summary>
+        public bool BuildLightMap(ref float aspect)
+        {
+            return mCoreObject.BuildLightMap(ref aspect);
+        }
         public void Reset()
         {
             mCoreObject.Reset();

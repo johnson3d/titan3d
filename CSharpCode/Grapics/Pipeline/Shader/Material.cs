@@ -327,8 +327,6 @@ namespace EngineNS.Graphics.Pipeline.Shader
             var material = result as TtMaterial;
             if (material != null)
             {
-                material.UpdateShaderCode();
-
                 var MaterialGraph = new Bricks.CodeBuilder.ShaderNode.TtMaterialGraph();
                 var xml = IO.TtFileManager.LoadXmlFromString(material.GraphXMLString);
                 if (xml != null)
@@ -350,9 +348,20 @@ namespace EngineNS.Graphics.Pipeline.Shader
                             }
                             material.CBufferNodes.Add(cb);
                         }
+                        if (i is Bricks.CodeBuilder.ShaderNode.Control.ShadowMaskSampleNode)
+                        {
+                            material.UseShadowMaskSample = true;
+                        }
+                        var materialOutput = i as Bricks.CodeBuilder.ShaderNode.TtMaterialOutput;
+                        if (materialOutput != null)
+                        {
+                            material.HasShadowMaskOutput = materialOutput.IsFieldPinLinked("ShadowMask");
+                        }
                     }
                 }
 
+                // 图解析回填 HasShadowMaskOutput 之后再生成代码, 保证 MTL_USE_SHADOWMASK 宏与图一致
+                material.UpdateShaderCode();
                 return material;
             }
             return null;
@@ -413,6 +422,13 @@ namespace EngineNS.Graphics.Pipeline.Shader
             Material.UsedSvtTextures.Clear();
             Material.UsedUniformVars.Clear();
             Material.UsedSamplerStates.Clear();
+            Material.UseShadowMaskSample = false;
+            foreach (var i in MaterialGraph.Nodes)
+            {
+                if (i is Bricks.CodeBuilder.ShaderNode.Control.ShadowMaskSampleNode)
+                    Material.UseShadowMaskSample = true;
+            }
+            Material.HasShadowMaskOutput = MaterialOutput != null && MaterialOutput.IsFieldPinLinked("ShadowMask");
 
             try
             {
@@ -574,16 +590,42 @@ namespace EngineNS.Graphics.Pipeline.Shader
             set;
         } = true;
 
+        // 材质图里含全自动 ShadowMask 采样节点时自动置位 (GenMateralGraphCode / LoadXnd),
+        // 渲染提交阶段据此自动绑定场景 lightmap 图集与每子网格/实例 UV 仿射 (cbLightmap)
+        bool mUseShadowMaskSample = false;
+        [Rtti.Meta("")]
+        [Browsable(false)]
+        public bool UseShadowMaskSample
+        {
+            get => mUseShadowMaskSample;
+            set => mUseShadowMaskSample = value;
+        }
+
+        // 材质图 Output 的 ShadowMask 输入 pin 是否连线 (GenMateralGraphCode / LoadXnd 自动维护),
+        // UpdateShaderCode 据此生成 MTL_USE_SHADOWMASK 宏, base pass 未连线时整段裁掉 ShadowMask 位写入
+        bool mHasShadowMaskOutput = false;
+        [Rtti.Meta("")]
+        [Browsable(false)]
+        public virtual bool HasShadowMaskOutput
+        {
+            get => mHasShadowMaskOutput;
+            set => mHasShadowMaskOutput = value;
+        }
+
         [Flags]
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "ERenderFlags")]
         public enum ERenderFlags : uint
         {
             None = 0,
             //DisableEnvColor = 1,
-            // bit1~2: per-mesh object flags (merged into GBuffer at encode time)
+            // bit1~2: object flags (merged into GBuffer at encode time)
             AcceptShadow = (1 << 1),
-            //UnLight = (1 << 2),
-            // bit3~5 reserved for future flags
+            // ShadowMask: baked shadow mask 标记（rt3.b 的 RenderFlags_10Bit），解码端用 GBuffer.IsShadowMask() 读取
+            ShadowMask = (1 << 2),
+            // ShadowMaskValid: 材质图 Output 连了 ShadowMask pin (MTL_USE_SHADOWMASK) 时由 base pass 置位，
+            // 用于区分"烘焙暗部 (有效但 ShadowMask 位=0)"与"没连 ShadowMask 的普通材质 (数据无效)"
+            ShadowMaskValid = (1 << 3),
+            // bit4~5 reserved for future flags
             // bit6~9: ShadingMode (4 bits, use EShadingMode enum)
             ShadingModeMask = 0x03C0, // (0xF << 6)
             ShadingModeMaskShift = 6,
@@ -711,6 +753,13 @@ namespace EngineNS.Graphics.Pipeline.Shader
             // 解码端 (DeferredDirLighting) 必须保持运行期分派 —— 它一次处理全屏所有材质,
             // 无法按材质特化, 所以不读这个宏。
             codeBuilder.AddLine($"#define MTL_SHADINGMODE {(uint)ShadingMode}", sourceCode);
+
+            // 只有材质图 Output 的 ShadowMask pin 真正连线时才生成: base pass 据此把
+            // 读取 mtl.mShadowMask 与写入 rt3.b 的 ERenderFlags_ShadowMask 位整段裁掉
+            if (HasShadowMaskOutput)
+            {
+                codeBuilder.AddLine("#define MTL_USE_SHADOWMASK 1", sourceCode);
+            }
 
             // 贴花材质域: 生成 shader 变体开关。非 RL_Decal 材质不注入,
             // DecalPS.cginc 里的 #ifndef 兜底为 0 (等效 ColorAndMaterial)。

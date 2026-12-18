@@ -1489,7 +1489,104 @@ namespace EngineNS.EGui.Controls
                 }
             }
             DrawToolbarSummary(cmd);
+            DrawRootSettingsButton(cmd);
             EGui.UIProxy.Toolbar.EndToolbar();
+        }
+
+        const string RootSettingsPopupName = "ContentBrowserRootSettings";
+        void DrawRootSettingsButton(in ImDrawList cmd)
+        {
+            var styleConfig = UIProxy.StyleConfig.Instance;
+            float btnSize = styleConfig.ToolbarHeight;
+            var btnPos = new Vector2(EGui.UIProxy.Toolbar.RectMax.X - btnSize, EGui.UIProxy.Toolbar.RectMax.Y - btnSize);
+            ImGuiAPI.SetCursorScreenPos(in btnPos);
+            var btnSizeVec = new Vector2(btnSize, btnSize);
+            bool clicked = ImGuiAPI.InvisibleButton("##ContentBrowserRootSettings", in btnSizeVec, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
+            var itemMin = ImGuiAPI.GetItemRectMin();
+            var itemMax = ImGuiAPI.GetItemRectMax();
+            bool hovered = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            if (clicked)
+            {
+                ImGuiAPI.OpenPopup(RootSettingsPopupName, ImGuiPopupFlags_.ImGuiPopupFlags_None);
+            }
+            uint color = hovered ? styleConfig.ToolbarButtonTextColor_Hover : styleConfig.ToolbarButtonTextColor;
+            DrawRootSettingsIcon(in cmd, in itemMin, in itemMax, color);
+            if (hovered)
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Visible Root Types"));
+            DrawRootSettingsMenu();
+        }
+
+        static void DrawRootSettingsIcon(in ImDrawList cmd, in Vector2 itemMin, in Vector2 itemMax, uint color)
+        {
+            var center = new Vector2((itemMin.X + itemMax.X) * 0.5f, (itemMin.Y + itemMax.Y) * 0.5f);
+            float dpi = ImGuiAPI.GetWindowDpiScale();
+            float scale = dpi > 0 ? dpi : 1.0f;
+            float radius = 5.5f * scale;
+            float inner = radius * 0.55f;
+            float stroke = 1.4f * scale;
+            cmd.AddCircle(in center, inner, color, 16, stroke);
+            const int teeth = 8;
+            for (int i = 0; i < teeth; i++)
+            {
+                float angle = i * (MathF.PI * 2.0f / teeth);
+                var dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                var p0 = center + dir * (radius * 0.78f);
+                var p1 = center + dir * (radius * 1.18f);
+                cmd.AddLine(in p0, in p1, color, stroke * 1.35f);
+            }
+        }
+
+        void DrawRootSettingsMenu()
+        {
+            UIProxy.StyleConfig.Instance.PushPopupStyle();
+            if (ImGuiAPI.BeginPopup(RootSettingsPopupName, ImGuiWindowFlags_.ImGuiWindowFlags_NoMove))
+            {
+                var roots = FolderView.ConfigurableRootTypes;
+                for (int i = 0; i < roots.Length; i++)
+                {
+                    var rootType = roots[i];
+                    bool selected = mFolderView.IsRootTypeVisible(rootType);
+                    bool enable = !selected || mFolderView.VisibleRootTypeCount > 1;
+                    if (ImGuiAPI.MenuItem(rootType.ToString(), "", selected, enable))
+                    {
+                        OnRootTypeVisibilityChanged(rootType, !selected);
+                    }
+                }
+                ImGuiAPI.EndPopup();
+            }
+            UIProxy.StyleConfig.Instance.PopPopupStyle();
+        }
+
+        void OnRootTypeVisibilityChanged(RName.ERNameType rootType, bool visible)
+        {
+            if (!mFolderView.SetRootTypeVisible(rootType, visible, true))
+                return;
+
+            mSelectFolderView.SetVisibleRootTypes(mFolderView.GetVisibleRootTypes(), false);
+
+            if (mFolderView.CurrentDir != null && !mFolderView.IsRootTypeVisible(mFolderView.CurrentDir.RNameType))
+            {
+                var fallback = mFolderView.GetFirstVisibleRootRName();
+                if (fallback != null)
+                    mFolderView.PushHistory(fallback);
+            }
+            if (mSelectFolderView.CurrentDir != null && !mSelectFolderView.IsRootTypeVisible(mSelectFolderView.CurrentDir.RNameType))
+            {
+                mSelectFolderView.CurrentDir = mSelectFolderView.GetFirstVisibleRootRName();
+            }
+            if (GlobalFocusAsset != null && !mFolderView.IsRootTypeVisible(GlobalFocusAsset.RNameType))
+            {
+                GlobalFocusAsset = null;
+            }
+            if (mFolderView.CurrentDir != mCurrentDir)
+            {
+                ResetAssetScan();
+                mCurrentDir = mFolderView.CurrentDir;
+            }
+            else
+            {
+                InvalidateAssetScan();
+            }
         }
 
         void DrawToolbarSummary(in ImDrawList cmd)
@@ -1682,7 +1779,14 @@ namespace EngineNS.EGui.Controls
                 //bool open = true;
                 if(GlobalFocusAsset != null)
                 {
-                    mFolderView.CurrentDir = GlobalFocusAsset.GetDirectoryRName();
+                    if (mFolderView.IsRootTypeVisible(GlobalFocusAsset.RNameType))
+                    {
+                        mFolderView.CurrentDir = GlobalFocusAsset.GetDirectoryRName();
+                    }
+                    else
+                    {
+                        GlobalFocusAsset = null;
+                    }
                 }
                 mFolderView.Draw(in Vector2.MinusOne);
                 ImGuiAPI.NextColumn();

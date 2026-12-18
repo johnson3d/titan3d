@@ -212,6 +212,10 @@ namespace EngineNS.Graphics.Mesh
                     TargetViews.Clear();
                     TargetViews = null;
                 }
+                CoreSDK.DisposeObject(ref mLightmapCBuffer);
+                mLightmapAtlasSrv = null;
+                mLightmapAtlasText = null;
+                mLightmapAtlasLoading = false;
                 SubMesh = null;
                 Material = null;
             }
@@ -303,6 +307,12 @@ namespace EngineNS.Graphics.Mesh
                 public Pipeline.TtRenderPolicy Policy;                
             }
             public List<ViewDrawCalls> TargetViews;
+
+            // 全自动 ShadowMask 采样: 每个 atom 持有自己的 cbLightmap (同帧多 drawcall 数据不同不能共享)
+            NxRHI.TtCbView mLightmapCBuffer;
+            NxRHI.TtSrView mLightmapAtlasSrv;
+            string mLightmapAtlasText;
+            bool mLightmapAtlasLoading;
 
             private async Thread.Async.TtTask BuildDrawCall(ViewDrawCalls vdc, Pipeline.TtGraphicsBuffers targetView, Pipeline.TtRenderPolicy policy,
                 Pipeline.TtRenderGraphNode node)
@@ -468,6 +478,113 @@ namespace EngineNS.Graphics.Mesh
                 }
                 return drawCalls;
             }
+
+            private void BindLightmapDrawCall(NxRHI.TtGraphicDraw drawcall)
+            {
+                var lightmap = (HostNode?.NodeData as TtMeshBaseData)?.Lightmap;
+                if (lightmap == null)
+                    return;
+
+                // 普通网格: cbLightmap 传当前子网格的 UV 仿射;
+                // 实例化网格: UV 仿射在 InstancingModifier VS 里按 per-instance extra 变换, PS 侧只采样图集
+                Vector2 uvScale = Vector2.One;
+                Vector2 uvBias = Vector2.Zero;
+                Vector4 extraData = Vector4.Zero;
+                if (HostNode is TtInstanceMeshNode)
+                {
+                    extraData.X = SubMesh.MeshIndex * 4;
+                }
+                else
+                {
+                    lightmap.TryGetUVTransform(SubMesh.MeshIndex, 0, out uvScale, out uvBias);
+                }
+                var scaleBias = new Vector4(uvScale.X, uvScale.Y, uvBias.X, uvBias.Y);
+
+                var cbBinder = drawcall.FindBinder(EShaderBindType.SBT_CBV, "cbLightmap");
+                if (cbBinder.IsValidPointer)
+                {
+                    var indexer = TtCoreShaderBinder.TtLightmapCBufferVarIndexer.Instance;
+                    if (mLightmapCBuffer == null)
+                    {
+                        mLightmapCBuffer = TtEngine.Instance.GfxDevice.RenderContext.CreateCBV(cbBinder);
+                        if (mLightmapCBuffer != null)
+                        {
+                            mLightmapCBuffer.SetValue(indexer.LightmapUVScaleBias, in scaleBias);
+                            mLightmapCBuffer.SetValue(indexer.LightmapExtraData, in extraData);
+                            mLightmapCBuffer.MarkDirty();
+                            mLightmapCBuffer.FlushDirty();
+                        }
+                    }
+                    else
+                    {
+                        mLightmapCBuffer.SetValue(indexer.LightmapUVScaleBias, in scaleBias);
+                        mLightmapCBuffer.SetValue(indexer.LightmapExtraData, in extraData);
+                    }
+                    if (mLightmapCBuffer != null)
+                        drawcall.BindCBV(cbBinder, mLightmapCBuffer);
+                }
+
+                var srvBinder = drawcall.FindBinder("LightmapAtlasTexture");
+                if (srvBinder.IsValidPointer)
+                {
+                    var srv = GetLightmapAtlasSrv(lightmap.AtlasRName);
+                    if (srv != null)
+                        drawcall.BindSRV(srvBinder, srv);
+                }
+                var sampBinder = drawcall.FindBinder("LightmapAtlasSamp");
+                if (sampBinder.IsValidPointer)
+                {
+                    drawcall.BindSampler(sampBinder, TtEngine.Instance.GfxDevice.SamplerStateManager.DefaultState);
+                }
+            }
+
+            private NxRHI.TtSrView GetLightmapAtlasSrv(string atlasText)
+            {
+                if (mLightmapAtlasText != atlasText)
+                {
+                    mLightmapAtlasText = atlasText;
+                    mLightmapAtlasSrv = null;
+                    mLightmapAtlasLoading = false;
+                }
+                if (mLightmapAtlasSrv != null)
+                    return mLightmapAtlasSrv;
+
+                var rn = EngineNS.Bricks.CodeBuilder.ShaderNode.Control.LightmapSampleNode.ResolveRuntimeAssetRName(atlasText);
+                if (rn == null)
+                    return null;
+                var texMgr = TtEngine.Instance.GfxDevice.TextureManager;
+                var srv = texMgr.TryGetTexture(rn);
+                if (srv != null)
+                {
+                    mLightmapAtlasSrv = srv;
+                    return srv;
+                }
+                if (mLightmapAtlasLoading == false)
+                {
+                    mLightmapAtlasLoading = true;
+                    LoadLightmapAtlas(texMgr, rn, atlasText).AddWaitTask();
+                }
+                return null;
+            }
+
+            private async Thread.Async.TtTask LoadLightmapAtlas(NxRHI.TtTextureManager texMgr, RName rn, string atlasText)
+            {
+                try
+                {
+                    var srv = await texMgr.GetOrNewTexture(rn);
+                    if (mLightmapAtlasText == atlasText)
+                        mLightmapAtlasSrv = srv;
+                }
+                catch (Exception ex)
+                {
+                    Profiler.Log.WriteException(ex);
+                }
+                finally
+                {
+                    if (mLightmapAtlasText == atlasText)
+                        mLightmapAtlasLoading = false;
+                }
+            }
             [ThreadStatic]
             private static Profiler.TimeScope mScopeOnDrawCall;
             private static Profiler.TimeScope ScopeOnDrawCall
@@ -584,6 +701,8 @@ namespace EngineNS.Graphics.Mesh
                     TtEngine.Instance.MaterialExtraDataTable.Bind(meshMaterial, result);
 
                 meshMaterial?.OnDrawCall(this, result, policy);
+                if (meshMaterial?.ParentMaterial?.UseShadowMaskSample == true)
+                    BindLightmapDrawCall(result);
                 var shading = node.GetPassShading(this);
                 using (new Profiler.TimeScopeHelper(ScopeOnDrawCall))
                 {

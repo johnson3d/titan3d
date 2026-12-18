@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    TitanBaker：独立离线光追烘焙 worker（M0 为无引擎依赖的 CPU 参考实现）。
+    契约源码与引擎共享编译（BakerContract / BakerModels / BakerCodec），任何布局变更
+    必须同步递增 BakerContract.ContractVersion。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(_TitanTargetFramework)</TargetFramework>
+    <AssemblyName>TitanBaker</AssemblyName>
+    <RootNamespace>EngineNS.Bricks.Bake.Worker</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <OutputPath>..\..\binaries\</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <OutputPath>..\..\binaries\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\CSharpCode\Bricks\Bake\BakerContract.cs" Link="Contract\BakerContract.cs" />
+    <Compile Include="..\..\CSharpCode\Bricks\Bake\BakerModels.cs" Link="Contract\BakerModels.cs" />
+    <Compile Include="..\..\CSharpCode\Bricks\Bake\BakerCodec.cs" Link="Contract\BakerCodec.cs" />
+  </ItemGroup>
+</Project>

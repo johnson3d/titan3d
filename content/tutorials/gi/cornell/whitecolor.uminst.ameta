@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstanceAMeta@EngineCore">
-  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="6e42ca37769f2368fc6a04e3ffa8cb6bcb5fa493eb03901ba9299cf96b69dc27" />
+      <Path Type="System.String@Unknown" Value="whitecolor.uminst" />
+    </e_0>
+  </AssetFiles>
   <AssetId Type="System.Guid@Unknown" Value="2477cd49-ad07-418b-b1df-fc992e68f7c6" />
   <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/gi/cornell/whitecolor.uminst,2477cd49-ad07-418b-b1df-fc992e68f7c6" />
   <Description Type="System.String@Unknown" Value="This is a EngineNS.Graphics.Pipeline.Shader.TtMaterialInstance&#xA;" />

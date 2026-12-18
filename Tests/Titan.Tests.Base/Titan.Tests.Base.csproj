@@ -23,5 +23,7 @@
     <ProjectReference Include="..\..\Module\TitanCMD\TitanCMD.csproj" />
     <!-- LeanCLR 程序集扫描测试需要真实的 EngineStub dll -->
     <ProjectReference Include="..\..\Module\LeanClrEngineStub\LeanClrEngineStub.csproj" />
+    <!-- TitanBaker 独立 worker 与引擎侧共享契约源码，类型与引擎程序集重名，只用别名访问避免 CS0433 -->
+    <ProjectReference Include="..\..\Module\TitanBaker\TitanBaker.csproj" Aliases="TitanBaker" />
   </ItemGroup>
 </Project>

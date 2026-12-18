@@ -58,6 +58,7 @@ $analyzerProjects = @(
 $additionalToolProjects = @(
     'Module\CSharpCompiler\CSharpCompiler.csproj',
     'Module\GameBuilder\GameBuilder.csproj',
+    'Module\TitanBaker\TitanBaker.csproj',
     'Module\TitanCMD\TitanCMD.csproj',
     'Module\SlateApp\LocalizationTool\LocalizationTool.csproj'
 )

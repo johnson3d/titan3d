@@ -4590,6 +4590,25 @@ namespace EngineNS.NxRHI
                 return null;
             }
         }
+        /// <summary>
+        /// 从贴图缓存中移除指定资产（含流送屏幕需求），供资产覆盖写入/重新导入后让后续 GetTexture 重新读取磁盘内容。
+        /// 不主动 Dispose 旧 TtSrView：材质/渲染可能仍持有引用，只断开缓存复用，避免访问已释放资源。
+        /// </summary>
+        public bool EvictTexture(RName rn)
+        {
+            if (rn == null)
+                return false;
+            bool removed;
+            lock (StreamingAssets)
+            {
+                removed = StreamingAssets.Remove(rn);
+            }
+            lock (mScreenDemands)
+            {
+                mScreenDemands.Remove(rn);
+            }
+            return removed;
+        }
         public unsafe override bool UpdateTargetLOD(IO.IStreaming asset)
         {
             var srv = asset as TtSrView;

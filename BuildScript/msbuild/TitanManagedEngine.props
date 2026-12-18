@@ -88,6 +88,7 @@
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/AIGC/AIGC.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/DevIDE/DevIDE.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/GI/PRT/PRT.projitems" Label="Shared" />
+  <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/Bake/Bake.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/Meshly/Meshly.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/FX/Water/Water.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/FX/Weather/Weather.projitems" Label="Shared" />

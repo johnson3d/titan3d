@@ -24,6 +24,28 @@ namespace EngineNS.GamePlay.Scene
         RenderMesh,
     }
 
+    /// <summary>
+    /// 可烘焙网格节点数据基类（TtMeshNodeData / TtPrimitiveMeshNodeData / TtInstanceMeshNodeData）：
+    /// 承载节点级 lightmap 烘焙参数，基础 TtNodeData 不再包含烘焙专用字段。
+    /// </summary>
+    [Rtti.Meta("")]
+    public class TtMeshBaseData : TtNodeData
+    {
+        TtNodeLightmapSettings mLightmap = new TtNodeLightmapSettings();
+        [Rtti.Meta("", Order = 3)]
+        [System.ComponentModel.Category("Lightmap")]
+        public TtNodeLightmapSettings Lightmap
+        {
+            get
+            {
+                if (mLightmap == null)
+                    mLightmap = new TtNodeLightmapSettings();
+                return mLightmap;
+            }
+            set => mLightmap = value ?? new TtNodeLightmapSettings();
+        }
+    }
+
     [Bricks.CodeBuilder.ContextMenu("MeshNode", "Graphics\\MeshNode", TtNode.EditorKeyword)]
     [TtNode(NodeDataType = typeof(TtMeshNode.TtMeshNodeData), DefaultNamePrefix = "Mesh")]
     [Rtti.Meta("", NameAlias = new string[] { "EngineNS.GamePlay.Scene.UMeshNode@EngineCore", "EngineNS.GamePlay.Scene.UMeshNode" })]
@@ -36,7 +58,7 @@ namespace EngineNS.GamePlay.Scene
             base.Dispose();
         }
         [Rtti.Meta("", NameAlias = new string[] { "EngineNS.GamePlay.Scene.UMeshNode.UMeshNodeData@EngineCore" })]
-        public class TtMeshNodeData : TtNodeData
+        public class TtMeshNodeData : TtMeshBaseData
         {
             public TtMeshNodeData()
             {
@@ -370,6 +392,18 @@ namespace EngineNS.GamePlay.Scene
                     return;
                 meshData.CollisionMode = value;
                 ReloadCollisionDataProviders().AddWaitTask();
+            }
+        }
+
+        [System.ComponentModel.Category("Lightmap")]
+        public TtNodeLightmapSettings Lightmap
+        {
+            get => (NodeData as TtMeshNodeData)?.Lightmap;
+            set
+            {
+                var meshData = NodeData as TtMeshNodeData;
+                if (meshData != null)
+                    meshData.Lightmap = value;
             }
         }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_7107202284590386192 Type="EngineNS.GamePlay.Scene.TtNodeLightmapCell@EngineCore">
+  <InstanceIndex Type="System.Int32@Unknown" Order="0" />
+  <SubMeshIndex Type="System.Int32@Unknown" Order="0" />
+  <UvBiasU Type="System.Single@Unknown" Order="0" />
+  <UvBiasV Type="System.Single@Unknown" Order="0" />
+  <UvScaleU Type="System.Single@Unknown" Order="0" />
+  <UvScaleV Type="System.Single@Unknown" Order="0" />
+</Hash_7107202284590386192>

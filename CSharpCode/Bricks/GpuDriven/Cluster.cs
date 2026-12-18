@@ -564,6 +564,12 @@ namespace EngineNS.Graphics.Mesh
                 return mMeshlets;
             }
         }
+        /// <summary>几何顶点重排/索引重建后旧 meshlet 索引失效，写盘前清除。</summary>
+        public void ClearMeshlets()
+        {
+            CoreSDK.DisposeObject(ref mMeshlets);
+            mMeshlets = null;
+        }
         public void BuildMeshlets()
         {
             CoreSDK.DisposeObject(ref mMeshlets);

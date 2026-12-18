@@ -44,6 +44,18 @@ struct FGBufferData : FGBufferDataBase
         return (RenderFlags_10Bit & ERenderFlags_AcceptShadow) != 0;
     }
 
+	// true = 处于烘焙阴影内 (base pass 在材质图 ShadowMask 采样值 < 0.5 时写入)
+	bool IsShadowMask()
+	{
+        return (RenderFlags_10Bit & ERenderFlags_ShadowMask) != 0;
+    }
+
+	// 材质图 Output 连了 ShadowMask pin 才置位: 区分烘焙暗部 (有效但 IsShadowMask()=false) 与无数据材质
+	bool HasShadowMaskValid()
+	{
+        return (RenderFlags_10Bit & ERenderFlags_ShadowMaskValid) != 0;
+    }
+
     // All MRT packing logic is centralized here.
     // Semantic fields (SubsurfaceProfileIndex, SpecOcclusion, etc.) are written
     // directly by the base pass; EncodeGBuffer decides how to compress them

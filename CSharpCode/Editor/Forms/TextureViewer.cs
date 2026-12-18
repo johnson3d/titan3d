@@ -101,6 +101,18 @@ namespace EngineNS.Editor.Forms
         /// <summary>true 表示 TextureSRV 是 .ntc 的 CPU 解码预览: 不能回写资产, 也不显示训练面板.</summary>
         bool mIsNtcAsset;
         public EGui.Controls.PropertyGrid.TtPropertyGrid TexturePropGrid = new EGui.Controls.PropertyGrid.TtPropertyGrid();
+        /// <summary>左侧 UV 叠层设置（选择 .vms 并把 UV/ExtraUV 画在纹理上）。</summary>
+        public TtTextureViewerUvOverlaySettings UvOverlaySettings = new TtTextureViewerUvOverlaySettings();
+        public EGui.Controls.PropertyGrid.TtPropertyGrid UvOverlayPropGrid = new EGui.Controls.PropertyGrid.TtPropertyGrid();
+        RName mOpenedAssetName;
+        TtUvOverlayMeshData mUvOverlayData;
+        RName mUvOverlayRequestedName;
+        int mUvOverlayLoadVersion;
+        bool mUvOverlayLoading;
+        string mUvOverlayError;
+        TtUvOverlayAtlasMeta mUvOverlayAtlasMeta;
+        int[] mUvOverlayMatchedCells = Array.Empty<int>();
+        const int MaxUvOverlayTriangles = TtTextureViewerUvOverlay.DefaultMaxDrawTriangles;
 
         #region 统一Undo/Redo(开门)
         // 控制门就是是否new出历史栈: 需回退旧流程时把mEditorHistory改为null即可
@@ -121,6 +133,13 @@ namespace EngineNS.Editor.Forms
             NtcPropGrid.Target = null;
             NtcPropGrid.HistoryHost = null;
             NtcSettings.Owner = null;
+            UvOverlayPropGrid.Target = null;
+            UvOverlayPropGrid.HistoryHost = null;
+            UvOverlaySettings.Owner = null;
+            mOpenedAssetName = null;
+            mUvOverlayData = null;
+            mUvOverlayAtlasMeta = null;
+            mUvOverlayMatchedCells = Array.Empty<int>();
             mEditorHistory?.Clear();
             if (TextureSRV != null)
             {
@@ -140,8 +159,12 @@ namespace EngineNS.Editor.Forms
             NtcSettings.Owner = this;
             NtcPropGrid.PGName = "NTC Property Grid";
             NtcPropGrid.HostEditor = this;
+            UvOverlaySettings.Owner = this;
+            UvOverlayPropGrid.PGName = "UV Overlay Property Grid";
+            UvOverlayPropGrid.HostEditor = this;
             var ret = await TexturePropGrid.Initialize();
             await NtcPropGrid.Initialize();
+            await UvOverlayPropGrid.Initialize();
             return ret;
         }
         public IRootForm GetRootForm()
@@ -154,6 +177,7 @@ namespace EngineNS.Editor.Forms
         public async Thread.Async.TtTask<bool> OpenEditor(TtMainEditorApplication mainEditor, RName name, object arg, bool saveLayout)
         {
             mSaveLayout = saveLayout;
+            mOpenedAssetName = name;
             AssetName = name;
             // .ntc 没有可采样的显卡格式, 走 CPU 解码成一张普通纹理再复用查看器
             mIsNtcAsset = IO.TtFileManager.GetExtName(name.Name) == Graphics.Pipeline.Common.Post.TtNtcAsset.AssetExt;
@@ -178,9 +202,12 @@ namespace EngineNS.Editor.Forms
             }
             // NTC 生成要以源 .srv 为输入, 预览 .ntc 时没有源, 这块面板不该出现
             NtcPropGrid.Target = mIsNtcAsset ? null : NtcSettings;
+            UvOverlayPropGrid.Target = UvOverlaySettings;
             mEditorHistory?.Clear();
             TexturePropGrid.HistoryHost = mEditorHistory;
             NtcPropGrid.HistoryHost = mEditorHistory;
+            UvOverlayPropGrid.HistoryHost = mEditorHistory;
+            ReloadUvOverlay();
             ImageSize.X = TextureSRV.Width;
             ImageSize.Y = TextureSRV.Height;
             if(Math.Min(ImageSize.X, ImageSize.Y) < 256)
@@ -859,12 +886,313 @@ namespace EngineNS.Editor.Forms
             ImGuiAPI.PopFont();
             ImGuiAPI.PopStyleVar(4);
         }
+
+        #region UV Overlay
+        private void DrawUvOverlayPropBlock()
+        {
+            if (UvOverlayPropGrid.Target == null)
+                return;
+            var style = EGui.UIProxy.StyleConfig.Instance;
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FramePadding, in style.PGNormalFramePadding);
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameBorderSize, style.PGNormalFrameBorderSize);
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameRounding, style.PGNormalFrameRounding);
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_ItemSpacing, in style.PGNormalItemSpacing);
+            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_15px);
+            UvOverlayPropGrid.OnDraw(false, false, true, ImGuiWindowFlags_.ImGuiWindowFlags_None, ImGuiChildFlags_.ImGuiChildFlags_AutoResizeY);
+            ImGuiAPI.PopFont();
+            ImGuiAPI.PopStyleVar(4);
+        }
+
+        void UpdateUvOverlayState()
+        {
+            var wanted = UvOverlaySettings.MeshAsset;
+            if (TtTextureViewerUvOverlay.IsSameRName(mUvOverlayRequestedName, wanted))
+                return;
+            mUvOverlayRequestedName = wanted;
+            mUvOverlayLoadVersion++;
+            mUvOverlayData = null;
+            mUvOverlayError = null;
+            mUvOverlayLoading = false;
+            if (wanted == null)
+                return;
+            mUvOverlayLoading = true;
+            LoadUvOverlayAsync(wanted, mUvOverlayLoadVersion).AddWaitTask();
+        }
+
+        public void ReloadUvOverlay()
+        {
+            mUvOverlayRequestedName = null;
+            mUvOverlayLoadVersion++;
+            mUvOverlayData = null;
+            mUvOverlayError = null;
+            mUvOverlayLoading = false;
+            LoadUvOverlayAtlasMeta();
+        }
+
+        /// <summary>
+        /// 若当前打开的是 lightmap atlas 资产（存在旁路 &lt;srv&gt;.atlas.json），解析其中每实例 cell 的 UV 仿射。
+        /// 非 atlas 纹理会把 mUvOverlayAtlasMeta 置空，叠加行为回到 mesh UV 空间。
+        /// </summary>
+        void LoadUvOverlayAtlasMeta()
+        {
+            mUvOverlayAtlasMeta = null;
+            mUvOverlayMatchedCells = Array.Empty<int>();
+            var address = mOpenedAssetName != null && !string.IsNullOrEmpty(mOpenedAssetName.Address)
+                ? mOpenedAssetName.Address
+                : (TextureSRV != null && TextureSRV.AssetName != null ? TextureSRV.AssetName.Address : null);
+            if (string.IsNullOrEmpty(address))
+                return;
+            var jsonPath = Bricks.Bake.BakerLightmapRuntimeAsset.GetAtlasJsonPath(address);
+            if (string.IsNullOrEmpty(jsonPath) || !System.IO.File.Exists(jsonPath))
+                return;
+            try
+            {
+                mUvOverlayAtlasMeta = TtTextureViewerUvOverlay.ParseAtlasMeta(System.IO.File.ReadAllText(jsonPath));
+            }
+            catch (Exception e)
+            {
+                Profiler.Log.WriteException(e);
+            }
+            RefreshUvOverlayAtlasMatch();
+        }
+
+        void RefreshUvOverlayAtlasMatch()
+        {
+            if (mUvOverlayAtlasMeta == null || mUvOverlayData == null || !mUvOverlayData.HasExtraUVBounds)
+            {
+                mUvOverlayMatchedCells = Array.Empty<int>();
+                return;
+            }
+            mUvOverlayMatchedCells = TtTextureViewerUvOverlay.MatchAtlasCells(mUvOverlayAtlasMeta, mUvOverlayData.ExtraUVMin, mUvOverlayData.ExtraUVMax);
+        }
+
+        async Thread.Async.TtTask LoadUvOverlayAsync(RName meshName, int version)
+        {
+            TtUvOverlayMeshData data = null;
+            string error = null;
+            try
+            {
+                data = await TtEngine.Instance.EventPoster.Post((Thread.Async.FPostEvent<TtUvOverlayMeshData>)((state) =>
+                {
+                    try
+                    {
+                        using (var xnd = IO.TtXndHolder.LoadXnd(meshName.Address))
+                        {
+                            if (xnd == null)
+                                return null;
+                            var provider = new Graphics.Mesh.TtMeshDataProvider();
+                            try
+                            {
+                                if (!provider.mCoreObject.LoadFromMeshPrimitive(xnd.RootNode.mCoreObject, NxRHI.EVertexStreamType.VST_FullMask))
+                                    return null;
+                                return TtTextureViewerUvOverlay.Extract(provider);
+                            }
+                            finally
+                            {
+                                provider.Dispose();
+                            }
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Profiler.Log.WriteException(e);
+                        return null;
+                    }
+                }), Thread.Async.EAsyncTarget.AsyncIO);
+            }
+            catch (Exception e)
+            {
+                error = e.Message;
+            }
+            if (version != mUvOverlayLoadVersion)
+                return;
+            mUvOverlayLoading = false;
+            mUvOverlayData = data;
+            if (data == null && error == null)
+                error = "load failed: " + meshName.Name;
+            mUvOverlayError = error;
+            RefreshUvOverlayAtlasMatch();
+        }
+
+        public string GetUvOverlayStatusText()
+        {
+            var wanted = UvOverlaySettings.MeshAsset;
+            if (wanted == null)
+                return "select a .vms asset";
+            if (mUvOverlayLoading)
+                return "loading " + wanted.Name + "...";
+            if (!string.IsNullOrEmpty(mUvOverlayError))
+                return mUvOverlayError;
+            var data = mUvOverlayData;
+            if (data == null)
+                return "";
+            var sb = new StringBuilder();
+            sb.Append($"verts={data.VertexCount} tris={data.SourceTriangleCount}");
+            if (data.HasUVStream)
+                sb.Append($" | UV {TtTextureViewerUvOverlay.CalcDrawnTriangleCount(data.UVTriangleCount, MaxUvOverlayTriangles)}/{data.UVTriangleCount}");
+            else
+                sb.Append(" | UV missing");
+            if (!data.HasExtraUVStream)
+                return sb.Append(" | ExtraUV missing").ToString();
+            bool useAtlas = UvOverlaySettings.UseAtlasExtraUV && mUvOverlayAtlasMeta != null;
+            if (!useAtlas)
+            {
+                sb.Append($" | ExtraUV {TtTextureViewerUvOverlay.CalcDrawnTriangleCount(data.ExtraUVTriangleCount, MaxUvOverlayTriangles)}/{data.ExtraUVTriangleCount}");
+                return sb.ToString();
+            }
+            var cellIndices = TtTextureViewerUvOverlay.ResolveAtlasCellIndices(mUvOverlayAtlasMeta, mUvOverlayMatchedCells, UvOverlaySettings.AtlasCellIndex);
+            sb.Append($" | atlas cells={mUvOverlayAtlasMeta.Cells.Count} matched={mUvOverlayMatchedCells.Length}");
+            if (mUvOverlayMatchedCells.Length > 0)
+            {
+                sb.Append(" [");
+                int showCount = Math.Min(mUvOverlayMatchedCells.Length, 4);
+                for (int i = 0; i < showCount; i++)
+                {
+                    if (i > 0)
+                        sb.Append(", ");
+                    int ci = mUvOverlayMatchedCells[i];
+                    if (ci >= 0 && ci < mUvOverlayAtlasMeta.Cells.Count)
+                        sb.Append(TtTextureViewerUvOverlay.FormatAtlasCellLabel(ci, mUvOverlayAtlasMeta.Cells[ci]));
+                }
+                if (mUvOverlayMatchedCells.Length > showCount)
+                    sb.Append(", ...");
+                sb.Append("]");
+            }
+            if (cellIndices.Length == 0)
+                return sb.Append(" (no cell)").ToString();
+            long drawn = TtTextureViewerUvOverlay.CalcAtlasDrawnTriangles(data.ExtraUVTriangleCount, cellIndices.Length, MaxUvOverlayTriangles);
+            long total = TtTextureViewerUvOverlay.CalcAtlasTotalTriangles(data.ExtraUVTriangleCount, cellIndices.Length);
+            var cellTag = UvOverlaySettings.AtlasCellIndex >= 0 ? UvOverlaySettings.AtlasCellIndex.ToString() : "all";
+            sb.Append($" cell={cellTag} ExtraUV {drawn}/{total}");
+            return sb.ToString();
+        }
+
+        private void DrawUvOverlay(ref ImDrawList drawlist, in Vector2 imgMin, in Vector2 imgMax)
+        {
+            var data = mUvOverlayData;
+            if (data == null)
+                return;
+            var imgSize = imgMax - imgMin;
+            if (imgSize.X <= 0 || imgSize.Y <= 0)
+                return;
+            float dpi = ImGuiAPI.GetWindowDpiScale();
+            float thickness = dpi > 1.0f ? dpi : 1.0f;
+            drawlist.PushClipRect(in imgMin, in imgMax, true);
+            if (UvOverlaySettings.ShowUV && data.UVTriangles != null)
+                DrawUvTriangleList(ref drawlist, data.UVTriangles, in imgMin, in imgSize, 0xC000FF00, thickness);
+            if (UvOverlaySettings.ShowExtraUV && data.ExtraUVTriangles != null)
+            {
+                if (UvOverlaySettings.UseAtlasExtraUV && mUvOverlayAtlasMeta != null)
+                {
+                    var cellIndices = TtTextureViewerUvOverlay.ResolveAtlasCellIndices(mUvOverlayAtlasMeta, mUvOverlayMatchedCells, UvOverlaySettings.AtlasCellIndex);
+                    if (cellIndices.Length > 0)
+                    {
+                        DrawAtlasUvTriangleList(ref drawlist, data.ExtraUVTriangles, cellIndices, in imgMin, in imgSize, thickness);
+                        if (UvOverlaySettings.ShowAtlasCellRect)
+                            DrawAtlasCellRects(ref drawlist, cellIndices, in imgMin, in imgSize);
+                    }
+                }
+                else
+                {
+                    DrawUvTriangleList(ref drawlist, data.ExtraUVTriangles, in imgMin, in imgSize, 0xC000A0FF, thickness);
+                }
+            }
+            drawlist.PopClipRect();
+        }
+
+        private void DrawAtlasUvTriangleList(ref ImDrawList drawlist, Vector2[] tris, int[] cellIndices, in Vector2 imgMin, in Vector2 imgSize, float thickness)
+        {
+            int triCount = tris.Length / 3;
+            if (triCount <= 0 || cellIndices == null || cellIndices.Length == 0)
+                return;
+            var meta = mUvOverlayAtlasMeta;
+            if (meta == null || meta.Cells == null)
+                return;
+            int stride = TtTextureViewerUvOverlay.CalcAtlasOverlayStride(triCount, cellIndices.Length, MaxUvOverlayTriangles);
+            for (int ci = 0; ci < cellIndices.Length; ci++)
+            {
+                int cellIndex = cellIndices[ci];
+                if (cellIndex < 0 || cellIndex >= meta.Cells.Count)
+                    continue;
+                var cell = meta.Cells[cellIndex];
+                uint color = TtTextureViewerUvOverlay.GetAtlasCellColor(cellIndex, 0xC0);
+                for (int t = 0; t < triCount; t += stride)
+                {
+                    int b = t * 3;
+                    var uv0 = TtTextureViewerUvOverlay.TransformAtlasUv(tris[b], cell);
+                    var uv1 = TtTextureViewerUvOverlay.TransformAtlasUv(tris[b + 1], cell);
+                    var uv2 = TtTextureViewerUvOverlay.TransformAtlasUv(tris[b + 2], cell);
+                    var p0 = TtTextureViewerUvOverlay.MapUvToScreen(in uv0, in imgMin, in imgSize);
+                    var p1 = TtTextureViewerUvOverlay.MapUvToScreen(in uv1, in imgMin, in imgSize);
+                    var p2 = TtTextureViewerUvOverlay.MapUvToScreen(in uv2, in imgMin, in imgSize);
+                    drawlist.AddLine(in p0, in p1, color, thickness);
+                    drawlist.AddLine(in p1, in p2, color, thickness);
+                    drawlist.AddLine(in p2, in p0, color, thickness);
+                }
+            }
+        }
+
+        private void DrawAtlasCellRects(ref ImDrawList drawlist, int[] cellIndices, in Vector2 imgMin, in Vector2 imgSize)
+        {
+            var meta = mUvOverlayAtlasMeta;
+            if (meta == null || meta.Cells == null || meta.Width == 0 || meta.Height == 0)
+                return;
+            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_15px);
+            try
+            {
+                for (int ci = 0; ci < cellIndices.Length; ci++)
+                {
+                    int cellIndex = cellIndices[ci];
+                    if (cellIndex < 0 || cellIndex >= meta.Cells.Count)
+                        continue;
+                    var cell = meta.Cells[cellIndex];
+                    var uvMin = new Vector2((float)cell.CellX / meta.Width, (float)cell.CellY / meta.Height);
+                    var uvMax = new Vector2((float)(cell.CellX + cell.CellW) / meta.Width, (float)(cell.CellY + cell.CellH) / meta.Height);
+                    var p0 = TtTextureViewerUvOverlay.MapUvToScreen(in uvMin, in imgMin, in imgSize);
+                    var p1 = TtTextureViewerUvOverlay.MapUvToScreen(in uvMax, in imgMin, in imgSize);
+                    uint color = TtTextureViewerUvOverlay.GetAtlasCellColor(cellIndex, 0xFF);
+                    drawlist.AddRect(in p0, in p1, color, 0, ImDrawFlags_.ImDrawFlags_None, 0);
+                    var label = TtTextureViewerUvOverlay.FormatAtlasCellLabel(cellIndex, cell);
+                    if (!string.IsNullOrEmpty(label))
+                    {
+                        var textPos = new Vector2(p0.X + 4, p0.Y + 4);
+                        drawlist.AddText(in textPos, color, label, null);
+                    }
+                }
+            }
+            finally
+            {
+                ImGuiAPI.PopFont();
+            }
+        }
+
+        private static void DrawUvTriangleList(ref ImDrawList drawlist, Vector2[] tris, in Vector2 imgMin, in Vector2 imgSize, uint color, float thickness)
+        {
+            int triCount = tris.Length / 3;
+            if (triCount <= 0)
+                return;
+            int stride = TtTextureViewerUvOverlay.CalcOverlaySampleStride(triCount, MaxUvOverlayTriangles);
+            for (int t = 0; t < triCount; t += stride)
+            {
+                int b = t * 3;
+                var p0 = TtTextureViewerUvOverlay.MapUvToScreen(in tris[b], in imgMin, in imgSize);
+                var p1 = TtTextureViewerUvOverlay.MapUvToScreen(in tris[b + 1], in imgMin, in imgSize);
+                var p2 = TtTextureViewerUvOverlay.MapUvToScreen(in tris[b + 2], in imgMin, in imgSize);
+                drawlist.AddLine(in p0, in p1, color, thickness);
+                drawlist.AddLine(in p1, in p2, color, thickness);
+                drawlist.AddLine(in p2, in p0, color, thickness);
+            }
+        }
+        #endregion
+
         protected unsafe void DrawLeft()
         {
             var sz = new Vector2(-1);
             var show = EGui.UIProxy.DockProxy.BeginPanel(mDockKeyClass, "Left", ref mLeftShow, ImGuiWindowFlags_.ImGuiWindowFlags_None);
             if (show)
             {
+                UpdateUvOverlayState();
+                DrawUvOverlayPropBlock();
                 // 参数区放最上面: 纹理属性展开后很长, 放下面会被挤到滚动区外
                 // .ntc 预览没有源 srv, 不存在可训练的对象
                 if (mIsNtcAsset == false)
@@ -907,6 +1235,8 @@ namespace EngineNS.Editor.Forms
                     imTextureRef.m__TexID = (ulong)CmdParameters.GetHandle();
                     drawlist.AddImage(imTextureRef, in min1, in max1, in uv1, in uv2, 0xFFFFFFFF);
                 }
+                // 叠加网格 UV 线框（绿色=UV，橙色=ExtraUV），先画在图像之上再用边框收口
+                DrawUvOverlay(ref drawlist, in min1, in max1);
                 //drawlist.AddImage(TextureSRV.GetTextureHandle().ToPointer(), in min1, in max1, in uv1, in uv2, 0xFFFFFFFF);
                 drawlist.AddRect(in min1, in max1, 0xFF00FF00, 0, ImDrawFlags_.ImDrawFlags_None, 0);
             }

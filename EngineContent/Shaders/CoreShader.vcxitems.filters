@@ -177,6 +177,9 @@
     <None Include="$(MSBuildThisFileDirectory)Compute\GpuDriven\GpuDrivenDataDef.cginc">
       <Filter>Compute\GpuDriven</Filter>
     </None>
+    <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_Lightmap.cginc">
+      <Filter>CBuffer</Filter>
+    </None>
     <None Include="$(MSBuildThisFileDirectory)CBuffer\VarBase_PerCamera.cginc">
       <Filter>CBuffer</Filter>
     </None>

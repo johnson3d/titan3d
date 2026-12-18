@@ -216,6 +216,10 @@ namespace EngineNS.NxRHI
         {
             return CreateCBV(binder.GetShaderBinder(EShaderType.SDT_Unknown));
         }
+        public TtCbView CreateCBV(FEffectBinder binder, EGpuUsage usage)
+        {
+            return CreateCBV(binder.GetShaderBinder(EShaderType.SDT_Unknown), usage);
+        }
         public TtCbView CreateCBV(TtShaderBinder binder)
         {
             if (binder == null)
