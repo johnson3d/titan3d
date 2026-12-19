@@ -582,6 +582,9 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         {
             if (TtEngine.Instance.Config.Feature_UseSVT)
             {
+                // 重建 (UpdateHeightMap) 换过 SRV 时必须先把 SVT 成员的拷贝源换成新 SRV,
+                // 否则 ResyncMember 重灌的是旧纹理。
+                EnsureSvtMembers();
                 Level.Node.Terrain.HeightmapSvtPool?.ResyncMember(HeightSVT);
             }
         }
@@ -589,6 +592,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         {
             if (TtEngine.Instance.Config.Feature_UseSVT)
             {
+                EnsureSvtMembers();
                 Level.Node.Terrain.ColorSvtPool?.ResyncMember(NormalSVT);
             }
         }

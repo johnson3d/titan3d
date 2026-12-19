@@ -236,16 +236,29 @@ namespace EngineNS.Bricks.Terrain.CDLOD
             return member;
         }
 
+        static bool IsSvtMemberSynced(Bricks.VirtualTexture.TtSvtTexture member,
+            Bricks.VirtualTexture.TtSvtPool pool, NxRHI.TtSrView srv)
+        {
+            // 没有源图时 RegisterSvtMember 是空操作, 视为已同步
+            if (srv == null)
+                return true;
+            return member != null && member.Pool == pool && ReferenceEquals(member.SrcOwner, srv);
+        }
+
         /// <summary>四张程序化图全部同步到 SVT 池 (SVT 关闭时是空操作)。</summary>
         public void EnsureSvtMembers()
         {
             if (TtEngine.Instance.Config.Feature_UseSVT == false)
                 return;
             var terrain = Level.Node.Terrain;
-            // 热路径: setter 会被每个可见 patch 每帧调 4 次, 全登记完就直接返回,
+            // 热路径: setter 会被每个可见 patch 每帧调 4 次, 全登记完且拷贝源没换代就直接返回,
             // 不构造 debug name 字符串 (否则每帧上千次分配)。
-            if (HeightSVT != null && HeightSVT.Pool == terrain.HeightmapSvtPool &&
-                NormalSVT != null && NormalSVT.Pool == terrain.ColorSvtPool)
+            // 必须比对 SrcOwner: 编辑重建 (UpdateHeightMap/UpdateNormalMap) 会换新 SRV,
+            // 只查成员非空会让 SVT 永远从旧纹理拷贝, 笔刷/重建结果在画面上完全不生效。
+            if (IsSvtMemberSynced(HeightSVT, terrain.HeightmapSvtPool, HeightMapSRV) &&
+                IsSvtMemberSynced(WaterHeightSVT, terrain.HeightmapSvtPool, WaterHMapSRV) &&
+                IsSvtMemberSynced(NormalSVT, terrain.ColorSvtPool, NormalMapSRV) &&
+                IsSvtMemberSynced(MaterialIdSVT, terrain.ColorSvtPool, MaterialIdMapSRV))
                 return;
             var suffix = $"{GetTerrainNode().TerrainName}_{Level.LevelX}_{Level.LevelZ}";
             RegisterSvtMember(ref HeightSVT, terrain.HeightmapSvtPool, HeightMapSRV, $"SvtHeight_{suffix}");
@@ -699,23 +712,52 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         public void UpdateHeightMap(Procedure.TtBufferComponent hMap)
         {
             var patchSide = Level.PatchSide;
-            TiledPatch = new TtPatch[patchSide, patchSide];
-            for (int i = 0; i < patchSide; i++)
-            {
-                for (int j = 0; j < patchSide; j++)
-                {
-                    if (TiledPatch[i, j] == null)
-                        TiledPatch[i, j] = new TtPatch();
-                    TiledPatch[i, j].Initialize(this, j, i, hMap);
-                    // 新建 patch 不再依赖每帧 Tick 补 StartPosition, 创建时立即用当前渲染空间基准刷一次
-                    TiledPatch[i, j].UpdateAfterCameraOffset(Level.Node, in Level.Node.PatchRenderOffset);
-                }
-            }
 
+            // 高度范围必须在建/刷 patch 之前确定: TtPatch.StartPosition.Y 依赖
+            // HeightMapMinHeight, 而高度纹理存的是 (h - min)。顺序反了会让新 patch
+            // 拿旧 min 算 StartPosition, 编码基准切换 (编辑会话 begin/end) 后整层
+            // 地形在画面上整体错位一个 min 差值。
             hMap.GetRangeUnsafe<float, Procedure.FFloatOperator>(out HeightMapMinHeight, out HeightMapMaxHeight);
             // 编辑会话期间高度纹理的编码基准必须冻结, 否则一旦雕刻改变 min/max,
             // 整层已上传的 texel 编码会同时失效。详见 TerrainEdit.cs 的 BeginEditSession。
             ApplyFrozenHeightRangeIfEditing();
+
+            if (TiledPatch == null)
+            {
+                TiledPatch = new TtPatch[patchSide, patchSide];
+                for (int i = 0; i < patchSide; i++)
+                {
+                    for (int j = 0; j < patchSide; j++)
+                    {
+                        TiledPatch[i, j] = new TtPatch();
+                        TiledPatch[i, j].Initialize(this, j, i, hMap);
+                        // 新建 patch 不再依赖每帧 Tick 补 StartPosition, 创建时立即用当前渲染空间基准刷一次
+                        TiledPatch[i, j].UpdateAfterCameraOffset(Level.Node, in Level.Node.PatchRenderOffset);
+                    }
+                }
+            }
+            else
+            {
+                // 已有 patch 不做重建: 渲染网格与 terrain.GridMipLevels 共享, 重建既浪费又
+                // 会把旧 patch 丢给终结器异步 Dispose。这里只刷新依赖高度范围/内容的
+                // StartPosition 与包围盒。
+                var offsetY = Level.Node.Placement.AbsTransform.mPosition.Y;
+                for (int i = 0; i < patchSide; i++)
+                {
+                    for (int j = 0; j < patchSide; j++)
+                    {
+                        var patch = TiledPatch[i, j];
+                        if (patch == null)
+                            continue;
+                        patch.UpdateAfterCameraOffset(Level.Node, in Level.Node.PatchRenderOffset);
+                        patch.AABB.Minimum.Y = double.MaxValue;
+                        patch.AABB.Maximum.Y = double.MinValue;
+                        patch.UpdateAABB(hMap, null);
+                        patch.AABB.Minimum.Y += offsetY;
+                        patch.AABB.Maximum.Y += offsetY;
+                    }
+                }
+            }
             float HeightfieldMidHeight = (HeightMapMinHeight + HeightMapMaxHeight) * 0.5f;
             PxHeightfieldScale = 0.1f;//0.1f精度为分米
             HeightfieldWidth = hMap.Width;

@@ -290,6 +290,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
         {
             if (TtEngine.Instance.Config.Feature_UseSVT)
             {
+                EnsureSvtMembers();
                 Level.Node.Terrain.ColorSvtPool?.ResyncMember(MaterialIdSVT);
             }
         }

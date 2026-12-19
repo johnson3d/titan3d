@@ -741,7 +741,11 @@ namespace EngineNS.Bricks.VirtualTexture
             CoreSDK.DisposeObject(ref pageTable);
             PageTable = pageTable;
             foreach (var i in mTextures)
-                i.Dispose();
+            {
+                // 已释放的 texId 槽位按设计保留为 null (见 ReleaseTexture)
+                if (i != null)
+                    i.Dispose();
+            }
             mTextures.Clear();
             Array.Clear(mFamilyPools, 0, mFamilyPools.Length);
             Descs.Dispose();
