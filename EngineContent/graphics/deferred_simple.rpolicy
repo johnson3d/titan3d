@@ -887,6 +887,7 @@
     <ContactShadowMode Type="EngineNS.Graphics.Pipeline.Deferred.EContactShadowMode@EngineCore" Value="Inline" />
     <EnableAO Type="System.Boolean@Unknown" Value="True" />
     <EnableDecal Type="System.Boolean@Unknown" Value="True" />
+    <EnableDenoise Type="System.Boolean@Unknown" Value="False" />
     <EnableGI Type="System.Boolean@Unknown" Value="False" />
     <EnableLocalLights Type="System.Boolean@Unknown" Value="True" />
     <EnableSSR Type="System.Boolean@Unknown" Value="True" />

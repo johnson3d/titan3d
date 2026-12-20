@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
+using TTrace = EngineNS.Profiler.Trace;
 
 namespace EngineNS.Editor
 {
@@ -788,30 +789,10 @@ namespace EngineNS.Editor
             }
             // 解析文件本来就是纯托管操作, 不要碰主线程: 主线程一旦不 pump (窗口被遮/停 tick),
             // RunOnMainAndWait 会一直等到超时, 这里的分析根本不需要引擎活着
+            file = ResolveTraceFile(file);
             if (string.IsNullOrEmpty(file))
-            {
-                if (GetMainEditor() == null)
-                    return "main editor application not ready";
-                string recordDir = null;
-                var dirErr = RunOnMainAndWait(() => { recordDir = EngineNS.Profiler.Trace.TtTraceFile.GetRecordDir(); }, 15000);
-                if (dirErr != null)
-                    return dirErr;
-                if (System.IO.Directory.Exists(recordDir) == false)
-                    return "record dir not found: " + recordDir;
-                DateTime newest = DateTime.MinValue;
-                foreach (var one in System.IO.Directory.GetFiles(recordDir, "*" + EngineNS.Profiler.Trace.TtTraceFile.Extension))
-                {
-                    var t = System.IO.File.GetLastWriteTimeUtc(one);
-                    if (t > newest)
-                    {
-                        newest = t;
-                        file = one;
-                    }
-                }
-                if (string.IsNullOrEmpty(file))
-                    return "no " + EngineNS.Profiler.Trace.TtTraceFile.Extension + " under " + recordDir;
-            }
-            else if (System.IO.File.Exists(file) == false)
+                return "no .ttrace file specified and none found under cache/tracer";
+            if (System.IO.File.Exists(file) == false)
                 return "file not found: " + file;
 
             if (EngineNS.Profiler.Trace.TtTraceFile.Load(file, out var loaded, out var loadErr) == false)
@@ -982,27 +963,14 @@ namespace EngineNS.Editor
                 if (args.TryGetProperty("minGapUS", out var mg) && mg.ValueKind == JsonValueKind.Number)
                     minGapUS = Math.Clamp(mg.GetInt64(), 0, 100000000);
             }
-            if (string.IsNullOrEmpty(file))
-                return "file is required";
-            if (System.IO.File.Exists(file) == false)
-                return "file not found: " + file;
-            if (EngineNS.Profiler.Trace.TtTraceFile.Load(file, out var loaded, out var loadErr) == false)
-                return "load failed: " + loadErr;
-            if (loaded.Count == 0)
-                return "file has no frames: " + file;
+            var loadErrMsg = LoadTraceFrames(file, out var traceFile, out var loaded, out var loadWarn);
+            if (loadErrMsg != null)
+                return loadErrMsg;
+            file = traceFile;
 
-            EngineNS.Profiler.Trace.TtFrame frame = null;
-            if (frameSel < 0)
-                frame = loaded[loaded.Count - 1];
-            else
-            {
-                for (int i = 0; i < loaded.Count; i++)
-                {
-                    if (loaded[i].FrameIndex == frameSel) { frame = loaded[i]; break; }
-                }
-            }
+            var frame = PickTraceFrame(loaded, int.MinValue, frameSel, out var frameIdx, out var pickErr);
             if (frame == null)
-                return $"frame {frameSel} not found, file has {loaded.Count} frames [{loaded[0].FrameIndex}..{loaded[loaded.Count - 1].FrameIndex}]";
+                return pickErr;
 
             long frameBase = frame.StartTimeMicroSecond - frame.TraceBaseUS;
             long frameDur = frame.DurationMicroSecond;
@@ -1011,7 +979,9 @@ namespace EngineNS.Editor
 
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"file: {file}");
-            sb.AppendLine($"frame {frame.FrameIndex}  cpuFrame={frameDur / 1000.0:0.000} ms  channel={channel}");
+            if (loadWarn != null)
+                sb.AppendLine("partial: " + loadWarn);
+            sb.AppendLine($"frame {frame.FrameIndex} [idx {frameIdx}/{loaded.Count - 1}]  cpuFrame={frameDur / 1000.0:0.000} ms  channel={channel}");
 
             foreach (var ch in frame.Channels)
             {
@@ -1049,25 +1019,1112 @@ namespace EngineNS.Editor
                         long prevEnd = 0;
                         bool firstRow = true;
                         int shown = 0;
+                        int matched = 0;
                         foreach (var r in rows)
                         {
                             long gap = r.Start - prevEnd;
                             prevEnd = r.End > prevEnd ? r.End : prevEnd;
                             if (minGapUS > 0 && gap < minGapUS && firstRow == false)
-                            {
-                                shown++;
                                 continue;
-                            }
+                            matched++;
                             if (shown >= limit)
-                                break;
+                                continue;
                             sb.AppendLine($"  +{r.Start / 1000.0,10:0.000} ms  dur {(r.End - r.Start) / 1000.0,8:0.000} ms  gap {gap / 1000.0,9:0.000} ms  {r.Name}");
                             shown++;
                             firstRow = false;
                         }
-                        if (rows.Count > limit)
-                            sb.AppendLine($"  ... {rows.Count - limit} more events truncated");
+                        if (matched > shown)
+                            sb.AppendLine($"  ... {matched - shown} more events truncated");
                     }
                 }
+            }
+            return sb.ToString();
+        }
+
+        // ---------- ttrace 分析公用 ----------
+        // trace_frames / trace_cpu / trace_gpu / trace_aggregate 直接读 .ttrace, 不依赖主线程活着:
+        // 文件缺省时取 cache/tracer 下最新的 .ttrace, 不经过 RunOnMainAndWait。
+
+        struct FTraceLane
+        {
+            public string Name;
+            public TTrace.ETraceChannel Channel;
+            public TTrace.TtTraceEvent[] Events;
+            public int Count;
+        }
+
+        struct FTraceFrameSummary
+        {
+            public long CpuUS;
+            public long StartUS;
+            public int GpuEvents;
+            public int CpuEvents;
+            public int CpuLanes;
+            public long GpuBusyUS;
+            public long GpuSpanUS;
+            public long GpuFirstUS;
+            public long GpuLastUS;
+            public string TopGpu;
+            public long TopGpuUS;
+        }
+
+        struct FTraceAggRow
+        {
+            public string Name;
+            public int Count;
+            public long TotalUS;
+            public long MaxUS;
+            public long MinUS;
+            public long SelfTotalUS;
+            public long SelfMaxUS;
+            public long FirstStartUS;
+        }
+
+        struct FTraceGpuEvt
+        {
+            public string Name;
+            public long StartUS;
+            public long DurUS;
+            public int Depth;
+        }
+
+        static string ResolveTraceFile(string file)
+        {
+            if (string.IsNullOrEmpty(file) == false)
+                return file;
+            string dir = null;
+            if (TtEngine.Instance != null)
+            {
+                try { dir = TTrace.TtTraceFile.GetRecordDir(); }
+                catch { dir = null; }
+            }
+            if (string.IsNullOrEmpty(dir) || System.IO.Directory.Exists(dir) == false)
+            {
+                // 引擎还没初始化时按进程工作目录兜底: MainEditor 的 cwd 在 binaries/net10.0
+                foreach (var cand in new[] { "cache/tracer", "../cache/tracer", "../../cache/tracer", "../../../cache/tracer" })
+                {
+                    var full = System.IO.Path.GetFullPath(cand);
+                    if (System.IO.Directory.Exists(full)) { dir = full; break; }
+                }
+            }
+            if (string.IsNullOrEmpty(dir) || System.IO.Directory.Exists(dir) == false)
+                return null;
+            string newest = null;
+            DateTime newestTime = DateTime.MinValue;
+            foreach (var one in System.IO.Directory.GetFiles(dir, "*" + TTrace.TtTraceFile.Extension))
+            {
+                var t = System.IO.File.GetLastWriteTimeUtc(one);
+                if (t > newestTime) { newestTime = t; newest = one; }
+            }
+            return newest;
+        }
+
+        static string LoadTraceFrames(string fileArg, out string file, out List<TTrace.TtFrame> loaded, out string warn)
+        {
+            file = ResolveTraceFile(fileArg);
+            loaded = null;
+            warn = null;
+            if (string.IsNullOrEmpty(file))
+                return "no .ttrace file specified and none found under cache/tracer";
+            if (System.IO.File.Exists(file) == false)
+                return "file not found: " + file;
+            string loadErr;
+            if (TTrace.TtTraceFile.Load(file, out loaded, out loadErr) == false)
+                return "load failed: " + loadErr;
+            if (loaded.Count == 0)
+                return "file has no frames: " + file + (string.IsNullOrEmpty(loadErr) ? "" : " (" + loadErr + ")");
+            if (string.IsNullOrEmpty(loadErr) == false)
+                warn = loadErr;
+            return null;
+        }
+
+        /// <summary>
+        /// 帧选择: index = 文件内顺序(0 起, 负数从尾部算 -1 = 最后一帧); frame = TtFrame.FrameIndex; 都不传取最后一帧。
+        /// </summary>
+        static TTrace.TtFrame PickTraceFrame(List<TTrace.TtFrame> loaded, int indexSel, int frameSel, out int foundIndex, out string err)
+        {
+            err = null;
+            foundIndex = -1;
+            if (indexSel != int.MinValue)
+            {
+                int idx = indexSel < 0 ? loaded.Count + indexSel : indexSel;
+                if (idx < 0 || idx >= loaded.Count)
+                {
+                    err = $"index {indexSel} out of range, file has {loaded.Count} frames";
+                    return null;
+                }
+                foundIndex = idx;
+                return loaded[idx];
+            }
+            if (frameSel != int.MinValue && frameSel >= 0)
+            {
+                for (int i = 0; i < loaded.Count; i++)
+                {
+                    if (loaded[i].FrameIndex == frameSel)
+                    {
+                        foundIndex = i;
+                        return loaded[i];
+                    }
+                }
+                err = $"frame {frameSel} not found, file has {loaded.Count} frames [{loaded[0].FrameIndex}..{loaded[loaded.Count - 1].FrameIndex}]";
+                return null;
+            }
+            foundIndex = loaded.Count - 1;
+            return loaded[foundIndex];
+        }
+
+        static void CollectTraceLanes(TTrace.TtFrame frame, TTrace.ETraceChannel channel, List<FTraceLane> lanes)
+        {
+            lanes.Clear();
+            foreach (var ch in frame.Channels)
+            {
+                foreach (var act in ch.Actions)
+                {
+                    var evAct = act as TTrace.TtEventStreamAction;
+                    if (evAct == null || evAct.Channel != channel)
+                        continue;
+                    foreach (var stream in evAct.Streams)
+                    {
+                        if (stream.Events == null || stream.Count <= 0)
+                            continue;
+                        lanes.Add(new FTraceLane
+                        {
+                            Name = stream.Name ?? "",
+                            Channel = evAct.Channel,
+                            Events = stream.Events,
+                            Count = Math.Min(stream.Count, stream.Events.Length),
+                        });
+                    }
+                }
+            }
+        }
+
+        /// <summary>逐帧摘要: cpuFrame、GPU 区间并集/跨度、事件数、按名字合计最大的 GPU pass</summary>
+        static FTraceFrameSummary SummarizeTraceFrame(TTrace.TtFrame frame, List<FTraceLane> scratch)
+        {
+            var s = new FTraceFrameSummary();
+            s.CpuUS = frame.DurationMicroSecond;
+            s.StartUS = frame.StartTimeMicroSecond;
+            long frameBase = frame.StartTimeMicroSecond - frame.TraceBaseUS;
+
+            CollectTraceLanes(frame, TTrace.ETraceChannel.Gpu, scratch);
+            var gpu = new List<(string Name, long Start, long End)>();
+            for (int li = 0; li < scratch.Count; li++)
+            {
+                var lane = scratch[li];
+                for (int k = 0; k < lane.Count; k++)
+                {
+                    var ev = lane.Events[k];
+                    if (ev.NameId < 0 || ev.DurUS < 0)
+                        continue;
+                    long st = ev.StartUS - frameBase;
+                    gpu.Add((TTrace.TtTraceNameTable.GetName(ev.NameId), st, st + ev.DurUS));
+                }
+            }
+            s.GpuEvents = gpu.Count;
+            if (gpu.Count > 0)
+            {
+                gpu.Sort((a, b) => a.Start.CompareTo(b.Start));
+                s.GpuFirstUS = gpu[0].Start;
+                long last = long.MinValue;
+                long s0 = gpu[0].Start, e0 = gpu[0].End;
+                var byName = new Dictionary<string, long>();
+                for (int i = 0; i < gpu.Count; i++)
+                {
+                    var g = gpu[i];
+                    if (g.End > last) last = g.End;
+                    if (i > 0)
+                    {
+                        if (g.Start > e0) { s.GpuBusyUS += e0 - s0; s0 = g.Start; e0 = g.End; }
+                        else if (g.End > e0) e0 = g.End;
+                    }
+                    long acc;
+                    byName.TryGetValue(g.Name, out acc);
+                    byName[g.Name] = acc + (g.End - g.Start);
+                }
+                s.GpuBusyUS += e0 - s0;
+                s.GpuLastUS = last;
+                s.GpuSpanUS = last - s.GpuFirstUS;
+                foreach (var kv in byName)
+                {
+                    if (kv.Value > s.TopGpuUS) { s.TopGpuUS = kv.Value; s.TopGpu = kv.Key; }
+                }
+            }
+
+            CollectTraceLanes(frame, TTrace.ETraceChannel.Cpu, scratch);
+            for (int li = 0; li < scratch.Count; li++)
+            {
+                var lane = scratch[li];
+                int valid = 0;
+                for (int k = 0; k < lane.Count; k++)
+                {
+                    var ev = lane.Events[k];
+                    if (ev.NameId < 0 || ev.DurUS < 0)
+                        continue;
+                    valid++;
+                }
+                if (valid > 0) { s.CpuLanes++; s.CpuEvents += valid; }
+            }
+            return s;
+        }
+
+        static string FormatTraceStatMS(List<long> vals)
+        {
+            if (vals.Count == 0)
+                return "n/a";
+            vals.Sort();
+            double sum = 0;
+            for (int i = 0; i < vals.Count; i++)
+                sum += vals[i];
+            int p95 = Math.Min(vals.Count - 1, (int)(vals.Count * 0.95));
+            return $"avg={sum / vals.Count / 1000.0:0.000} min={vals[0] / 1000.0:0.000} p50={vals[vals.Count / 2] / 1000.0:0.000} p95={vals[p95] / 1000.0:0.000} max={vals[vals.Count - 1] / 1000.0:0.000}";
+        }
+
+        /// <summary>
+        /// 逐帧总表: 一帧一行(文件内顺序 / FrameIndex / 起始偏移 / cpuFrame / fps / gpuBusy / gpuSpan / 事件数 / top GPU pass),
+        /// 附带全文件均值与分位数。先从这里定位异常帧, 再拿 index 去 trace_cpu / trace_gpu 下钻。
+        /// topBy=cpu|gpuBusy|gpuSpan 时按该列降序取前 count 帧。
+        /// </summary>
+        static string ToolTraceFrames(JsonElement args)
+        {
+            string fileArg = null;
+            int from = 0;
+            int count = 60;
+            string topBy = null;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("file", out var f) && f.ValueKind == JsonValueKind.String)
+                    fileArg = f.GetString();
+                if (args.TryGetProperty("from", out var fr) && fr.ValueKind == JsonValueKind.Number)
+                    from = fr.GetInt32();
+                if (args.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number)
+                    count = Math.Clamp(c.GetInt32(), 1, 1000);
+                if (args.TryGetProperty("topBy", out var tb) && tb.ValueKind == JsonValueKind.String)
+                    topBy = (tb.GetString() ?? "").Trim().ToLowerInvariant();
+            }
+            var err = LoadTraceFrames(fileArg, out var file, out var loaded, out var warn);
+            if (err != null)
+                return err;
+
+            var scratch = new List<FTraceLane>();
+            var sums = new FTraceFrameSummary[loaded.Count];
+            for (int i = 0; i < loaded.Count; i++)
+                sums[i] = SummarizeTraceFrame(loaded[i], scratch);
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("file: " + file);
+            sb.AppendLine($"frames={loaded.Count}  FrameIndex [{loaded[0].FrameIndex}..{loaded[loaded.Count - 1].FrameIndex}]" + (warn != null ? "  partial: " + warn : ""));
+            sb.AppendLine("t = start offset vs first frame; fps = 1e6/delta(start); gpuBusy = union of GPU pass intervals; gpuSpan = lastEnd-firstStart");
+            sb.AppendLine();
+
+            var order = new List<int>();
+            if (topBy == "cpu" || topBy == "gpubusy" || topBy == "gpuspan")
+            {
+                for (int i = 0; i < loaded.Count; i++)
+                    order.Add(i);
+                if (topBy == "cpu") order.Sort((a, b) => sums[b].CpuUS.CompareTo(sums[a].CpuUS));
+                else if (topBy == "gpubusy") order.Sort((a, b) => sums[b].GpuBusyUS.CompareTo(sums[a].GpuBusyUS));
+                else order.Sort((a, b) => sums[b].GpuSpanUS.CompareTo(sums[a].GpuSpanUS));
+                if (order.Count > count)
+                    order.RemoveRange(count, order.Count - count);
+                sb.AppendLine($"--- top {order.Count} frames by {topBy} ---");
+            }
+            else
+            {
+                int start = from < 0 ? Math.Max(0, loaded.Count + from) : from;
+                if (start >= loaded.Count)
+                    return $"from={from} out of range, file has {loaded.Count} frames";
+                int end = Math.Min(loaded.Count, start + count);
+                for (int i = start; i < end; i++)
+                    order.Add(i);
+                sb.AppendLine($"--- frames [{start}..{end - 1}] ---");
+            }
+
+            sb.AppendLine(" [idx] frame     t(ms) cpuFrame(ms)    fps   gpuBusy(ms) gpuSpan(ms) first(ms) last(ms) gpuEv cpuEv/lanes topGpu(total ms)");
+            long t0 = loaded[0].StartTimeMicroSecond;
+            for (int oi = 0; oi < order.Count; oi++)
+            {
+                int i = order[oi];
+                var s = sums[i];
+                double fps = 0;
+                if (i + 1 < loaded.Count)
+                {
+                    long dt = loaded[i + 1].StartTimeMicroSecond - loaded[i].StartTimeMicroSecond;
+                    if (dt > 0) fps = 1000000.0 / dt;
+                }
+                string head = $"[{i,4}] {loaded[i].FrameIndex,5} {(s.StartUS - t0) / 1000.0,9:0.000} {s.CpuUS / 1000.0,12:0.000} {fps,6:0.0}";
+                if (s.GpuEvents == 0)
+                    sb.AppendLine($"{head}           -           -          -         -      0 {s.CpuEvents,5}/{s.CpuLanes,-2} -");
+                else
+                    sb.AppendLine($"{head} {s.GpuBusyUS / 1000.0,12:0.000} {s.GpuSpanUS / 1000.0,11:0.000} {s.GpuFirstUS / 1000.0,9:0.000} {s.GpuLastUS / 1000.0,8:0.000} {s.GpuEvents,5} {s.CpuEvents,5}/{s.CpuLanes,-2} {s.TopGpu}({s.TopGpuUS / 1000.0:0.000})");
+            }
+
+            var cpuVals = new List<long>(loaded.Count);
+            var busyVals = new List<long>();
+            var spanVals = new List<long>();
+            double fpsSum = 0, fpsMin = double.MaxValue, fpsMax = 0;
+            int fpsN = 0;
+            for (int i = 0; i < loaded.Count; i++)
+            {
+                var s = sums[i];
+                cpuVals.Add(s.CpuUS);
+                busyVals.Add(s.GpuBusyUS);
+                spanVals.Add(s.GpuSpanUS);
+                if (i + 1 < loaded.Count)
+                {
+                    long dt = loaded[i + 1].StartTimeMicroSecond - loaded[i].StartTimeMicroSecond;
+                    if (dt > 0)
+                    {
+                        double fps = 1000000.0 / dt;
+                        fpsSum += fps;
+                        fpsN++;
+                        if (fps < fpsMin) fpsMin = fps;
+                        if (fps > fpsMax) fpsMax = fps;
+                    }
+                }
+            }
+            sb.AppendLine();
+            sb.AppendLine("=== summary (all frames) ===");
+            sb.AppendLine($"cpuFrame ms: {FormatTraceStatMS(cpuVals)}");
+            sb.AppendLine($"gpuBusy  ms: {FormatTraceStatMS(busyVals)}");
+            sb.AppendLine($"gpuSpan  ms: {FormatTraceStatMS(spanVals)}");
+            if (fpsN > 0)
+                sb.AppendLine($"fps: avg={fpsSum / fpsN:0.0} min={fpsMin:0.0} max={fpsMax:0.0}");
+            double wallMS = (loaded[loaded.Count - 1].EndTimeMicroSecond - loaded[0].StartTimeMicroSecond) / 1000.0;
+            double avgDelta = loaded.Count > 1 ? (loaded[loaded.Count - 1].StartTimeMicroSecond - loaded[0].StartTimeMicroSecond) / 1000.0 / (loaded.Count - 1) : 0;
+            sb.AppendLine($"wall: {wallMS:0.000} ms, avgFrameDelta={avgDelta:0.000} ms");
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 单帧 CPU 细节: 每条 CPU 泳道(线程)给出有效事件数/起止跨度/忙碌并集, 再按 scope 名字聚合
+        /// inclusive 与 self(独占, 直接子事件扣减后)的总耗时、平均、最大、次数与首次出现位置。
+        /// mode=list 时按时间顺序带层级缩进平铺; snapshot=1 附带帧内的 TtCpuFrameProfilerAction 快照(含源码位置/调用者)。
+        /// 参数: file(可选, 缺省最新), index(文件内顺序, -1=末帧) / frame(FrameIndex),
+        /// mode=agg|list, lane(泳道名子串), filter(scope 名子串), minDurUS, top, limit, maxDepth, snapshot。
+        /// </summary>
+        static string ToolTraceCpu(JsonElement args)
+        {
+            string fileArg = null;
+            int indexSel = int.MinValue, frameSel = int.MinValue;
+            string mode = "agg", laneFilter = null, nameFilter = null;
+            long minDurUS = 0;
+            int top = 30, limit = 200, maxDepth = -1;
+            bool snapshot = false;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("file", out var f) && f.ValueKind == JsonValueKind.String)
+                    fileArg = f.GetString();
+                if (args.TryGetProperty("index", out var ix) && ix.ValueKind == JsonValueKind.Number)
+                    indexSel = ix.GetInt32();
+                if (args.TryGetProperty("frame", out var fr) && fr.ValueKind == JsonValueKind.Number)
+                    frameSel = fr.GetInt32();
+                if (args.TryGetProperty("mode", out var m) && m.ValueKind == JsonValueKind.String)
+                    mode = (m.GetString() ?? "agg").Trim().ToLowerInvariant();
+                if (args.TryGetProperty("lane", out var l) && l.ValueKind == JsonValueKind.String)
+                    laneFilter = l.GetString();
+                if (args.TryGetProperty("filter", out var fl) && fl.ValueKind == JsonValueKind.String)
+                    nameFilter = fl.GetString();
+                if (args.TryGetProperty("minDurUS", out var md) && md.ValueKind == JsonValueKind.Number)
+                    minDurUS = Math.Clamp(md.GetInt64(), 0, 100000000);
+                if (args.TryGetProperty("top", out var tp) && tp.ValueKind == JsonValueKind.Number)
+                    top = Math.Clamp(tp.GetInt32(), 1, 500);
+                if (args.TryGetProperty("limit", out var lm) && lm.ValueKind == JsonValueKind.Number)
+                    limit = Math.Clamp(lm.GetInt32(), 1, 4000);
+                if (args.TryGetProperty("maxDepth", out var dp) && dp.ValueKind == JsonValueKind.Number)
+                    maxDepth = Math.Clamp(dp.GetInt32(), -1, 64);
+                if (args.TryGetProperty("snapshot", out var sn))
+                {
+                    if (sn.ValueKind == JsonValueKind.True) snapshot = true;
+                    else if (sn.ValueKind == JsonValueKind.Number) snapshot = sn.GetInt32() != 0;
+                }
+            }
+            var err = LoadTraceFrames(fileArg, out var file, out var loaded, out var warn);
+            if (err != null)
+                return err;
+            var frame = PickTraceFrame(loaded, indexSel, frameSel, out var frameIdx, out err);
+            if (frame == null)
+                return err;
+            long frameBase = frame.StartTimeMicroSecond - frame.TraceBaseUS;
+            long cpuFrameUS = frame.DurationMicroSecond;
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("file: " + file);
+            if (warn != null)
+                sb.AppendLine("partial: " + warn);
+            sb.AppendLine($"frame {frame.FrameIndex} [idx {frameIdx}/{loaded.Count - 1}]  cpuFrame={cpuFrameUS / 1000.0:0.000} ms  mode={mode}" +
+                (string.IsNullOrEmpty(laneFilter) ? "" : $"  lane~\"{laneFilter}\"") +
+                (string.IsNullOrEmpty(nameFilter) ? "" : $"  filter~\"{nameFilter}\""));
+            sb.AppendLine();
+
+            var lanes = new List<FTraceLane>();
+            CollectTraceLanes(frame, TTrace.ETraceChannel.Cpu, lanes);
+            int shownLanes = 0;
+            for (int li = 0; li < lanes.Count; li++)
+            {
+                var lane = lanes[li];
+                if (string.IsNullOrEmpty(laneFilter) == false && lane.Name.IndexOf(laneFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                int n = lane.Count;
+                var events = lane.Events;
+                var valid = new bool[n];
+                var depth = new byte[n];
+                var selfUS = new long[n];
+                int validCount = 0;
+                long minStart = long.MaxValue, maxEnd = long.MinValue;
+                for (int k = 0; k < n; k++)
+                {
+                    ref var ev = ref events[k];
+                    if (ev.NameId < 0 || ev.DurUS < 0)
+                        continue;
+                    valid[k] = true;
+                    selfUS[k] = ev.DurUS;
+                    validCount++;
+                    long st = ev.StartUS - frameBase;
+                    long en = st + ev.DurUS;
+                    if (st < minStart) minStart = st;
+                    if (en > maxEnd) maxEnd = en;
+                }
+                if (validCount == 0)
+                    continue;
+
+                // 父一定先于子写入: 直接子事件的时长从父的 self 里扣掉; 深度沿 ParentId 链数有效祖先
+                var spans = new List<(long Start, long End)>(validCount);
+                for (int k = 0; k < n; k++)
+                {
+                    if (valid[k] == false)
+                        continue;
+                    ref var ev = ref events[k];
+                    int pid = ev.ParentId;
+                    if (pid >= 0 && pid < k && valid[pid])
+                        selfUS[pid] -= ev.DurUS;
+                    int d = 0;
+                    int p = pid;
+                    int guard = 0;
+                    while (p >= 0 && p < k && guard < 64)
+                    {
+                        if (valid[p])
+                            d++;
+                        p = events[p].ParentId;
+                        guard++;
+                    }
+                    depth[k] = (byte)Math.Min(d, 255);
+                    long st = ev.StartUS - frameBase;
+                    spans.Add((st, st + ev.DurUS));
+                }
+                long selfSum = 0;
+                for (int k = 0; k < n; k++)
+                {
+                    if (valid[k] == false)
+                        continue;
+                    if (selfUS[k] < 0)
+                        selfUS[k] = 0;
+                    selfSum += selfUS[k];
+                }
+                spans.Sort((a, b) => a.Start.CompareTo(b.Start));
+                long busyUS = 0;
+                {
+                    long s0 = spans[0].Start, e0 = spans[0].End;
+                    for (int i = 1; i < spans.Count; i++)
+                    {
+                        var sp = spans[i];
+                        if (sp.Start > e0) { busyUS += e0 - s0; s0 = sp.Start; e0 = sp.End; }
+                        else if (sp.End > e0) e0 = sp.End;
+                    }
+                    busyUS += e0 - s0;
+                }
+
+                shownLanes++;
+                sb.AppendLine($"--- lane [{lane.Name}] valid={validCount} span=+{minStart / 1000.0:0.000}..+{maxEnd / 1000.0:0.000} ({(maxEnd - minStart) / 1000.0:0.000} ms) busy={busyUS / 1000.0:0.000} ms selfSum={selfSum / 1000.0:0.000} ms ---");
+
+                if (mode == "list")
+                {
+                    var order = new List<int>(validCount);
+                    for (int k = 0; k < n; k++)
+                    {
+                        if (valid[k] == false) continue;
+                        if (events[k].DurUS < minDurUS) continue;
+                        if (maxDepth >= 0 && depth[k] > maxDepth) continue;
+                        if (string.IsNullOrEmpty(nameFilter) == false &&
+                            TTrace.TtTraceNameTable.GetName(events[k].NameId).IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        order.Add(k);
+                    }
+                    order.Sort((a, b) =>
+                    {
+                        int c = events[a].StartUS.CompareTo(events[b].StartUS);
+                        if (c != 0) return c;
+                        return events[b].DurUS.CompareTo(events[a].DurUS);
+                    });
+                    sb.AppendLine($"  rows={order.Count}  limit={limit}  minDur={minDurUS / 1000.0:0.000} ms" + (maxDepth >= 0 ? $"  maxDepth={maxDepth}" : ""));
+                    int shown = Math.Min(order.Count, limit);
+                    for (int oi = 0; oi < shown; oi++)
+                    {
+                        int k = order[oi];
+                        ref var ev = ref events[k];
+                        long st = ev.StartUS - frameBase;
+                        string nm = TTrace.TtTraceNameTable.GetName(ev.NameId);
+                        string indent = new string(' ', Math.Min((int)depth[k], 32) * 2);
+                        sb.AppendLine($"  +{st / 1000.0,9:0.000} ms  dur {ev.DurUS / 1000.0,8:0.000}  self {selfUS[k] / 1000.0,8:0.000}  {indent}{nm}");
+                    }
+                    if (order.Count > shown)
+                        sb.AppendLine($"  ... {order.Count - shown} more rows truncated");
+                }
+                else
+                {
+                    var agg = new Dictionary<string, FTraceAggRow>();
+                    for (int k = 0; k < n; k++)
+                    {
+                        if (valid[k] == false) continue;
+                        ref var ev = ref events[k];
+                        if (ev.DurUS < minDurUS) continue;
+                        string nm = TTrace.TtTraceNameTable.GetName(ev.NameId);
+                        if (string.IsNullOrEmpty(nameFilter) == false && nm.IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        long st = ev.StartUS - frameBase;
+                        FTraceAggRow row;
+                        if (agg.TryGetValue(nm, out row) == false)
+                            row = new FTraceAggRow { Name = nm, FirstStartUS = st, MinUS = long.MaxValue };
+                        row.Count++;
+                        row.TotalUS += ev.DurUS;
+                        if (ev.DurUS > row.MaxUS) row.MaxUS = ev.DurUS;
+                        if (ev.DurUS < row.MinUS) row.MinUS = ev.DurUS;
+                        row.SelfTotalUS += selfUS[k];
+                        if (selfUS[k] > row.SelfMaxUS) row.SelfMaxUS = selfUS[k];
+                        if (st < row.FirstStartUS) row.FirstStartUS = st;
+                        agg[nm] = row;
+                    }
+                    var rows = new List<FTraceAggRow>(agg.Values);
+                    rows.Sort((a, b) => b.SelfTotalUS.CompareTo(a.SelfTotalUS));
+                    sb.AppendLine($"  by name: shown={Math.Min(top, rows.Count)}/{rows.Count}  sorted by self(exclusive)  minDur={minDurUS / 1000.0:0.000} ms");
+                    sb.AppendLine("      self(ms)   self%  selfAvg  selfMax |    incl(ms)  inclAvg  inclMax | count   first(ms)  name");
+                    int shown = Math.Min(top, rows.Count);
+                    for (int i = 0; i < shown; i++)
+                    {
+                        var r = rows[i];
+                        double pct = cpuFrameUS > 0 ? 100.0 * r.SelfTotalUS / cpuFrameUS : 0;
+                        sb.AppendLine($"  {r.SelfTotalUS / 1000.0,11:0.000} {pct,6:0.0}% {r.SelfTotalUS / r.Count / 1000.0,8:0.000} {r.SelfMaxUS / 1000.0,8:0.000} | {r.TotalUS / 1000.0,11:0.000} {r.TotalUS / r.Count / 1000.0,8:0.000} {r.MaxUS / 1000.0,8:0.000} | {r.Count,-5} {r.FirstStartUS / 1000.0,10:0.000}  {r.Name}");
+                    }
+                    if (rows.Count > shown)
+                        sb.AppendLine($"  ... {rows.Count - shown} more names truncated (raise top)");
+                }
+                sb.AppendLine();
+            }
+            if (shownLanes == 0)
+            {
+                sb.AppendLine("(no CPU lanes matched)");
+                sb.AppendLine();
+            }
+
+            if (snapshot)
+            {
+                TTrace.TtCpuFrameProfilerAction prof = null;
+                foreach (var ch in frame.Channels)
+                {
+                    foreach (var act in ch.Actions)
+                    {
+                        if (act is TTrace.TtCpuFrameProfilerAction p)
+                            prof = p;
+                    }
+                }
+                sb.AppendLine("=== cpu profiler snapshot (rolling TimeScopeManager window carried in frame; AvgTime/MaxTime in us) ===");
+                if (prof == null)
+                {
+                    sb.AppendLine("(TtCpuFrameProfilerAction not present in this frame)");
+                }
+                else
+                {
+                    foreach (var th in prof.Threads)
+                    {
+                        if (string.IsNullOrEmpty(laneFilter) == false && (th.ThreadName ?? "").IndexOf(laneFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        var srows = new List<EngineNS.Profiler.TtRpcProfiler.RpcProfilerData.ScopeInfo>();
+                        foreach (var sc in th.Scopes)
+                        {
+                            if (sc.AvgTime <= 0)
+                                continue;
+                            string sn = string.IsNullOrEmpty(sc.ShowName) ? sc.Name : sc.ShowName;
+                            if (string.IsNullOrEmpty(nameFilter) == false && (sn ?? "").IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                                continue;
+                            srows.Add(sc);
+                        }
+                        srows.Sort((a, b) => b.AvgTime.CompareTo(a.AvgTime));
+                        sb.AppendLine($"--- thread [{th.ThreadName}] scopes={srows.Count}(of {th.Scopes.Count}) ---");
+                        int shown = Math.Min(top, srows.Count);
+                        for (int i = 0; i < shown; i++)
+                        {
+                            var sc = srows[i];
+                            string callers = "";
+                            if (sc.Callers != null && sc.Callers.Length > 0)
+                            {
+                                var cb = new System.Text.StringBuilder();
+                                for (int ci = 0; ci < sc.Callers.Length && ci < 3; ci++)
+                                {
+                                    if (ci > 0) cb.Append(", ");
+                                    cb.Append(sc.Callers[ci].Key).Append(':').Append(sc.Callers[ci].Value.ToString("0.000"));
+                                }
+                                callers = "  callers=[" + cb + "]";
+                            }
+                            sb.AppendLine($"  avg {sc.AvgTime / 1000.0,9:0.000} ms  hit {sc.AvgHit,4}  max {sc.MaxTime / 1000.0,9:0.000} ms  {sc.SourceFile}:{sc.SourceLine}  {(string.IsNullOrEmpty(sc.ShowName) ? sc.Name : sc.ShowName)}{callers}");
+                        }
+                        if (srows.Count > shown)
+                            sb.AppendLine($"  ... {srows.Count - shown} more scopes truncated");
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 单帧 GPU 细节: gpuBusy/gpuSpan/overlap + 按 pass 名聚合(total/avg/max/min/count/first) +
+        /// 时间轴(mode=timeline 或 both, 带 gap 和嵌套缩进) + 最大的空洞 + 跨帧结束提示。
+        /// 与 render_perf_report(GPU scope 的 EMA) 不同, 这里读的是 ttrace 中每个 pass 的精确时间戳。
+        /// 参数: file(可选), index / frame, mode=agg|timeline|both, filter(pass 名子串), minDurUS, top, limit,
+        /// gapsTop, gapThresholdUS。
+        /// </summary>
+        static string ToolTraceGpu(JsonElement args)
+        {
+            string fileArg = null;
+            int indexSel = int.MinValue, frameSel = int.MinValue;
+            string mode = "agg", nameFilter = null;
+            long minDurUS = 0;
+            int top = 30, limit = 300;
+            int gapsTop = 8;
+            long gapThresholdUS = 100;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("file", out var f) && f.ValueKind == JsonValueKind.String)
+                    fileArg = f.GetString();
+                if (args.TryGetProperty("index", out var ix) && ix.ValueKind == JsonValueKind.Number)
+                    indexSel = ix.GetInt32();
+                if (args.TryGetProperty("frame", out var fr) && fr.ValueKind == JsonValueKind.Number)
+                    frameSel = fr.GetInt32();
+                if (args.TryGetProperty("mode", out var m) && m.ValueKind == JsonValueKind.String)
+                    mode = (m.GetString() ?? "agg").Trim().ToLowerInvariant();
+                if (args.TryGetProperty("filter", out var fl) && fl.ValueKind == JsonValueKind.String)
+                    nameFilter = fl.GetString();
+                if (args.TryGetProperty("minDurUS", out var md) && md.ValueKind == JsonValueKind.Number)
+                    minDurUS = Math.Clamp(md.GetInt64(), 0, 100000000);
+                if (args.TryGetProperty("top", out var tp) && tp.ValueKind == JsonValueKind.Number)
+                    top = Math.Clamp(tp.GetInt32(), 1, 500);
+                if (args.TryGetProperty("limit", out var lm) && lm.ValueKind == JsonValueKind.Number)
+                    limit = Math.Clamp(lm.GetInt32(), 1, 4000);
+                if (args.TryGetProperty("gapsTop", out var gt) && gt.ValueKind == JsonValueKind.Number)
+                    gapsTop = Math.Clamp(gt.GetInt32(), 0, 100);
+                if (args.TryGetProperty("gapThresholdUS", out var gth) && gth.ValueKind == JsonValueKind.Number)
+                    gapThresholdUS = Math.Clamp(gth.GetInt64(), 0, 100000000);
+            }
+            var err = LoadTraceFrames(fileArg, out var file, out var loaded, out var warn);
+            if (err != null)
+                return err;
+            var frame = PickTraceFrame(loaded, indexSel, frameSel, out var frameIdx, out err);
+            if (frame == null)
+                return err;
+            long frameBase = frame.StartTimeMicroSecond - frame.TraceBaseUS;
+            long cpuFrameUS = frame.DurationMicroSecond;
+
+            var lanes = new List<FTraceLane>();
+            CollectTraceLanes(frame, TTrace.ETraceChannel.Gpu, lanes);
+            var all = new List<FTraceGpuEvt>();
+            int rawCount = 0;
+            for (int li = 0; li < lanes.Count; li++)
+            {
+                var lane = lanes[li];
+                int n = lane.Count;
+                var events = lane.Events;
+                var valid = new bool[n];
+                for (int k = 0; k < n; k++)
+                {
+                    ref var ev = ref events[k];
+                    valid[k] = ev.NameId >= 0 && ev.DurUS >= 0;
+                }
+                for (int k = 0; k < n; k++)
+                {
+                    if (valid[k] == false) continue;
+                    ref var ev = ref events[k];
+                    int d = 0, p = ev.ParentId, guard = 0;
+                    while (p >= 0 && p < k && guard < 64)
+                    {
+                        if (valid[p]) d++;
+                        p = events[p].ParentId;
+                        guard++;
+                    }
+                    long st = ev.StartUS - frameBase;
+                    all.Add(new FTraceGpuEvt { Name = TTrace.TtTraceNameTable.GetName(ev.NameId), StartUS = st, DurUS = ev.DurUS, Depth = d });
+                }
+                rawCount += n;
+            }
+            all.Sort((a, b) =>
+            {
+                int c = a.StartUS.CompareTo(b.StartUS);
+                if (c != 0) return c;
+                return b.DurUS.CompareTo(a.DurUS);
+            });
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("file: " + file);
+            if (warn != null)
+                sb.AppendLine("partial: " + warn);
+            sb.AppendLine($"frame {frame.FrameIndex} [idx {frameIdx}/{loaded.Count - 1}]  cpuFrame={cpuFrameUS / 1000.0:0.000} ms  mode={mode}" +
+                (string.IsNullOrEmpty(nameFilter) ? "" : $"  filter~\"{nameFilter}\""));
+            sb.AppendLine();
+            if (all.Count == 0)
+            {
+                sb.AppendLine($"no GPU events (lanes={lanes.Count}, raw={rawCount}, all invalid or unfinished)");
+                return sb.ToString();
+            }
+
+            long firstUS = all[0].StartUS;
+            long lastUS = long.MinValue;
+            long sumDurUS = 0;
+            var gaps = new List<FGpuGap>();
+            if (firstUS > 0)
+                gaps.Add(new FGpuGap { StartUS = 0, DurUS = firstUS, Prev = "(frame start)", Next = all[0].Name });
+            long coverEnd = all[0].StartUS + all[0].DurUS;
+            string coverName = all[0].Name;
+            long busyUS = 0;
+            long bs = all[0].StartUS, be = coverEnd;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var g = all[i];
+                long st = g.StartUS;
+                long en = st + g.DurUS;
+                sumDurUS += g.DurUS;
+                if (en > lastUS) lastUS = en;
+                if (i > 0)
+                {
+                    if (st > be) { busyUS += be - bs; bs = st; be = en; }
+                    else if (en > be) be = en;
+                    if (st > coverEnd)
+                    {
+                        gaps.Add(new FGpuGap { StartUS = coverEnd, DurUS = st - coverEnd, Prev = coverName, Next = g.Name });
+                        coverEnd = en;
+                        coverName = g.Name;
+                    }
+                    else if (en > coverEnd)
+                    {
+                        coverEnd = en;
+                        coverName = g.Name;
+                    }
+                }
+            }
+            busyUS += be - bs;
+            long spanUS = lastUS - firstUS;
+            long windowEnd = cpuFrameUS > coverEnd ? cpuFrameUS : coverEnd;
+            if (coverEnd < windowEnd)
+                gaps.Add(new FGpuGap { StartUS = coverEnd, DurUS = windowEnd - coverEnd, Prev = coverName, Next = "(frame end)" });
+            gaps.Sort((a, b) => b.DurUS.CompareTo(a.DurUS));
+
+            int maxDepth = 0;
+            for (int i = 0; i < all.Count; i++)
+                if (all[i].Depth > maxDepth) maxDepth = all[i].Depth;
+            long overlapUS = sumDurUS - busyUS;
+
+            sb.AppendLine($"gpu: events={all.Count}  busy={busyUS / 1000.0:0.000} ms ({(cpuFrameUS > 0 ? 100.0 * busyUS / cpuFrameUS : 0):0.0}% of cpuFrame)  span={spanUS / 1000.0:0.000} ms  first=+{firstUS / 1000.0:0.000}  last=+{lastUS / 1000.0:0.000}");
+            sb.AppendLine($"     sumPasses={sumDurUS / 1000.0:0.000} ms  overlap={overlapUS / 1000.0:0.000} ms  gapsInSpan={(spanUS - busyUS) / 1000.0:0.000} ms  maxDepth={maxDepth}  lanes={lanes.Count}");
+            if (overlapUS > 0)
+                sb.AppendLine("     note: overlap > 0 means passes overlap in time (nested/async queues or patched timestamps)");
+            if (coverEnd > cpuFrameUS && cpuFrameUS > 0)
+                sb.AppendLine($"     note: gpu work extends {(coverEnd - cpuFrameUS) / 1000.0:0.000} ms past cpu frame end");
+            sb.AppendLine();
+
+            if (gapsTop > 0)
+            {
+                sb.AppendLine($"--- top gaps (>= {gapThresholdUS / 1000.0:0.000} ms, top {gapsTop}) ---");
+                int shownG = 0;
+                for (int i = 0; i < gaps.Count && shownG < gapsTop; i++)
+                {
+                    var g = gaps[i];
+                    if (g.DurUS < gapThresholdUS)
+                        break;
+                    sb.AppendLine($"  at +{g.StartUS / 1000.0,9:0.000} ms  dur {g.DurUS / 1000.0,8:0.000} ms  {g.Prev}  ->  {g.Next}");
+                    shownG++;
+                }
+                if (shownG == 0)
+                    sb.AppendLine("  (none)");
+                sb.AppendLine();
+            }
+
+            if (mode == "agg" || mode == "both")
+            {
+                var agg = new Dictionary<string, FTraceAggRow>();
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var g = all[i];
+                    if (g.DurUS < minDurUS) continue;
+                    if (string.IsNullOrEmpty(nameFilter) == false && g.Name.IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    FTraceAggRow row;
+                    if (agg.TryGetValue(g.Name, out row) == false)
+                        row = new FTraceAggRow { Name = g.Name, FirstStartUS = g.StartUS, MinUS = long.MaxValue };
+                    row.Count++;
+                    row.TotalUS += g.DurUS;
+                    if (g.DurUS > row.MaxUS) row.MaxUS = g.DurUS;
+                    if (g.DurUS < row.MinUS) row.MinUS = g.DurUS;
+                    if (g.StartUS < row.FirstStartUS) row.FirstStartUS = g.StartUS;
+                    agg[g.Name] = row;
+                }
+                var rows = new List<FTraceAggRow>(agg.Values);
+                rows.Sort((a, b) => b.TotalUS.CompareTo(a.TotalUS));
+                sb.AppendLine($"--- passes by name: shown={Math.Min(top, rows.Count)}/{rows.Count}  sorted by total  minDur={minDurUS / 1000.0:0.000} ms ---");
+                sb.AppendLine("     total(ms)  %busy   avg(ms)  max(ms)  min(ms)  count  first(ms)  name");
+                int shown = Math.Min(top, rows.Count);
+                for (int i = 0; i < shown; i++)
+                {
+                    var r = rows[i];
+                    double pct = busyUS > 0 ? 100.0 * r.TotalUS / busyUS : 0;
+                    sb.AppendLine($"  {r.TotalUS / 1000.0,11:0.000} {pct,6:0.0}% {r.TotalUS / r.Count / 1000.0,8:0.000} {r.MaxUS / 1000.0,8:0.000} {r.MinUS / 1000.0,8:0.000} {r.Count,6} {r.FirstStartUS / 1000.0,10:0.000}  {r.Name}");
+                }
+                if (rows.Count > shown)
+                    sb.AppendLine($"  ... {rows.Count - shown} more names truncated (raise top)");
+                sb.AppendLine();
+            }
+
+            if (mode == "timeline" || mode == "both")
+            {
+                var rows = new List<FTraceGpuEvt>(all.Count);
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var g = all[i];
+                    if (g.DurUS < minDurUS) continue;
+                    if (string.IsNullOrEmpty(nameFilter) == false && g.Name.IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    rows.Add(g);
+                }
+                sb.AppendLine($"--- timeline: rows={rows.Count} (limit={limit}) ---");
+                long prevEnd = 0;
+                int shown = Math.Min(rows.Count, limit);
+                for (int i = 0; i < shown; i++)
+                {
+                    var g = rows[i];
+                    long gap = g.StartUS - prevEnd;
+                    long en = g.StartUS + g.DurUS;
+                    if (en > prevEnd) prevEnd = en;
+                    string indent = new string(' ', Math.Min(g.Depth, 32) * 2);
+                    sb.AppendLine($"  +{g.StartUS / 1000.0,10:0.000} ms  dur {g.DurUS / 1000.0,8:0.000} ms  gap {gap / 1000.0,9:0.000} ms  {indent}{g.Name}");
+                }
+                if (rows.Count > shown)
+                    sb.AppendLine($"  ... {rows.Count - shown} more rows truncated (raise limit)");
+            }
+            return sb.ToString();
+        }
+
+        struct FTraceAggTotal
+        {
+            public string Name;
+            public long Count;
+            public long TotalUS;
+            public long SelfTotalUS;
+            public long MaxUS;
+            public long MinUS;
+            public long SelfMaxUS;
+            public long MaxFrameUS;
+            public int MaxFrameIdx;
+        }
+
+        /// <summary>
+        /// 跨帧聚合: 对指定帧范围按名字汇总 GPU pass / CPU scope 的总耗时、每帧平均、单次最大、
+        /// 最差帧及其帧号。用于把 render_perf_report 的 EMA 拆成"哪几帧峰值、平均每帧到底多少"。
+        /// 参数: file(可选), channel=gpu|cpu|all, from(默认 0, 负数为从尾倒数),
+        /// count(默认 0=全部), lane(CPU 泳道名子串), filter(名字子串), top, minTotalUS。
+        /// </summary>
+        static string ToolTraceAggregate(JsonElement args)
+        {
+            string fileArg = null;
+            string channel = "all";
+            int from = 0;
+            int count = 0;
+            string laneFilter = null, nameFilter = null;
+            int top = 30;
+            long minTotalUS = 0;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("file", out var f) && f.ValueKind == JsonValueKind.String)
+                    fileArg = f.GetString();
+                if (args.TryGetProperty("channel", out var ch) && ch.ValueKind == JsonValueKind.String)
+                    channel = (ch.GetString() ?? "all").Trim().ToLowerInvariant();
+                if (args.TryGetProperty("from", out var fr) && fr.ValueKind == JsonValueKind.Number)
+                    from = fr.GetInt32();
+                if (args.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number)
+                    count = Math.Clamp(c.GetInt32(), 0, 100000);
+                if (args.TryGetProperty("lane", out var l) && l.ValueKind == JsonValueKind.String)
+                    laneFilter = l.GetString();
+                if (args.TryGetProperty("filter", out var fl) && fl.ValueKind == JsonValueKind.String)
+                    nameFilter = fl.GetString();
+                if (args.TryGetProperty("top", out var tp) && tp.ValueKind == JsonValueKind.Number)
+                    top = Math.Clamp(tp.GetInt32(), 1, 500);
+                if (args.TryGetProperty("minTotalUS", out var mt) && mt.ValueKind == JsonValueKind.Number)
+                    minTotalUS = Math.Clamp(mt.GetInt64(), 0, 100000000);
+            }
+            bool wantGpu = channel == "all" || channel == "gpu";
+            bool wantCpu = channel == "all" || channel == "cpu";
+            if (wantGpu == false && wantCpu == false)
+                return $"unknown channel \"{channel}\", use gpu|cpu|all";
+            var err = LoadTraceFrames(fileArg, out var file, out var loaded, out var warn);
+            if (err != null)
+                return err;
+            int start = from < 0 ? Math.Max(0, loaded.Count + from) : from;
+            if (start >= loaded.Count)
+                return $"from={from} out of range, file has {loaded.Count} frames";
+            int end = count > 0 ? Math.Min(loaded.Count, start + count) : loaded.Count;
+            int frameCount = end - start;
+
+            var gpuAgg = new Dictionary<string, FTraceAggTotal>();
+            var cpuAgg = new Dictionary<string, FTraceAggTotal>();
+            var lanes = new List<FTraceLane>();
+            for (int fi = start; fi < end; fi++)
+            {
+                var frame = loaded[fi];
+                long frameBase = frame.StartTimeMicroSecond - frame.TraceBaseUS;
+                if (wantGpu)
+                {
+                    CollectTraceLanes(frame, TTrace.ETraceChannel.Gpu, lanes);
+                    var perFrame = new Dictionary<string, long>();
+                    for (int li = 0; li < lanes.Count; li++)
+                    {
+                        var lane = lanes[li];
+                        for (int k = 0; k < lane.Count; k++)
+                        {
+                            ref var ev = ref lane.Events[k];
+                            if (ev.NameId < 0 || ev.DurUS < 0) continue;
+                            string nm = TTrace.TtTraceNameTable.GetName(ev.NameId);
+                            if (string.IsNullOrEmpty(nameFilter) == false && nm.IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            FTraceAggTotal row;
+                            if (gpuAgg.TryGetValue(nm, out row) == false)
+                                row = new FTraceAggTotal { Name = nm, MinUS = long.MaxValue };
+                            row.Count++;
+                            row.TotalUS += ev.DurUS;
+                            row.SelfTotalUS += ev.DurUS;
+                            if (ev.DurUS > row.MaxUS) row.MaxUS = ev.DurUS;
+                            if (ev.DurUS < row.MinUS) row.MinUS = ev.DurUS;
+                            gpuAgg[nm] = row;
+                            long acc;
+                            perFrame.TryGetValue(nm, out acc);
+                            perFrame[nm] = acc + ev.DurUS;
+                        }
+                    }
+                    foreach (var kv in perFrame)
+                    {
+                        var row = gpuAgg[kv.Key];
+                        if (kv.Value > row.MaxFrameUS)
+                        {
+                            row.MaxFrameUS = kv.Value;
+                            row.MaxFrameIdx = frame.FrameIndex;
+                        }
+                        gpuAgg[kv.Key] = row;
+                    }
+                }
+                if (wantCpu)
+                {
+                    CollectTraceLanes(frame, TTrace.ETraceChannel.Cpu, lanes);
+                    var perFrame = new Dictionary<string, long>();
+                    for (int li = 0; li < lanes.Count; li++)
+                    {
+                        var lane = lanes[li];
+                        if (string.IsNullOrEmpty(laneFilter) == false && lane.Name.IndexOf(laneFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        int n = lane.Count;
+                        var events = lane.Events;
+                        var valid = new bool[n];
+                        var selfUS = new long[n];
+                        for (int k = 0; k < n; k++)
+                        {
+                            ref var ev = ref events[k];
+                            if (ev.NameId < 0 || ev.DurUS < 0) continue;
+                            valid[k] = true;
+                            selfUS[k] = ev.DurUS;
+                        }
+                        for (int k = 0; k < n; k++)
+                        {
+                            if (valid[k] == false) continue;
+                            ref var ev = ref events[k];
+                            int pid = ev.ParentId;
+                            if (pid >= 0 && pid < k && valid[pid])
+                                selfUS[pid] -= ev.DurUS;
+                        }
+                        for (int k = 0; k < n; k++)
+                        {
+                            if (valid[k] == false) continue;
+                            ref var ev = ref events[k];
+                            if (selfUS[k] < 0) selfUS[k] = 0;
+                            string nm = TTrace.TtTraceNameTable.GetName(ev.NameId);
+                            if (string.IsNullOrEmpty(nameFilter) == false && nm.IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            FTraceAggTotal row;
+                            if (cpuAgg.TryGetValue(nm, out row) == false)
+                                row = new FTraceAggTotal { Name = nm, MinUS = long.MaxValue };
+                            row.Count++;
+                            row.TotalUS += ev.DurUS;
+                            row.SelfTotalUS += selfUS[k];
+                            if (ev.DurUS > row.MaxUS) row.MaxUS = ev.DurUS;
+                            if (ev.DurUS < row.MinUS) row.MinUS = ev.DurUS;
+                            if (selfUS[k] > row.SelfMaxUS) row.SelfMaxUS = selfUS[k];
+                            cpuAgg[nm] = row;
+                            long acc;
+                            perFrame.TryGetValue(nm, out acc);
+                            perFrame[nm] = acc + selfUS[k];
+                        }
+                    }
+                    foreach (var kv in perFrame)
+                    {
+                        var row = cpuAgg[kv.Key];
+                        if (kv.Value > row.MaxFrameUS)
+                        {
+                            row.MaxFrameUS = kv.Value;
+                            row.MaxFrameIdx = frame.FrameIndex;
+                        }
+                        cpuAgg[kv.Key] = row;
+                    }
+                }
+            }
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("file: " + file);
+            if (warn != null)
+                sb.AppendLine("partial: " + warn);
+            sb.AppendLine($"frames [{start}..{end - 1}] of {loaded.Count} ({frameCount} frames)  channel={channel}" +
+                (string.IsNullOrEmpty(laneFilter) ? "" : $"  lane~\"{laneFilter}\"") +
+                (string.IsNullOrEmpty(nameFilter) ? "" : $"  filter~\"{nameFilter}\""));
+            sb.AppendLine();
+
+            if (wantGpu)
+            {
+                var rows = new List<FTraceAggTotal>();
+                foreach (var kv in gpuAgg)
+                {
+                    if (kv.Value.TotalUS < minTotalUS) continue;
+                    rows.Add(kv.Value);
+                }
+                rows.Sort((a, b) => b.TotalUS.CompareTo(a.TotalUS));
+                sb.AppendLine($"=== GPU passes by name: shown={Math.Min(top, rows.Count)}/{rows.Count}  sorted by total ===");
+                sb.AppendLine("      total(ms) avg/frame  maxFrame(idx)    maxEv    minEv   count cnt/frame  name");
+                int shown = Math.Min(top, rows.Count);
+                for (int i = 0; i < shown; i++)
+                {
+                    var r = rows[i];
+                    sb.AppendLine($"  {r.TotalUS / 1000.0,12:0.000} {r.TotalUS / 1000.0 / frameCount,9:0.000} {r.MaxFrameUS / 1000.0,10:0.000}({r.MaxFrameIdx,-5}) {r.MaxUS / 1000.0,8:0.000} {r.MinUS / 1000.0,8:0.000} {r.Count,7} {r.Count / (double)frameCount,8:0.00}  {r.Name}");
+                }
+                if (rows.Count > shown)
+                    sb.AppendLine($"  ... {rows.Count - shown} more names truncated (raise top)");
+                sb.AppendLine();
+            }
+
+            if (wantCpu)
+            {
+                var rows = new List<FTraceAggTotal>();
+                foreach (var kv in cpuAgg)
+                {
+                    if (kv.Value.SelfTotalUS < minTotalUS) continue;
+                    rows.Add(kv.Value);
+                }
+                rows.Sort((a, b) => b.SelfTotalUS.CompareTo(a.SelfTotalUS));
+                sb.AppendLine($"=== CPU scopes by name: shown={Math.Min(top, rows.Count)}/{rows.Count}  sorted by self(exclusive) ===");
+                sb.AppendLine("    selfTotal  self/frm  selfMaxEv  inclTotal  incl/frm  inclMaxEv  maxFrameSelf(idx)   count cnt/frame  name");
+                int shown = Math.Min(top, rows.Count);
+                for (int i = 0; i < shown; i++)
+                {
+                    var r = rows[i];
+                    sb.AppendLine($"  {r.SelfTotalUS / 1000.0,11:0.000} {r.SelfTotalUS / 1000.0 / frameCount,8:0.000} {r.SelfMaxUS / 1000.0,9:0.000} {r.TotalUS / 1000.0,11:0.000} {r.TotalUS / 1000.0 / frameCount,8:0.000} {r.MaxUS / 1000.0,9:0.000} {r.MaxFrameUS / 1000.0,10:0.000}({r.MaxFrameIdx,-5}) {r.Count,7} {r.Count / (double)frameCount,8:0.00}  {r.Name}");
+                }
+                if (rows.Count > shown)
+                    sb.AppendLine($"  ... {rows.Count - shown} more names truncated (raise top)");
             }
             return sb.ToString();
         }
@@ -1224,8 +2281,30 @@ namespace EngineNS.Editor
         /// 读写 RenderPolicy 里某个 RenderGraphNode 的属性 (CloudRenderScale / OutputScaleFactor / Enable …)。
         /// 作用: 在同一次运行里换参数再量 GPU 耗时, 不用每轮都重编。value 不给就只读。
         /// node 传 "*" 时列出所有节点类型与 Enable, 用来找准确的类型名子串。
-        /// args: node(节点类型短名子串, 如 "ReSTIRGI"), prop(属性名), value(可选), scene(可选)
+        /// node 传 "@policy" 时读写 policy 自身的属性 (EnableSSR / EnableGI / EnableAO / EnableDecal …)。
+        /// args: node(节点类型短名子串 / "@policy", 如 "ReSTIRGI"), prop(属性名), value(可选), scene(可选)
         /// </summary>
+        static bool TryConvertPolicyPropValue(JsonElement value, Type pt, out object newValue, out string error)
+        {
+            error = null;
+            newValue = null;
+            try
+            {
+                if (pt == typeof(float)) newValue = (float)value.GetDouble();
+                else if (pt == typeof(double)) newValue = value.GetDouble();
+                else if (pt == typeof(int)) newValue = value.GetInt32();
+                else if (pt == typeof(bool)) newValue = value.GetBoolean();
+                else if (pt == typeof(string)) newValue = value.GetString();
+                else if (pt.IsEnum) newValue = Enum.Parse(pt, value.GetString(), true);
+                else newValue = Convert.ChangeType(value.GetRawText(), pt);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
         static string ToolPolicyNodeProp(JsonElement args)
         {
             string nodeFilter = null, propName = null, sceneName = null;
@@ -1255,11 +2334,22 @@ namespace EngineNS.Editor
             var err = RunOnMainAndWait(() =>
             {
                 var policy = FindRenderPolicy(sceneName, out var owner);
-                if (policy == null) { result = "no render policy (no scene editor / asset editor with RenderPolicy)"; return; }
+                if (policy == null && TtEngine.Instance.GameInstance != null)
+                {
+                    // PIE 渲染策略挂在 GameInstance.WorldViewportSlate 上, 不在 AssetEditorManager 里
+                    var pieVp = TtEngine.Instance.GameInstance.WorldViewportSlate;
+                    if (pieVp?.RenderPolicy != null)
+                    {
+                        policy = pieVp.RenderPolicy;
+                        owner = $"PIE:{pieVp.Title}";
+                    }
+                }
+                if (policy == null) { result = "no render policy (no scene editor / asset editor / PIE with RenderPolicy)"; return; }
                 if (listOnly)
                 {
                     var sb = new System.Text.StringBuilder();
                     sb.Append($"policy = {owner}\n");
+                    sb.Append($"  features: Lights={policy.EnableLocalLights} AO={policy.EnableAO} GI={policy.EnableGI} Decal={policy.EnableDecal} SSR={policy.EnableSSR} Denoise={policy.EnableDenoise}\n");
                     foreach (var node in policy.GraphNodeList)
                     {
                         var type = node.GetType();
@@ -1268,6 +2358,30 @@ namespace EngineNS.Editor
                         sb.Append($"  {type.Name,-48} Enable={node.Enable,-5} IsUsed={node.IsUsed}\n");
                     }
                     result = sb.ToString();
+                    return;
+                }
+                if (string.Equals(nodeFilter, "@policy", StringComparison.OrdinalIgnoreCase))
+                {
+                    var pi = policy.GetType().GetProperty(propName,
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    if (pi == null || pi.CanRead == false)
+                    {
+                        result = $"policy has no readable property '{propName}'";
+                        return;
+                    }
+                    object oldValue = pi.GetValue(policy);
+                    if (hasValue == false || pi.CanWrite == false)
+                    {
+                        result = $"[{owner}] policy.{propName} = {oldValue}";
+                        return;
+                    }
+                    if (TryConvertPolicyPropValue(value, pi.PropertyType, out var newValue, out var convertErr) == false)
+                    {
+                        result = $"cannot convert value for policy.{propName}: {convertErr}";
+                        return;
+                    }
+                    pi.SetValue(policy, newValue);
+                    result = $"[{owner}] policy.{propName}: {oldValue} -> {pi.GetValue(policy)}";
                     return;
                 }
                 foreach (var node in policy.GraphNodeList)
@@ -1290,20 +2404,9 @@ namespace EngineNS.Editor
                     }
 
                     object newValue;
-                    try
+                    if (TryConvertPolicyPropValue(value, pi.PropertyType, out newValue, out var convertErr) == false)
                     {
-                        var pt = pi.PropertyType;
-                        if (pt == typeof(float)) newValue = (float)value.GetDouble();
-                        else if (pt == typeof(double)) newValue = value.GetDouble();
-                        else if (pt == typeof(int)) newValue = value.GetInt32();
-                        else if (pt == typeof(bool)) newValue = value.GetBoolean();
-                        else if (pt == typeof(string)) newValue = value.GetString();
-                        else if (pt.IsEnum) newValue = Enum.Parse(pt, value.GetString(), true);
-                        else newValue = Convert.ChangeType(value.GetRawText(), pt);
-                    }
-                    catch (Exception ex)
-                    {
-                        result = $"cannot convert value for {type.Name}.{propName}: {ex.Message}";
+                        result = $"cannot convert value for {type.Name}.{propName}: {convertErr}";
                         return;
                     }
                     pi.SetValue(node, newValue);
@@ -1315,9 +2418,126 @@ namespace EngineNS.Editor
             return err ?? result ?? "unknown";
         }
 
+        // ---------- pie ----------
+
+        static volatile int mPieOpState = 0; // 0=idle 1=running 2=done 3=failed
+        static string mPieOpError = null;
+
+        /// <summary>
+        /// 走和 PIE Controller 的 Play 按钮完全相同的链路启动 PIE:
+        /// 投到 Logic 线程设置 PlayMode=PlayerInEditor 并 await StartPlayInEditor,
+        /// 网络线程轮询状态标志等 BeginPlay 返回。
+        /// args: action(start|stop|status, 默认 start), macross(资产名, 省略用 Config.PlayGameName), ds(可选)
+        /// </summary>
+        static string ToolPie(JsonElement args)
+        {
+            string action = "start";
+            string macross = null;
+            bool startDS = false;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.String)
+                    action = (a.GetString() ?? "start").Trim().ToLowerInvariant();
+                if (args.TryGetProperty("macross", out var m) && m.ValueKind == JsonValueKind.String)
+                    macross = m.GetString();
+                if (string.IsNullOrEmpty(macross) && args.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String)
+                    macross = n.GetString();
+                if (args.TryGetProperty("ds", out var ds) && (ds.ValueKind == JsonValueKind.True || ds.ValueKind == JsonValueKind.False))
+                    startDS = ds.GetBoolean();
+            }
+            if (GetMainEditor() == null)
+                return "main editor application not ready";
+
+            if (action == "status")
+            {
+                var gi = TtEngine.Instance.GameInstance;
+                if (gi == null)
+                    return $"pie: not running playMode={TtEngine.Instance.PlayMode}";
+                return $"pie: running title={gi.WorldViewportSlate?.Title} playMode={TtEngine.Instance.PlayMode}";
+            }
+
+            if (action == "stop")
+            {
+                if (TtEngine.Instance.GameInstance == null)
+                    return $"pie: not running (playMode={TtEngine.Instance.PlayMode})";
+                var stopErr = RunOnMainAndWait(() => TtEngine.Instance.PIEModule.EndPlayInEditor(), 120000);
+                if (stopErr != null)
+                    return "pie stop failed: " + stopErr;
+                // 视口销毁/程序集卸载有些在后续帧完成, 稍等一下再报状态
+                var swStop = System.Diagnostics.Stopwatch.StartNew();
+                while (TtEngine.Instance.GameInstance != null && swStop.ElapsedMilliseconds < 30000)
+                    System.Threading.Thread.Sleep(50);
+                if (TtEngine.Instance.GameInstance != null)
+                    return $"pie: stop pending (GameInstance still alive) playMode={TtEngine.Instance.PlayMode}";
+                return $"pie: stopped playMode={TtEngine.Instance.PlayMode}";
+            }
+
+            if (action != "start")
+                return $"unknown action '{action}' (use start|stop|status)";
+
+            if (TtEngine.Instance.GameInstance != null)
+                return $"pie: already running title={TtEngine.Instance.GameInstance.WorldViewportSlate?.Title}";
+
+            RName target;
+            if (string.IsNullOrEmpty(macross))
+                target = TtEngine.Instance.Config.PlayGameName;
+            else if (macross.Contains(':'))
+                target = RName.ParseFrom(macross);
+            else
+                target = RName.GetRName(macross);
+            if (target == null || string.IsNullOrEmpty(target.Name))
+                return "pie: no macross (pass macross=xxx.macross:Game or set Config.PlayGameName)";
+
+            mPieOpError = null;
+            mPieOpState = 1;
+            TtEngine.Instance.EventPoster.RunOn(async (state) =>
+            {
+                try
+                {
+                    TtEngine.Instance.PlayMode = EPlayMode.PlayerInEditor;
+                    var ret = await TtEngine.Instance.PIEModule.StartPlayInEditor(TtEngine.Instance.GfxDevice.SlateApplication, target, startDS);
+                    if (ret == false)
+                    {
+                        TtEngine.Instance.PIEModule.EndPlayInEditor();
+                        TtEngine.Instance.PlayMode = EPlayMode.Editor;
+                        mPieOpError = $"StartPlayInEditor returned false: {target}";
+                        mPieOpState = 3;
+                    }
+                    else
+                    {
+                        mPieOpState = 2;
+                    }
+                    return ret;
+                }
+                catch (Exception ex)
+                {
+                    mPieOpError = ex.ToString();
+                    mPieOpState = 3;
+                    return false;
+                }
+            }, Thread.Async.EAsyncTarget.Logic);
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (mPieOpState == 1)
+            {
+                if (sw.ElapsedMilliseconds > 120000)
+                    return $"pie start timed out: {target}";
+                System.Threading.Thread.Sleep(50);
+            }
+            if (mPieOpState != 2)
+                return "pie start failed: " + (mPieOpError ?? "unknown");
+            // BeginPlay 返回后游戏视口挂到 Slate 还要一两帧
+            System.Threading.Thread.Sleep(500);
+            var game = TtEngine.Instance.GameInstance;
+            if (game == null)
+                return $"pie: start returned ok but GameInstance is null ({target})";
+            return $"pie: running {target} title={game.WorldViewportSlate?.Title} playMode={TtEngine.Instance.PlayMode}";
+        }
+
         public static void RegisterAndStartup()
         {
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("open_scene", ToolOpenScene);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("pie", ToolPie);
                         Bricks.AIGC.TtEngineMCPServer.RegisterTool("renderdoc_capture", ToolRenderDocCapture);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("goto_level", ToolGotoLevel);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("set_terrain_batch", ToolSetTerrainBatch);
@@ -1330,6 +2550,10 @@ namespace EngineNS.Editor
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_record", ToolTraceRecord);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_gpu_gaps", ToolTraceGpuGaps);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_events", ToolTraceEvents);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_frames", ToolTraceFrames);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_cpu", ToolTraceCpu);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_gpu", ToolTraceGpu);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_aggregate", ToolTraceAggregate);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("plugin_tool", ToolPluginTool);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("plugin_tools", ToolPluginTools);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("policy_node_prop", ToolPolicyNodeProp);

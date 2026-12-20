@@ -222,6 +222,23 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
         public TtUaView GetTemporalOutputUav() => mTemporalOutputUav;
         public TtSrView GetHistorySrvForRead() => mHistoryReadSrv;
 
+        // 降噪总开关在 policy 上 (EnableDenoise): 关掉时节点自己在 Tick 入口跳过, 输出用黑图占位。
+        // (与 ReSTIRGINode 的 EnableGI / SSRNode 的 EnableSSR 一样由节点内部判断, 不动 RenderGraph 的调度。)
+        TtAttachBuffer mFallbackBlack = new TtAttachBuffer();
+
+        public override void FrameBuild(TtRenderPolicy policy)
+        {
+            if (policy.EnableDenoise)
+                return;
+            // 跳过期间 history 不再推进, 恢复后第一帧必须屏蔽历史, 否则会采到旧的脏数据
+            mDisableHistoryNextFrame = true;
+            // 占位 buffer 必须带上本节点输出的 desc (格式/分辨率): 下游 Additive 的 BeforeTick 会读
+            // 输入的 BufferDesc.Format 来建自己的 GBuffers, 留空会建出 UNKNOWN 格式/0 尺寸纹理直接崩。
+            mFallbackBlack.BufferDesc = ResultPinOut.Attachement.BufferDesc;
+            this.ImportAttachment(ResultPinOut, mFallbackBlack);
+            mFallbackBlack.Srv = TtEngine.Instance.GfxDevice.TextureManager.BlackTextureSRV;
+        }
+
         public TtDenoiseNode()
         {
             Name = "DenoiseNode";
@@ -451,6 +468,8 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
 
         public override unsafe void Tick(TtWorld world, TtRenderPolicy policy, TtCommandList frameCmdList, bool bClear)
         {
+            if (policy.EnableDenoise == false)
+                return;
             if (mShading == null || mWidth == 0 || mHeight == 0)
                 return;
 

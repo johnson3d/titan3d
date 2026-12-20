@@ -87,6 +87,18 @@ def list_tools(port):
                     "properties": {"scene": {"type": "string"}},
                 },
             },
+            {
+                "name": "pie",
+                "description": "Control Play-In-Editor: action=start|stop|status, macross (e.g. 'survivor/survivorgame.macross:Game', default Config.PlayGameName), optional ds (bool)",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action": {"type": "string", "description": "start | stop | status (default start)"},
+                        "macross": {"type": "string", "description": "macross asset to run, e.g. survivor/survivorgame.macross:Game"},
+                        "ds": {"type": "boolean", "description": "start dedicated server"},
+                    },
+                },
+            },
         ]
     }
 

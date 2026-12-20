@@ -90,6 +90,16 @@ namespace EngineNS.Graphics.Pipeline
             get;
             set;
         } = true;
+        /// <summary>
+        /// 降噪总开关。关掉时 TtDenoiseNode 不 dispatch, 输出用黑图占位。
+        /// </summary>
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Feature")]
+        public bool EnableDenoise
+        {
+            get;
+            set;
+        } = true;
         [Rtti.Meta("")]
         [System.ComponentModel.Category("Feature")]
         public EShadowMode ShadowMode

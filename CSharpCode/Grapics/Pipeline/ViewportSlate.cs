@@ -595,7 +595,10 @@ namespace EngineNS.Graphics.Pipeline
             hud.ViewportSlate = null;
             mHUDStack.Pop();
 
-            TtEngine.Instance.UIManager.RemoveActivedUI(hud);
+            // Dispose 可能由 finalizer 在引擎/UIManager 已销毁后调用, 这里需要判空
+            var uiMgr = TtEngine.Instance?.UIManager;
+            if (uiMgr != null)
+                uiMgr.RemoveActivedUI(hud);
         }
         [Rtti.Meta("")]
         public void ClearHUDs()

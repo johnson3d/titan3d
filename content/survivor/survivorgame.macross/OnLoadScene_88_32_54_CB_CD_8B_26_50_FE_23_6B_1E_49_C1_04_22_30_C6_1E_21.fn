@@ -445,6 +445,7 @@
   </Nodes>
   <Linkers Type="System.Collections.Generic.List&lt;EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore,&gt;@Unknown" Count="32">
     <e_0 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="d6f86649-e412-495c-b5d4-bbb05c6b6893" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -454,6 +455,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_0>
     <e_1 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="aad6817b-a1a2-4cfe-ab94-b0191575df2d" />
         <OutNodeId Type="System.Guid@Unknown" Value="3cd56207-0d5f-4a7b-a557-28acef301f45" />
@@ -462,6 +464,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_1>
     <e_2 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="cf653346-1f89-4a97-bff6-c03811007587" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -470,6 +473,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_2>
     <e_3 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="105bbea1-4996-4e21-9e55-084adedf74e5" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -479,6 +483,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_3>
     <e_4 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="8cedac8f-7a7d-4130-9f16-5d530f8cf27f" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -488,6 +493,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_4>
     <e_5 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="da61f265-3374-4bbf-83bb-1f8d6886ae46" />
         <InPinName Type="System.String@Unknown" Value="obj" />
@@ -497,6 +503,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_5>
     <e_6 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="aad6817b-a1a2-4cfe-ab94-b0191575df2d" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -506,6 +513,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_6>
     <e_7 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="da61f265-3374-4bbf-83bb-1f8d6886ae46" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -515,6 +523,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_7>
     <e_8 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="c7476820-ca22-468c-9130-385d74588fdc" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -523,6 +532,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_8>
     <e_9 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="7e9b90c5-a7c2-44e9-a0a9-d7f5300c0111" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -531,6 +541,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_9>
     <e_10 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="1b6a75fa-95e5-4fbd-b26a-5ad74d2a3ccc" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -539,6 +550,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_10>
     <e_11 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="c7476820-ca22-468c-9130-385d74588fdc" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -548,6 +560,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_11>
     <e_12 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="059c1b1d-fbcb-4787-8629-7f7b723e6b29" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -556,6 +569,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_12>
     <e_13 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="059c1b1d-fbcb-4787-8629-7f7b723e6b29" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -565,6 +579,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_13>
     <e_14 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="059c1b1d-fbcb-4787-8629-7f7b723e6b29" />
         <InPinName Type="System.String@Unknown" Value="hud" />
@@ -574,6 +589,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_14>
     <e_15 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="0e9fdda0-e4af-48ab-add7-31c71a5b8b91" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -582,6 +598,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_15>
     <e_16 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="0e9fdda0-e4af-48ab-add7-31c71a5b8b91" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -591,6 +608,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_16>
     <e_17 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="0e9fdda0-e4af-48ab-add7-31c71a5b8b91" />
         <InPinName Type="System.String@Unknown" Value="scene" />
@@ -599,6 +617,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_17>
     <e_18 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="cfea7b7d-7780-4d3a-9f4f-b3a9cb35c2d4" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -607,6 +626,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_18>
     <e_19 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="aad6817b-a1a2-4cfe-ab94-b0191575df2d" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -615,6 +635,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_19>
     <e_20 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="d6f86649-e412-495c-b5d4-bbb05c6b6893" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -623,6 +644,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_20>
     <e_21 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="105bbea1-4996-4e21-9e55-084adedf74e5" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -631,6 +653,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_21>
     <e_22 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="8cedac8f-7a7d-4130-9f16-5d530f8cf27f" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -639,6 +662,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_22>
     <e_23 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="e59daefc-b634-4ff0-9e53-46bf09df4453" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -647,6 +671,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_23>
     <e_24 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="c3e8c200-94b8-4275-bdfa-a1229503df6c" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -655,6 +680,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_24>
     <e_25 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="c3e8c200-94b8-4275-bdfa-a1229503df6c" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -664,6 +690,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_25>
     <e_26 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="d6d9393c-7e44-4f95-8c44-e6f66d23783b" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -673,6 +700,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_26>
     <e_27 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="c3e8c200-94b8-4275-bdfa-a1229503df6c" />
         <OutNodeId Type="System.Guid@Unknown" Value="0e9fdda0-e4af-48ab-add7-31c71a5b8b91" />
@@ -681,6 +709,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_27>
     <e_28 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="e68f4dbd-501d-4a4a-96c4-a38e124a52a8" />
         <InPinName Type="System.String@Unknown" Value="Self" />
@@ -689,6 +718,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_28>
     <e_29 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="e68f4dbd-501d-4a4a-96c4-a38e124a52a8" />
         <InPinName Type="System.String@Unknown" Value="cc" />
@@ -697,6 +727,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_29>
     <e_30 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="e68f4dbd-501d-4a4a-96c4-a38e124a52a8" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />
@@ -706,6 +737,7 @@
       <ShowState Type="EngineNS.Bricks.NodeGraph.TtPinLinker.EShowState@EngineCore" Value="Normal" />
     </e_30>
     <e_31 Type="EngineNS.Bricks.NodeGraph.TtPinLinker@EngineCore">
+      <RoutePoints Type="System.Collections.Generic.List&lt;EngineNS.Vector2@EngineCore,&gt;@Unknown" Count="0" />
       <SaveData Type="EngineNS.Bricks.NodeGraph.TtPinLinker.TSaveData@EngineCore">
         <InNodeId Type="System.Guid@Unknown" Value="e59daefc-b634-4ff0-9e53-46bf09df4453" />
         <InPinName Type="System.String@Unknown" Value=" &gt;&gt;" />

@@ -367,11 +367,16 @@ namespace EngineNS.Graphics.Pipeline.Shader
         {
             var tmp = await TtEngine.Instance.GfxDevice.EffectManager.GetComputeEffect(CodeName,
                 MainName, NxRHI.EShaderType.SDT_ComputeShader, this, this.ShaderDefinitions, this.ShaderIncludeProvider);
+            if (tmp == null)
+                return false;
             if (targetPermutationId != tmp.PermutationId)
             {//为什么会出现这种情况呢，因为多次调用OnUpdatePermutation，因为时机不一样，根据this->PermutaitionId查询出来的tmp可能是之前请求的
                 Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Warning, $"ShadingEnv {CodeName} MainName={MainName} 请求的PermutationId={targetPermutationId} 与实际得到的PermutationId={tmp.PermutationId} 不匹配，可能是多次调用UpdatePermutation导致的时序问题");
             }
-            if (mCurrentEffect == null || mCurrentPermutationId == tmp.PermutationId)
+            // 按发起请求时的permutation判定: 只有本次请求仍是最新目标(mCurrentPermutationId == targetPermutationId)
+            // 才替换当前effect, 并发UpdatePermutation下迟到的旧请求结果直接丢弃;
+            // 旧写法用 mCurrentPermutationId == tmp.PermutationId 判定, tmp.PermutationId不正确时会永久锁定首个effect
+            if (mCurrentPermutationId == targetPermutationId)
                 mCurrentEffect = tmp;
             return true;
         }

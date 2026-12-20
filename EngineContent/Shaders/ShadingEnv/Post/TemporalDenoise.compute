@@ -63,10 +63,10 @@ void CS_Main(uint3 id : SV_DispatchThreadID)
     int2  pix = int2(id.xy);
     float2 uv = (float2(pix) + 0.5f) / float2(ScreenSize);
 
-    float4 currentColor = ColorInput.SampleLevel(Samp_PointClamp, uv, 0);
+    float4 currentColor = ColorInput.Load(int3(pix, 0));
     currentColor.rgb = ClampFirefly(currentColor.rgb);
 
-    float curDepth = DepthBuffer.SampleLevel(Samp_PointClamp, uv, 0).r;
+    float curDepth = DepthBuffer.Load(int3(pix, 0));
 
 #if USE_INVERSE_Z == 1
     bool validPixel = curDepth > 0.0f;
@@ -81,11 +81,11 @@ void CS_Main(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    float3 curNormal = DecodeNormalFromGBuffer(GBufferRT1.SampleLevel(Samp_PointClamp, uv, 0));
+    float3 curNormal = DecodeNormalFromGBuffer(GBufferRT1.Load(int3(pix, 0)));
 
     // -------- 计算重投影 UV --------
     // ReSTIR 与本节点共用同一个 motion 编码; DecodeMotionVector 在 DeferredCommon.cginc 中定义.
-    float2 motionRaw = MotionVector.SampleLevel(Samp_PointClamp, uv, 0).rg;
+    float2 motionRaw = MotionVector.Load(int3(pix, 0)).rg;
     float2 motion    = DecodeMotionVector(motionRaw);
     float2 prevUV    = uv - motion;
 

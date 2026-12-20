@@ -35,10 +35,22 @@ SamplerState Samp_PointClamp;
 VK_IMAGE(rgba16f)
 RWTexture2D<float4> DenoiseOutput;
 
-// 5x5 à-trous kernel 权重 (对称, 归一化)
-// h = [1/16, 1/4, 3/8, 1/4, 1/16]
-// kernel[i][j] = h[i] * h[j]
-static const float atrousKernel[3] = { 1.0f, 2.0f / 3.0f, 1.0f / 6.0f };
+// 3x3 à-trous kernel: 分离 1D 权重 h = [1, 2, 1] / 4 -> 2D 权重 1/2/4 (末尾统一归一化)
+// 配合 StepSize = 1,2,4,8 四次迭代, 支撑半径 ±15px (旧 5x5 为 ±30px).
+// 性能: 4K 全屏 (~8.07M px) 下本 pass 是带宽瓶颈. 旧 5x5 实现每像素每迭代取数
+//   Color 34 次 + Normal 25 次 + Depth 25 次 = 84 次 (24 tap + 独立 3x3 sigma 9 次 + center);
+//   现 3x3 把 sigma 直接由这 8 个 tap 的颜色算出, 所有取数改 Texture.Load (无 UV/sampler),
+//   每像素每迭代 9+9+9 = 27 次, 整条 spatial 链流量降约 68%.
+static const int2 TapOffsets[8] = {
+    int2(-1, -1), int2(0, -1), int2(1, -1),
+    int2(-1,  0),              int2(1,  0),
+    int2(-1,  1), int2(0,  1), int2(1,  1),
+};
+static const float TapKernel[8] = {
+    1.0f / 16.0f, 2.0f / 16.0f, 1.0f / 16.0f,
+    2.0f / 16.0f,               2.0f / 16.0f,
+    1.0f / 16.0f, 2.0f / 16.0f, 1.0f / 16.0f,
+};
 
 float LuminanceFromRGB(float3 color)
 {
@@ -56,36 +68,6 @@ float3 ClampFirefly(float3 color)
     return color;
 }
 
-// 估计中心像素的 3x3 邻域亮度标准差 (SVGF Eq.5 的简化版本).
-// 结果用作 SVGF 颜色权重分母里的 sigma_l: sigma 越大 -> 越愿意接受邻域差异 -> 越强降噪.
-// 这里用 3x3 而不是更大的窗口, 因为我们要捕捉的是"局部噪声水平"而不是"区域平均",
-// 太大窗口会把跨边缘的颜色差也算进 sigma, 反而误导.
-float EstimateLocalLuminanceStdDev(int2 centerPx)
-{
-    float sumLum = 0.0f;
-    float sumLum2 = 0.0f;
-    int count = 0;
-    [unroll]
-    for (int sy = -1; sy <= 1; ++sy)
-    {
-        [unroll]
-        for (int sx = -1; sx <= 1; ++sx)
-        {
-            int2 p = clamp(centerPx + int2(sx, sy), int2(0, 0), int2(ScreenSize) - 1);
-            float3 c = ColorInput.Load(int3(p, 0)).rgb;
-            c = ClampFirefly(c);
-            float l = LuminanceFromRGB(c);
-            sumLum += l;
-            sumLum2 += l * l;
-            count += 1;
-        }
-    }
-    float invN = 1.0f / float(count);
-    float mean = sumLum * invN;
-    float var = max(sumLum2 * invN - mean * mean, 0.0f);
-    return sqrt(var);
-}
-
 [numthreads(DispatchX, DispatchY, DispatchZ)]
 void CS_Main(uint3 id : SV_DispatchThreadID)
 {
@@ -93,12 +75,12 @@ void CS_Main(uint3 id : SV_DispatchThreadID)
         return;
 
     int2 centerPx = int2(id.xy);
-    float2 uv = (float2(centerPx) + 0.5f) / float2(ScreenSize);
+    int2 maxPx = int2(ScreenSize) - 1;
 
-    float4 centerColor = ColorInput.SampleLevel(Samp_PointClamp, uv, 0);
+    float4 centerColor = ColorInput.Load(int3(centerPx, 0));
     centerColor.rgb = ClampFirefly(centerColor.rgb);
-    float3 centerNormal = DecodeNormalFromGBuffer(GBufferRT1.SampleLevel(Samp_PointClamp, uv, 0));
-    float  centerDepth = DepthBuffer.SampleLevel(Samp_PointClamp, uv, 0).r;
+    float3 centerNormal = DecodeNormalFromGBuffer(GBufferRT1.Load(int3(centerPx, 0)));
+    float  centerDepth = DepthBuffer.Load(int3(centerPx, 0));
     float  centerLum = LuminanceFromRGB(centerColor.rgb);
 
     // 天空/远平面像素直接输出原值
@@ -109,66 +91,57 @@ void CS_Main(uint3 id : SV_DispatchThreadID)
 #endif
     if (!validPixel)
     {
-        DenoiseOutput[id.xy] = centerColor;
+        DenoiseOutput[centerPx] = centerColor;
         return;
     }
 
-    // 局部亮度方差 -> 颜色权重分母里的 sigma_l (SVGF Eq.5 简化版).
-    // 加 0.01 防止平坦区域 sigma=0 让分母爆炸.
-    float sigmaL = EstimateLocalLuminanceStdDev(centerPx) + 0.01f;
-
-    float4 colorSum = centerColor * atrousKernel[0] * atrousKernel[0];
-    float weightSum = atrousKernel[0] * atrousKernel[0];
-
+    // ---- pass 1: 取 8 个邻域 tap, 同时累计 3x3 邻域亮度方差 (SVGF Eq.5 的 sigma_l) ----
+    // 用 half4 存原始取数结果以压低寄存器占用 (源纹理本身是 16F).
+    half4  tapColor[8];
+    half4  tapRt1[8];
+    float  tapDepth[8];
+    float  lumSum  = centerLum;
+    float  lumSum2 = centerLum * centerLum;
     [unroll]
-    for (int dy = -2; dy <= 2; ++dy)
+    for (int t = 0; t < 8; ++t)
     {
-        [unroll]
-        for (int dx = -2; dx <= 2; ++dx)
-        {
-            if (dx == 0 && dy == 0)
-                continue;
+        int2 p = clamp(centerPx + TapOffsets[t] * StepSize, int2(0, 0), maxPx);
+        float4 c = ColorInput.Load(int3(p, 0));
+        c.rgb = ClampFirefly(c.rgb);
+        tapColor[t] = (half4)c;
+        tapRt1[t]   = (half4)GBufferRT1.Load(int3(p, 0));
+        tapDepth[t] = DepthBuffer.Load(int3(p, 0));
+        float l = LuminanceFromRGB(c.rgb);
+        lumSum  += l;
+        lumSum2 += l * l;
+    }
+    float meanLum = lumSum * (1.0f / 9.0f);
+    float sigmaL = sqrt(max(lumSum2 * (1.0f / 9.0f) - meanLum * meanLum, 0.0f)) + 0.01f;
 
-            int2 offset = int2(dx, dy) * StepSize;
-            int2 samplePos = centerPx + offset;
+    // ---- pass 2: 权重累加 (kernel 权重 1/2/4, 最后统一归一化) ----
+    float3 colorSum = centerColor.rgb * 4.0f;
+    float  weightSum = 4.0f;
+    float  depthScale = max(PhiDepth * abs(float(StepSize)), 1e-6f);
+    [unroll]
+    for (int t = 0; t < 8; ++t)
+    {
+        float3 sampleColor = float3(tapColor[t].rgb);
+        float  sampleLum = LuminanceFromRGB(sampleColor);
+        float  lumDiff = abs(centerLum - sampleLum);
+        float  colorW = exp(-(lumDiff * lumDiff) / (PhiColor * sigmaL + 1e-6f));
 
-            if (any(samplePos < int2(0, 0)) || any(samplePos >= int2(ScreenSize)))
-                continue;
+        float3 sampleNormal = DecodeNormalFromGBuffer(tapRt1[t]);
+        float  normalDot = max(dot(centerNormal, sampleNormal), 0.0f);
+        float  normalW = pow(normalDot, PhiNormal);
 
-            float2 sampleUV = (float2(samplePos) + 0.5f) / float2(ScreenSize);
+        float  depthDiff = abs(centerDepth - tapDepth[t]);
+        float  depthW = exp(-depthDiff / depthScale);
 
-            float4 sampleColor = ColorInput.SampleLevel(Samp_PointClamp, sampleUV, 0);
-            sampleColor.rgb = ClampFirefly(sampleColor.rgb);
-            float3 sampleNormal = DecodeNormalFromGBuffer(GBufferRT1.SampleLevel(Samp_PointClamp, sampleUV, 0));
-            float  sampleDepth = DepthBuffer.SampleLevel(Samp_PointClamp, sampleUV, 0).r;
-
-            // à-trous kernel 空间权重
-            float kernelW = atrousKernel[abs(dx)] * atrousKernel[abs(dy)];
-
-            // SVGF 颜色权重: 用平方差 / (PhiColor * sigma_l + eps).
-            // - 噪点区 sigma_l 大 -> 分母大 -> 颜色差异被淡化 -> 邻域权重高 -> 强降噪
-            // - 边缘 sigma_l 小 -> 分母小 -> 颜色差异被放大 -> 邻域权重低 -> 保边
-            // PhiColor 现在的语义是 "sigma 缩放系数" (默认 1.0). 想更激进降噪可调到 2~4.
-            float sampleLum = LuminanceFromRGB(sampleColor.rgb);
-            float lumDiff = abs(centerLum - sampleLum);
-            float colorW = exp(-(lumDiff * lumDiff) / (PhiColor * sigmaL + 1e-6f));
-
-            // 法线相似性权重 (与之前相同)
-            float normalDot = max(dot(centerNormal, sampleNormal), 0.0f);
-            float normalW = pow(normalDot, PhiNormal);
-
-            // 深度相似性权重 (与之前相同)
-            float depthDiff = abs(centerDepth - sampleDepth);
-            float depthW = exp(-depthDiff / max(PhiDepth * abs(float(StepSize)), 1e-6f));
-
-            float weight = kernelW * colorW * normalW * depthW;
-
-            colorSum += sampleColor * weight;
-            weightSum += weight;
-        }
+        float  weight = TapKernel[t] * colorW * normalW * depthW;
+        colorSum  += sampleColor * weight;
+        weightSum += weight;
     }
 
-    float4 result = colorSum / max(weightSum, 1e-6f);
-    result.a = centerColor.a;
-    DenoiseOutput[id.xy] = result;
+    float3 result = colorSum / max(weightSum, 1e-6f);
+    DenoiseOutput[centerPx] = float4(result, centerColor.a);
 }

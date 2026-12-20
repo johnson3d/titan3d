@@ -91,6 +91,7 @@ namespace EngineNS.NxRHI
                 return null;
             // Read the effect file to get the shader RhiDataHash
             Hash160 shaderHash;
+            Graphics.Pipeline.Shader.TtShadingEnv.FPermutationId permutationId = default;
             using (var xnd = IO.TtXndHolder.LoadXnd(file))
             {
                 if (xnd == null)
@@ -102,7 +103,6 @@ namespace EngineNS.NxRHI
                 {
                     RName shaderName;
                     ar.Read(out shaderName);
-                    Graphics.Pipeline.Shader.TtShadingEnv.FPermutationId permutationId;
                     ar.Read(out permutationId);
                     Hash160 effectHash;
                     ar.Read(out effectHash);
@@ -115,6 +115,9 @@ namespace EngineNS.NxRHI
             var desc = Editor.ShaderCompiler.TtHLSLCompiler.LoadShaderFromCache(shaderHash, EShaderType.SDT_ComputeShader);
             if (desc == null)
                 return null;
+            // 缓存中的shader二进制只保存原生desc, 托管侧的PermutationId需要从.compute的Desc回填,
+            // 否则CreateShader拿到的PermutationId恒为0, 下游按Permutation对比时会误判变体不匹配
+            desc.PermutationId = permutationId;
             var csShader = TtEngine.Instance.GfxDevice.RenderContext.CreateShader(desc);
             if (csShader == null)
                 return null;
