@@ -80,13 +80,29 @@ namespace EngineNS.Animation.SceneNode
         TtLocalSpaceRuntimePose mAnimatedPose = null;
         public override bool OnTickLogic(TtNodeTickParameters args)
         {
-            Player.RootMotionMode = mRootMotionMode;
-            Player.Update(args.World.DeltaTimeSecond);
-            Player.Evaluate();
-            TtRuntimePoseUtility.CopyPose(ref mAnimatedPose, Player.OutPose);
-            if (Player.OutPose != null)
-                mRootMotionAccumulator.Submit(Player.OutPose.RootMotion);
-            return true;
+            var audio = TtEngine.Instance?.AudioModule?.AudioManager;
+            bool pushedAudio = false;
+            if (audio != null)
+            {
+                var pos = Location;
+                audio.PushNotifySource(new Vector3((float)pos.X, (float)pos.Y, (float)pos.Z), new Vector3(0, 0, 1), new Vector3(0, 1, 0));
+                pushedAudio = true;
+            }
+            try
+            {
+                Player.RootMotionMode = mRootMotionMode;
+                Player.Update(args.World.DeltaTimeSecond);
+                Player.Evaluate();
+                TtRuntimePoseUtility.CopyPose(ref mAnimatedPose, Player.OutPose);
+                if (Player.OutPose != null)
+                    mRootMotionAccumulator.Submit(Player.OutPose.RootMotion);
+                return true;
+            }
+            finally
+            {
+                if (pushedAudio)
+                    audio.PopNotifySource();
+            }
         }
 
         public static async Thread.Async.TtTask<TtSkeletonAnimPlayNode> AddSkeletonAnimPlayNode(GamePlay.TtWorld world, TtNode parent, TtNodeData data, EBoundVolumeType bvType, Type placementType)
@@ -176,13 +192,29 @@ namespace EngineNS.Animation.SceneNode
         }
         public override bool OnTickLogic(TtNodeTickParameters args)
         {
-            Player.Update(args.World.DeltaTimeSecond);
-            Player.Evaluate();
-            if (Player.OutPose == null)
+            var audio = TtEngine.Instance?.AudioModule?.AudioManager;
+            bool pushedAudio = false;
+            if (audio != null)
+            {
+                var pos = Location;
+                audio.PushNotifySource(new Vector3((float)pos.X, (float)pos.Y, (float)pos.Z), new Vector3(0, 0, 1), new Vector3(0, 1, 0));
+                pushedAudio = true;
+            }
+            try
+            {
+                Player.Update(args.World.DeltaTimeSecond);
+                Player.Evaluate();
+                if (Player.OutPose == null)
+                    return true;
+                TtRuntimePoseUtility.CopyPose(ref mAnimatedPose, Player.OutPose);
+                mRootMotionAccumulator.Submit(Player.OutPose.RootMotion);
                 return true;
-            TtRuntimePoseUtility.CopyPose(ref mAnimatedPose, Player.OutPose);
-            mRootMotionAccumulator.Submit(Player.OutPose.RootMotion);
-            return true;
+            }
+            finally
+            {
+                if (pushedAudio)
+                    audio.PopNotifySource();
+            }
         }
 
         public static async System.Threading.Tasks.Task<TtAnimStateMachinePlayNode> Add(GamePlay.TtWorld world, TtNode parent, TtNodeData data, EBoundVolumeType bvType, Type placementType)

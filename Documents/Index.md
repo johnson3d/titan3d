@@ -82,6 +82,7 @@
 - - **[GameProject Macross HotPatch](editor/GameProjectHotPatch.md)**
 - - **[PGCEditor](editor/PGCEditor.md)**
 - - **[UIEditor](editor/UIEditor.md)**
+- - **[AudioEditor（SoundWave / SoundCue / SoundAttenuation）](editor/AudioEditor.md)**
 
 - **渲染特性**
 - - **[Linear Algebra（SM6.10）](Architecture/LinearAlgebra.md)**

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using EngineNS.Audio;
 
 namespace EngineNS.Sequencer
 {
@@ -70,7 +71,8 @@ namespace EngineNS.Sequencer
 
         public void Initialize(Asset.TtSequence sequence, GamePlay.Scene.TtScene scene)
         {
-            // 换序列前先恢复原值, 否则上一条序列改过的属性就永久留在场景里了
+            // 换序列前先停掉旧序列的音频并恢复原值, 否则上一条序列改过的属性/声音状态就永久留在场景里了
+            StopAllAudioVoices();
             if (mPreAnimated.Count > 0)
                 mPreAnimated.RestoreAll();
 
@@ -93,17 +95,23 @@ namespace EngineNS.Sequencer
         {
             if (mSequence == null)
                 return;
+            if (State == ESequencePlaybackState.Paused)
+                ResumeAudioVoices();
             State = ESequencePlaybackState.Playing;
         }
         public void Pause()
         {
             if (State == ESequencePlaybackState.Playing)
+            {
                 State = ESequencePlaybackState.Paused;
+                PauseAudioVoices();
+            }
         }
         public void Stop()
         {
             State = ESequencePlaybackState.Stopped;
             mPlayDirection = 1;
+            StopAllAudioVoices();
             if (RestoreStateOnStop)
                 mPreAnimated.RestoreAll();
             if (mSequence != null)
@@ -123,6 +131,7 @@ namespace EngineNS.Sequencer
             var duration = endSeconds - startSeconds;
 
             mPositionSeconds += elapseSeconds * PlayRate * mPlayDirection;
+            bool loopWrapped = false;
 
             if (duration <= 0.0)
             {
@@ -147,6 +156,9 @@ namespace EngineNS.Sequencer
                                 offset += duration;
                             mPositionSeconds = startSeconds + offset;
                         }
+                        // 整条序列从头再来: 音频会话也重开一轮, 否则跨整条序列的 Section
+                        // 会一直命中而不会重新触发
+                        loopWrapped = true;
                         break;
                     case ESequenceLoopMode.PingPong:
                         {
@@ -163,6 +175,8 @@ namespace EngineNS.Sequencer
             var tick = mSequence.TickResolution.FromSeconds(mPositionSeconds);
             if (EvaluationType == ESequenceEvaluationType.FrameLocked)
                 tick = mSequence.TickResolution.SnapTo(tick, mSequence.DisplayRate);
+            if (loopWrapped)
+                StopAllAudioVoices();
             SetPosition(tick);
         }
         /// <summary>
@@ -182,39 +196,45 @@ namespace EngineNS.Sequencer
         void Evaluate(long tick)
         {
             var registry = GetRegistry();
-            if (registry == null)
-                return;
-
-            mEvalTable.Clear();
-
-            var ctx = new Asset.FSectionEvalContext()
+            if (registry != null)
             {
-                Time = tick,
-                Weight = 1.0f,
-                TickResolution = mSequence.TickResolution,
-                Table = mEvalTable,
-                Registry = registry,
-            };
+                mEvalTable.Clear();
 
-            var bindings = mSequence.Bindings;
-            for (int i = 0; i < bindings.Count; ++i)
-            {
-                var binding = bindings[i];
-                if (binding == null)
-                    continue;
-                var target = mResolver.Resolve(binding);
-                if (target == null)
-                    continue;
-                var tracks = binding.Tracks;
-                for (int j = 0; j < tracks.Count; ++j)
+                var ctx = new Asset.FSectionEvalContext()
                 {
-                    if (tracks[j] == null)
+                    Time = tick,
+                    Weight = 1.0f,
+                    TickResolution = mSequence.TickResolution,
+                    Table = mEvalTable,
+                    Registry = registry,
+                };
+
+                var bindings = mSequence.Bindings;
+                for (int i = 0; i < bindings.Count; ++i)
+                {
+                    var binding = bindings[i];
+                    if (binding == null)
                         continue;
-                    tracks[j].Evaluate(in ctx, target);
+                    var target = mResolver.Resolve(binding);
+                    if (target == null)
+                        continue;
+                    var tracks = binding.Tracks;
+                    for (int j = 0; j < tracks.Count; ++j)
+                    {
+                        if (tracks[j] == null)
+                            continue;
+                        tracks[j].Evaluate(in ctx, target);
+                    }
                 }
+
+                mEvalTable.Flush(mPreAnimated);
             }
 
-            mEvalTable.Flush(mPreAnimated);
+            // 音频轨不写属性表, 与属性求值解耦: 绑定解析不到节点也照常按区间播
+            if (State == ESequencePlaybackState.Playing)
+                SyncAudio(tick);
+            else
+                StopAllAudioVoices();
         }
         /// <summary>
         /// 恢复原值但不改播放状态。编辑器关闭序列面板时用 —— 此时不该顺带把播放头也重置,
@@ -222,7 +242,199 @@ namespace EngineNS.Sequencer
         /// </summary>
         public void RestorePreAnimatedState()
         {
+            StopAllAudioVoices();
             mPreAnimated.RestoreAll();
         }
+
+        #region 音频会话
+        /// <summary>
+        /// 一条被音频会话跟踪的 Section: 进入区间时启动 voice, 离开区间时停掉。
+        /// Finished 标记 voice 自然播完 (非循环音效比 Section 短): 在离开区间前不再重播,
+        /// 否则播放头停在区间内每帧都会重新触发。
+        /// </summary>
+        class FAudioEntry
+        {
+            public Asset.TtSequenceBinding Binding;
+            public Asset.TtAudioTrack Track;
+            public Asset.TtAudioSection Section;
+            public TtAudioVoiceHandle Handle;
+            /// <summary>启动时的实际音量 (含 wave 默认音量 / cue 倍率), 淡入淡出在它上面乘权重</summary>
+            public float BaseVolume = 1.0f;
+            public bool Finished;
+            public bool Hit;
+        }
+        readonly List<FAudioEntry> mAudioEntries = new List<FAudioEntry>();
+
+        /// <summary>当前音频会话跟踪的条目数 (诊断/测试用)</summary>
+        public int ActiveAudioEntryCount => mAudioEntries.Count;
+
+        static TtAudioManager GetAudioManager()
+        {
+            return TtEngine.Instance?.AudioModule?.AudioManager;
+        }
+        Vector3 GetBindingAudioPosition(Asset.TtSequenceBinding binding)
+        {
+            var node = mResolver.Resolve(binding);
+            if (node == null)
+                return new Vector3(0, 0, 0);
+            var pos = node.Location;
+            return new Vector3((float)pos.X, (float)pos.Y, (float)pos.Z);
+        }
+        static bool IsCueAsset(RName name)
+        {
+            if (name == null || string.IsNullOrEmpty(name.Address))
+                return false;
+            return name.Address.EndsWith(TtSoundCue.AssetExt, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// 把音频会话同步到当前播放头: 命中的 Section 没启动就启动, 已启动的更新位置与
+        /// 进出淡化音量; 不再命中的停掉并移除。只在 State == Playing 时调用。
+        /// </summary>
+        void SyncAudio(long tick)
+        {
+            var manager = GetAudioManager();
+            if (manager == null || mSequence == null)
+            {
+                StopAllAudioVoices();
+                return;
+            }
+
+            for (int i = 0; i < mAudioEntries.Count; ++i)
+                mAudioEntries[i].Hit = false;
+
+            var bindings = mSequence.Bindings;
+            for (int bi = 0; bi < bindings.Count; ++bi)
+            {
+                var binding = bindings[bi];
+                if (binding == null)
+                    continue;
+                var tracks = binding.Tracks;
+                for (int ti = 0; ti < tracks.Count; ++ti)
+                {
+                    var track = tracks[ti] as Asset.TtAudioTrack;
+                    if (track == null || track.Muted)
+                        continue;
+                    for (int si = 0; si < track.Sections.Count; ++si)
+                    {
+                        var section = track.Sections[si] as Asset.TtAudioSection;
+                        if (section == null || section.Contains(tick) == false)
+                            continue;
+
+                        var entry = FindAudioEntry(track, section);
+                        if (entry == null)
+                        {
+                            entry = StartAudioEntry(manager, binding, track, section);
+                            if (entry == null)
+                                continue;
+                            mAudioEntries.Add(entry);
+                        }
+                        entry.Hit = true;
+
+                        if (entry.Handle != null)
+                        {
+                            if (entry.Handle.IsActive == false)
+                            {
+                                entry.Handle = null;
+                                entry.Finished = true;
+                            }
+                            else if (track.bSpatialized)
+                            {
+                                entry.Handle.Position = GetBindingAudioPosition(binding);
+                            }
+                        }
+                        if (entry.Handle != null && entry.Handle.IsActive)
+                        {
+                            // 用 Section 的进出淡化时长做音量淡入淡出, 没设时权重恒为 1
+                            float weight = Math.Clamp(section.GetEaseWeight(tick), 0.0f, 1.0f);
+                            entry.Handle.Volume = entry.BaseVolume * weight;
+                        }
+                    }
+                }
+            }
+
+            for (int i = mAudioEntries.Count - 1; i >= 0; --i)
+            {
+                var entry = mAudioEntries[i];
+                if (entry.Hit)
+                    continue;
+                entry.Handle?.Stop(0.0f);
+                mAudioEntries.RemoveAt(i);
+            }
+        }
+        FAudioEntry FindAudioEntry(Asset.TtAudioTrack track, Asset.TtAudioSection section)
+        {
+            for (int i = 0; i < mAudioEntries.Count; ++i)
+            {
+                var e = mAudioEntries[i];
+                if (ReferenceEquals(e.Track, track) && ReferenceEquals(e.Section, section))
+                    return e;
+            }
+            return null;
+        }
+        FAudioEntry StartAudioEntry(TtAudioManager manager, Asset.TtSequenceBinding binding,
+            Asset.TtAudioTrack track, Asset.TtAudioSection section)
+        {
+            var sound = track.ResolveSound(section);
+            if (sound == null)
+                return null;
+
+            var desc = new TtAudioPlayDesc()
+            {
+                Bus = track.Bus,
+                Volume = Math.Max(0.0f, track.Volume * section.VolumeScale),
+                Pitch = Math.Max(0.05f, track.Pitch * section.PitchScale),
+                Loop = track.bLoop || section.bLoop,
+                Spatialized = track.bSpatialized,
+                Priority = track.Priority,
+            };
+            if (track.bSpatialized)
+                desc.Position = GetBindingAudioPosition(binding);
+            if (track.AttenuationName != null)
+            {
+                var attMgr = TtEngine.Instance?.AudioModule?.AttenuationManager;
+                desc.Attenuation = attMgr?.GetSoundAttenuationSync(track.AttenuationName);
+            }
+
+            var handle = IsCueAsset(sound) ? manager.PlayCue(sound, desc) : manager.PlayWave(sound, desc);
+            if (handle == null)
+                return null;
+
+            return new FAudioEntry()
+            {
+                Binding = binding,
+                Track = track,
+                Section = section,
+                Handle = handle,
+                BaseVolume = handle.Volume,
+            };
+        }
+
+        /// <summary>停掉本播放器启动的全部音频 voice 并清空会话 (不碰其他系统播放的声音)</summary>
+        public void StopAllAudioVoices()
+        {
+            for (int i = 0; i < mAudioEntries.Count; ++i)
+                mAudioEntries[i].Handle?.Stop(0.0f);
+            mAudioEntries.Clear();
+        }
+        void PauseAudioVoices()
+        {
+            for (int i = 0; i < mAudioEntries.Count; ++i)
+            {
+                var h = mAudioEntries[i].Handle;
+                if (h != null && h.IsActive)
+                    h.Pause();
+            }
+        }
+        void ResumeAudioVoices()
+        {
+            for (int i = 0; i < mAudioEntries.Count; ++i)
+            {
+                var h = mAudioEntries[i].Handle;
+                if (h != null && h.IsActive)
+                    h.Resume();
+            }
+        }
+        #endregion 音频会话
     }
 }

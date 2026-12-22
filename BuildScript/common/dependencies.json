@@ -65,6 +65,36 @@
       ]
     },
     {
+      "id": "NLayer",
+      "version": "3.1.1",
+      "restoreProjects": [
+        "Module/Engine.Window/Engine.Window.csproj"
+      ],
+      "requiredPaths": [
+        "lib/net8.0/NLayer.dll"
+      ]
+    },
+    {
+      "id": "NVorbis",
+      "version": "0.10.5",
+      "restoreProjects": [
+        "Module/Engine.Window/Engine.Window.csproj"
+      ],
+      "requiredPaths": [
+        "lib/netstandard2.0/NVorbis.dll"
+      ]
+    },
+    {
+      "id": "PureFlac",
+      "version": "1.0.0",
+      "restoreProjects": [
+        "Module/Engine.Window/Engine.Window.csproj"
+      ],
+      "requiredPaths": [
+        "lib/net8.0/PureFlac.dll"
+      ]
+    },
+    {
       "id": "Microsoft.CodeAnalysis.CSharp",
       "version": "5.9.0",
       "restoreProjects": [

@@ -61,7 +61,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)TtPreviewViewportInteractiveMode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UIWindowsTest.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)MainEditorApplication.cs" />
-        <Compile Include="$(MSBuildThisFileDirectory)EditorMCPTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)EditorMCPTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)MetaViewEditor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)PlayInEditor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ShaderCompiler\HLSLCompiler.cs" />
@@ -72,6 +72,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)PreviewViewport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SdfPreviewViewport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Snapshot.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Forms\AudioMixerWindow.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Forms\SoundWaveEditor.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Forms\SoundCueEditor.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Forms\SoundAttenuationEditor.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)Editor.brick" />

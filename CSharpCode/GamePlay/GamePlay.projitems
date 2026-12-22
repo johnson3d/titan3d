@@ -45,6 +45,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)Scene\VolumeNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\PgcVolumeNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\PostProcessVolumeNode.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Scene\AudioNode.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Scene\AudioVolumeNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\SpotLightNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\SkyNode.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Scene\HeightFogNode.cs" />

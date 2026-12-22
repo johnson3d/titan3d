@@ -44,6 +44,7 @@
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/Network/Network.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/Animation/Animation.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/Sequencer/Sequencer.projitems" Label="Shared" />
+  <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/Audio/Audio.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/CodeCompiler/CodeCompiler.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/WorldSimulator/WorldSimulator.projitems" Label="Shared" />
   <Import Project="$(TitanManagedRoot)CSharpCode/Bricks/TcpServer/TcpServer.projitems" Label="Shared" Condition="'$(TitanPlatform)' == 'Windows'" />
@@ -99,6 +100,9 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
     <PackageReference Include="MathNet.Numerics" />
     <PackageReference Include="Mono.Cecil" />
+    <PackageReference Include="NLayer" />
+    <PackageReference Include="NVorbis" />
+    <PackageReference Include="PureFlac" />
     <PackageReference Include="NLua" />
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="ppy.SDL3-CS" />

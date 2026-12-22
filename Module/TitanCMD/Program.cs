@@ -119,6 +119,9 @@ namespace ProjectCooker
                     return await new Command.TCookAudit().ExecuteCommand(args);
                 case "RunTests":
                     return await new Command.TtRunTests().ExecuteCommand(args);
+                case "AudioAssets":
+                    // 导入 tutorials 音频源 -> .soundwave/.soundcue/.soundattenuation (+.ameta)
+                    return await new Command.TtAudioAssets().ExecuteCommand(args);
                 case "Bake":
                     // TitanBaker 端到端：落盘 scene/request -> 拉起独立 worker -> 读回校验 result
                     return await new Command.TtBaker().ExecuteCommand(args);

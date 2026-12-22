@@ -27,6 +27,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Asset\TransformSection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Asset\PropertySection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Asset\SequenceTrack.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Asset\AudioTrack.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Asset\Sequence.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SequencerCategory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SequencerModule.cs" />

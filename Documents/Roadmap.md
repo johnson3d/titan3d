@@ -24,6 +24,7 @@
 - 骨骼动画播放、BlendSpace 1D/2D、动画状态机、动画 Notify（含时间轴编辑 UI）。
 - **RootMotion 与 AnimMontage**：已落地，详见 P0-4 条目（含实际方案与遗留缺口），规划动作类玩法时不要再当作缺口。
 - **Morph Target / BlendShape**：已落地，详见 P0-1。稀疏 delta 存 `.vms`，`TtMorphModifier` + `TtMdfSkinMorphMesh` / `TtMdfMorphMesh`，编辑器有权重滑条。**但权重尚未接动画曲线，且无切线 delta。**
+- **音频系统**：已落地，详见 P0-2。纯托管解码（WAV/OGG/MP3/FLAC）+ 混音器 + SDL3 输出 + 资产/场景/Notify/Sequencer/编辑器三件套；**长音频流式播放与多普勒未做。**
 - **通用时间轴控件** `EGui.Controls.TtTimelineControl`（`CSharpCode/ImGui/Controls/TimelineControl.cs`）：标尺 / 播放头 / 多轨条与打点的选中·拖动·拉伸·右键，Montage、Notify 与 Sequencer 编辑器都在用（Sequencer 已以它为基底，轨道层级是用 label 前导空格缩进假装的）。仍**没有**滚轮缩放 / 滚动 / 真正的轨道树 / 多选 / 曲线绘制，需按 P2-12 阶段 3 扩能。
 - Kawaii 次级物理（chain / cloth / rod，XPBD 求解）。
 - 两骨 IK（`TwoBoneIK`）。
@@ -76,31 +77,34 @@
 - [x] 已完成（资产 + 导入 + 运行时 + Shader + 编辑器预览）
 - 完成于: 稀疏 `FMorphDelta` 存 `.vms`，导入走 Assimp `MeshAnimationAttachments`（未改 native），运行时 CPU 累加成逐顶点稠密表经 `StructuredBuffer` 上传、VS 端一次无分支索引叠加，`TtMdfQueue2<TtMorphModifier, TtSkinModifier>` 保证 morph 先于 skin。顺带建立了 MdfQueue 三级选型链（`CodingGuidelines.md` §7.7）并修掉 `TtMeshNode.HasSkin` 的类型字符串误判。Engine.Window / MainEditor 编译 0 error 0 warning；**切线 delta 与动画曲线驱动未做，且尚未实机验收（缺带 blendshape 的 FBX）**。
 
-### 2. 音频系统
+### 2. 音频系统（播放 + 音频资产与编辑）
 
-全引擎唯一"绝对零实现"的一级子系统。`TtAudio` / `AudioSystem` / `SoundWave` / `XAudio2` 等标识符命中数为 0，`BuildScript/dependencies.json` 未声明任何音频库。
+全链路纯托管实现，无 native 改动。
 
-- **现状**
-  - `CSharpCode/Bricks/Animation/Notify/SoundAnimNotify.cs` 已经定义了 `Sound` 资源字段，但 `Trigger()` 内只有一行注释 `//Sound trigger` —— 上游调用点已就绪，下游完全不存在。
-- **目标**
-  - 后端接入（建议先做一个后端即可，不追求多后端抽象）。
-  - 音频资产类型 + WAV / OGG 解码，支持流式播放长音频。
-  - 混音总线层级（Master / BGM / SFX / UI / Voice），支持音量与静音控制。
-  - 3D 空间化：距离衰减、方向、可选多普勒；监听者跟随相机。
-  - 独立音频线程 + 无锁队列，避免阻塞主线程。
-  - 播放生命周期事件回调。
-- **关键改动点**
-  - `NativeCode/Bricks/` 下新增音频模块（参照现有 Brick 的 `.vcxitems` 组织方式），`CSharpCode/Bricks/` 下新增对应托管层。
-  - `BuildScript/dependencies.json` 增加依赖组声明。
-  - 点亮 `SoundAnimNotify.Trigger()`。
-- **选型建议**
-  - 优先考虑轻量自持方案（如 miniaudio 单头文件），可控且无授权负担；商业授权可接受时再评估 FMOD / Wwise。避免一开始就抽象出多后端接口层，先跑通再抽象。
+- **实际方案**
+  - **第三方库（全部 MIT，均已在 `Directory.Packages.props` 固定版本）**：OGG 用 `NVorbis 0.10.5`、MP3 用 `NLayer 3.1.1`、FLAC 用 `PureFlac 1.0.0`；输出复用已引入的 `ppy.SDL3-CS`（`SDL_OpenAudioDeviceStream` pull 模式 + 后台线程喂 float32）。未引 miniaudio，解码与混音都在托管层，`TitanManagedEngine.props` 对 Engine.Window 加 PackageReference，`BuildScript/common/dependencies.json` 的 `managedNuGetPackages` 登记包路径校验。
+  - **解码与 PCM**：`TtAudioDecoder`（`DetectFormat` 先扩展名后文件头；WAV 8/16/24/32-bit 整型与 32/64 float、EXTENSIBLE、`smpl` 循环点、`WriteWav`；OGG/MP3/FLAC 走第三方库；`DecodeFile` 末尾统一 `DownmixTo(2)`）；`TtPcmData`（交错 float：Gain 夹取 ±1、Normalize、FadeIn/FadeOut、Slice、ToMono、DownmixTo、Clone、ComputePeakEnvelope）；`TtSoundWave` 资产 `.soundwave` 自定义二进制 TSW1（头 + int16 交错 PCM + 播放默认参数/循环/衰减引用），`[TtSoundWave.Import]` 拖入 wav/ogg/mp3/flac 即解码保存并注册 ameta；`TtSoundCue`（`.soundcue` 加权随机变体 + 音量/音高抖动）；`TtSoundAttenuation`（`.soundattenuation`：Linear / Logarithmic / Inverse 参数曲线 + 任意点曲线，`SampleCurve` 预采样，`EvaluateParametric/EvaluatePoints` 纯函数）。
+  - **混音器** `TtAudioMixer`：固定 64 voice、5 总线 Master/Music/SFX/Voice/UI（base 音量/静音/独奏/Override，base 音量夹取 [0,2]、Override [0,1]；Master 的 Solo 位不参与独奏判断）；线性重采样 + 音高；循环区（wave 自带优先，其次 desc）；3ms attack 与音量平滑；暂停/恢复/淡出停止；槽位满时按最低 Priority + 最早 StartOrder 抢占；3D 距离衰减（参数曲线或播放前采样成 64 点查表）+ 等功率声像；输出带 clip 与总线/主峰值统计；停止事件经预分配环形队列由主线程 `DrainEvents` 派发。槽位控制接口与输出线程 `Render` 用同一把锁串行化（非无锁命令队列），`Render` 路径不做托管分配。
+  - **输出与生命周期**：`TtAudioOutput` 后台线程按固定块调用 `TtAudioMixer.Render` 写入 `SDL_AudioStream`，`OutputEnabled` 可关输出（编辑器/测试）；`TtAudioManager` 负责播放/总线/音量区/Cue/Notify 派发与听觉者（默认取首个可见 Viewport 的 `DefaultCamera`，`SetListener` 可覆盖）；`TtAudioModule` 挂到 `TtEngine.AudioModule`，Tick 顺序 4（在动画/Sequencer 之后）更新听觉者/音量区并 DrainEvents。
+  - **游戏侧接入**：`SoundAnimNotify` 增加 Volume/Pitch/Bus/Spatialize，`Trigger` 通过 `TtAudioManager.PlayNotifySound` 派发；`SkeletonAnimPlayNode` 在采样 Notify 时 `PushNotifySource/PopNotifySource` 提供节点位置上下文；场景 `TtAudioNode`（2D/3D 点音源、循环、跟随节点位置、播放/停止控制）与 `TtAudioVolumeNode`（`ITtAudioVolumeZone`，区域内按总线缩放音量，进入/离开更新）。
+  - **Sequencer**：`TtAudioTrack` / `TtAudioSection`（SoundWave/SoundCue 引用、触发点、淡入淡出、音量），`SequencePlayer` 在播放/暂停/恢复/停止/跳转时同步音频会话并随绑定位置更新 3D 声源；`SequenceEditor` 支持添加 Audio 轨/片段与显示所播资产名。
+  - **编辑器**：`TtSoundWaveEditor`（包络波形绘制、缩放/滚动、播放头拖动与选段循环试听、选段裁剪、淡入淡出、循环点、增益/归一化、保存/重载、Undo/Redo）；`TtAudioMixerWindow`（总线音量/静音/独奏实时控制 + 电平表，主编辑器 Windows 菜单 AudioMixer 打开）；`TtSoundAttenuationEditor`（参数曲线与点曲线画布、点拖拽与点列表编辑、Undo/Redo，曲线视图范围与混音器查表范围一致）。`TtSoundWave` / `TtSoundAttenuation` 通过 `[Editor.TtAssetEditor]` 绑定，登记在 `CSharpCode/Editor/Editor.projitems`。
+- **代码位置**
+  - `CSharpCode/Bricks/Audio/`：`TtAudioTypes.cs`、`TtPcmData.cs`、`TtAudioDecoder.cs`、`TtSoundWave.cs`、`TtSoundCue.cs`、`TtSoundAttenuation.cs`、`TtAudioMixer.cs`、`TtAudioOutput.cs`、`TtAudioManager.cs`、`TtAudioModule.cs` 与 `Audio.projitems` / `Audio.shproj`。
+  - `CSharpCode/GamePlay/Scene/AudioNode.cs`、`AudioVolumeNode.cs`；`CSharpCode/Bricks/Animation/Notify/SoundAnimNotify.cs`、`Animation/SceneNode/SkeletonAnimPlayNode.cs`。
+  - `CSharpCode/Bricks/Sequencer/Asset/AudioTrack.cs`、`Runtime/SequencePlayer.cs`、`CSharpCode/Editor/Forms/SequenceEditor.cs`。
+  - `CSharpCode/Editor/Forms/SoundWaveEditor.cs`、`AudioMixerWindow.cs`、`SoundAttenuationEditor.cs`；`Editor.projitems`、`MainEditorApplication.cs`。
+  - 测试：`Tests/Titan.Tests.Base/Audio/AudioCoreTests.cs`（47 个 NUnit 用例：WAV 各位深读写下混、PCM 编辑/包络、SoundWave/Attenuation/Cue 资产与序列化、混音器等功率声像/衰减/总线/独奏/暂停/淡出/抢占/循环区/Seek/音高/峰值/Dispose 等，全部通过）。
 - **验收标准**
-  - 动画 Notify 能触发音效播放。
-  - 3D 音源随角色移动有正确的方位与衰减。
-  - BGM 流式播放不占用大内存、切换无爆音。
+  - 无设备逻辑（解码、混音、总线、衰减、资产读写）已有自动化测试覆盖。（已验收）
+  - 真实素材的 OGG/MP3/FLAC 解码、SDL3 实际出声、编辑器三窗口与场景节点/Sequencer/Notify 的实机交互。（**未验收 —— 缺真实素材与运行环境**）
+- **遗留缺口**
+  - **流式播放未做**：长音频（BGM）整段解码进内存，`.soundwave` 存全量 PCM；要支持流式需按块缓存 + Voice 拉模式。
+  - **多普勒未做**；音量区只做按总线音量缩放，未做区域混响/低通；Notify 与音频节点/混音器/Sequencer 的编辑期联动未实机验收。
+  - 混音器为锁保护而非无锁命令队列，后续如需更低延迟可将控制命令改为队列投递；音频资产导入直接产出 `.soundwave`，未接入 Cook 管线单独产出运行时文件。
 
-- [ ] 未开始
+- [x] 已完成（纯托管解码/混音/总线/3D + SDL3 输出 + 资产与导入 + 场景/Notify/Sequencer 接入 + 编辑器三件套 + 单元测试）
+- 完成于: 解码用 NVorbis/NLayer/PureFlac + 自研 WAV，混音器 64 voice/5 总线/3D 衰减与声像/抢占/淡出/事件队列，`TtAudioOutput` 经 SDL3 pull 模式后台线程输出，`SoundAnimNotify` 与场景 `TtAudioNode`/`TtAudioVolumeNode`、Sequencer 音频轨、编辑器三件套（SoundWaveEditor/AudioMixerWindow/SoundAttenuationEditor）均已接入；`AudioCoreTests.cs` 47 个用例全部通过，Engine.Window / Titan.Tests.Base 编译 0 error。**流式播放、多普勒、Cook 管线与实机验收未做。**
 
 ### 3. 存档系统
 

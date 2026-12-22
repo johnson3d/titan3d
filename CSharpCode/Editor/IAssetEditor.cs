@@ -65,6 +65,8 @@ namespace EngineNS.Editor
             {
                 if (i.AssetName == name)
                 {
+                    // 已经打开的资源也要把对应 editor 页提到前面
+                    TtMainEditorApplication.NeedFocusWindowName = i.GetWindowsName();
                     editor = i;
                     return;
                 }

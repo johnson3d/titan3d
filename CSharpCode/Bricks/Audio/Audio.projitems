@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <MSBuildAllProjects Condition="'$(MSBuildVersion)' == '' Or '$(MSBuildVersion)' &lt; '16.0'">$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    <HasSharedItems>true</HasSharedItems>
+    <SharedGUID>a134b141-b17f-4e33-a9da-d2d6f43e8cb8</SharedGUID>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration">
+    <Import_RootNamespace>EngineNS.Audio</Import_RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)TtAudioTypes.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtPcmData.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtAudioDecoder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtSoundAttenuation.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtSoundCue.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtSoundWave.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtAudioMixer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtAudioOutput.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtAudioManager.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtAudioModule.cs" />
+  </ItemGroup>
+</Project>

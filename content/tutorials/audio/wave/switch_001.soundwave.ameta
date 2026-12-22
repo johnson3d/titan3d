@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Audio.TtSoundWaveAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="ee99bf38579fa0eeaa911c03768bf9f70e7f1bffca3ecc804db4352704d70e77" />
+      <Path Type="System.String@Unknown" Value="switch_001.soundwave" />
+    </e_0>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="2ec7a31c-1909-460c-b737-d1fe328e41cc" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/audio/wave/switch_001.soundwave,2ec7a31c-1909-460c-b737-d1fe328e41cc" />
+  <Description Type="System.String@Unknown" Value="Imported from tutorials/audio/source/kenney_interface-sounds/switch_001.ogg (Kenney Interface Sounds, CC0)&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Value="Game,tutorials/audio/attenuation/default_3d.soundattenuation,7be0ab7f-607b-4307-8505-5062933760d7" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Audio.TtSoundWave@EngineCore" />
+</Root>

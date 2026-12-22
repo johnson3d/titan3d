@@ -27,7 +27,7 @@ namespace EngineNS.EGui.UIProxy
             ImGuiAPI.SetNextWindowClass(MainFormDockClass);
             var targetDockId = GetMainFormDockId(form, dockId);
             ImGuiAPI.SetNextWindowDockID(targetDockId, form.DockCond);
-            if (ImGuiAPI.IsLastFrame(name))
+            if (ImGuiAPI.IsLastFrame(name) || Editor.TtMainEditorApplication.NeedFocusWindowName == name)
             {
                 ImGuiAPI.SetNextWindowFocus();
             }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Audio.TtSoundCueAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="c4aff20d5c3ecf0f3b6176ac0f2585310e48aad2ef6d30fada5e643a489a8a05" />
+      <Path Type="System.String@Unknown" Value="ui_click.soundcue" />
+    </e_0>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="4eb043ad-c49b-44e7-a363-88a93d5a1d2c" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/audio/cue/ui_click.soundcue,4eb043ad-c49b-44e7-a363-88a93d5a1d2c" />
+  <Description Type="System.String@Unknown" Value="UI click cue: weighted random variants of Kenney Interface Sounds click_001..005&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="5">
+    <e_0 Value="Game,tutorials/audio/wave/click_001.soundwave,d7df97bf-7cc6-40e4-a414-19c403ff6205" />
+    <e_1 Value="Game,tutorials/audio/wave/click_002.soundwave,4c6fa457-c3fe-4ece-aede-1f76171eaa0c" />
+    <e_2 Value="Game,tutorials/audio/wave/click_003.soundwave,6185b508-070f-4930-b243-d5f06bb089fb" />
+    <e_3 Value="Game,tutorials/audio/wave/click_004.soundwave,f93062a5-5fee-4f2e-8772-90f9a440558c" />
+    <e_4 Value="Game,tutorials/audio/wave/click_005.soundwave,23d3db73-2d52-4806-8e68-1304617fc9e2" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Audio.TtSoundCue@EngineCore" />
+</Root>

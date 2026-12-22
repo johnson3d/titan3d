@@ -103,6 +103,20 @@ namespace EngineNS.Sequencer.Asset
             Tracks.Add(track);
             return track;
         }
+        /// <summary>
+        /// 拿到音频轨 (多条时取第一条), 没有就建一条。音频轨不写目标节点属性,
+        /// 同一绑定上允许多条音频轨: 播放器会遍历绑定上的全部 TtAudioTrack,
+        /// 编辑器的新增入口也是每次直接新建一条。
+        /// </summary>
+        public TtAudioTrack GetOrCreateAudioTrack()
+        {
+            var track = FindTrack("Audio") as TtAudioTrack;
+            if (track != null)
+                return track;
+            track = new TtAudioTrack();
+            Tracks.Add(track);
+            return track;
+        }
         public long GetMaxTick()
         {
             long max = 0;

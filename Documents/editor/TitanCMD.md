@@ -13,6 +13,7 @@
   - [Cook](#cook)
   - [TextureToRawSource](#texturetorousource)
   - [svtile](#svtile)
+  - [AudioAssets](#audioassets)
   - [RunTests](#runtests)
   - [MakeSln](#makesln)
   - [LoadPlugin / StartRobot / StartRootServer / StartLoginServer / StartLevelServer / StartGateServer](#loadplugin--startrobot--startrootserver--startloginserver--startlevelserver--startgateserver)
@@ -68,6 +69,7 @@ native 库，连 `engine.jscfg` 都不读。因此它不受“工作目录必须
 | `Cook` | one-shot | 按资产类型批量 cook，或 cook 单个指定资产（产出缓存侧派生数据） |
 | `TextureToRawSource` | one-shot | 把老格式 `.srv`（PngMips/DxtMips/HdrMips）就地升级为新格式（RawSource），并按当前平台 cook |
 | `svtile` | one-shot | 把 cooked `.dxt` 的 BC 块按 (tileSize,border) 切成 `cache/cookedassets/svtile/{AssetId}.svtile`，供 SVT 按页 seek |
+| `AudioAssets` | one-shot | 把 `content/tutorials/audio/source` 里的音效源导入为 `.soundwave`/`.soundcue`/`.soundattenuation`（含 `.ameta`） |
 | `CookServer` | service | 常驻 cook worker，从 stdin 收 `[TITAN-COOK]` 指令逐 job 干活并向 stdout 回报进度（供编辑器 CookManager 派活） |
 | `CookAudit` | one-shot | 只体检不干活：打印 asset-type 表与每个类型扫到的资产数（与 `Cook` / 编辑器菜单同一枚举逻辑） |
 | `RunTests` | one-shot | 运行引擎单元测试并输出 JUnit 报告 |
@@ -421,6 +423,23 @@ quit   reason=manual
 期望：一个 `hello`（引擎就绪才发，紧随一行 `ready` 表示可接活），每 job 一行 `job.begin` 加若干
 `job.stage`，最后得到 `job.done` / `job.error`（不存在的资产应为 `kind=Asset`）、一行 `stats`、一行 `quit`，
 退出码 0。
+
+### AudioAssets
+
+把 `content/tutorials/audio/source/kenney_interface-sounds/` 下的 CC0 音效（Kenney Interface Sounds）解码并导入为引擎音频资产，
+同时生成配套的 3D 衰减与 Cue：
+
+- `tutorials/audio/attenuation/default_3d.soundattenuation`：对数衰减，内半径 1、衰减距离 20、Rolloff 1、MinGain 0；
+- `tutorials/audio/wave/<name>.soundwave`（每个 `.ogg` 一份，含 `.ameta`）：`DefaultBus=UI`，`AttenuationName` 指向 `default_3d`，
+  `SourceFile` 记录源相对路径；
+- `tutorials/audio/cue/ui_click.soundcue`：`click_001..005` 等权变体，`VolumeJitter=0.1`、`PitchJitter=0.05`。
+
+```
+ExeCmd=AudioAssets [Source=tutorials/audio/source/kenney_interface-sounds/]
+```
+
+可重复执行：已存在的 `.ameta` 复用原 `AssetId`，内容与引用关系重新写盘；结束后逐个回读校验
+（wave 帧数/总线/衰减引用、cue 变体与引用文件、attenuation 曲线取值），有任一失败返回 1。
 
 ### RunTests
 

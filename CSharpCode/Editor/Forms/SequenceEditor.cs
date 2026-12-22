@@ -413,6 +413,14 @@ namespace EngineNS.Editor.Forms
                 }
                 if (ImGuiAPI.CollapsingHeader(TtLocalization.Tr("Bindings"), ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_DefaultOpen))
                 {
+                    // 音频轨不依赖场景节点: 纯音乐/音效序列需要一条不绑节点的绑定来挂音频轨
+                    if (ImGuiAPI.SmallButton(TtLocalization.Label("+Audio", "##addaudiobinding")))
+                    {
+                        AddAudioBinding();
+                    }
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Add an audio-only binding with an Audio track"));
+                    ImGuiAPI.Separator();
                     for (int i = 0; i < Sequence.Bindings.Count; ++i)
                     {
                         var binding = Sequence.Bindings[i];
@@ -596,6 +604,16 @@ namespace EngineNS.Editor.Forms
                         var section = track.Sections[si];
                         if (section == null)
                             continue;
+                        var audioTrack = track as Sequencer.Asset.TtAudioTrack;
+                        var sectionBarLabel = track.DisplayName;
+                        if (audioTrack != null)
+                        {
+                            // 音频轨的轨道名默认都叫 Audio, 条上写清播哪个资产才分得清
+                            var sound = audioTrack.ResolveSound(section as Sequencer.Asset.TtAudioSection);
+                            sectionBarLabel = sound != null ? $"{track.DisplayName}: {sound.PureName}" : $"{track.DisplayName}: <none>";
+                        }
+                        if (track.Muted)
+                            sectionBarLabel = $"(muted) {sectionBarLabel}";
                         // 先收关键帧: Section 条要拿最早/最晚那两个 tick 当缩放下限。范围被拖得
                         // 盖不住关键帧的话, 露在外面的那几个就既不驱动节点 (Section 在那段时间
                         // 不生效) 又照旧画在 Keys 行上。
@@ -610,12 +628,12 @@ namespace EngineNS.Editor.Forms
                         mTimeline.Items.Add(new EGui.Controls.TtTimelineItem()
                         {
                             Id = $"section_{bi}_{ti}_{si}",
-                            Label = track.Muted ? $"(muted) {track.DisplayName}" : track.DisplayName,
+                            Label = sectionBarLabel,
                             TrackIndex = sectionRow,
                             Begin = TickToSeconds(section.StartTick),
                             End = TickToSeconds(section.EndTick),
                             Type = EGui.Controls.ETimelineItemType.Bar,
-                            Color = resolved ? 0xFFB07030u : 0xFF606060u,
+                            Color = audioTrack != null ? (resolved ? 0xFF2E9E6Bu : 0xFF4A6B5Au) : (resolved ? 0xFFB07030u : 0xFF606060u),
                             AllowResize = true,
                             MustCoverBegin = coverBegin,
                             MustCoverEnd = coverEnd,
@@ -757,6 +775,23 @@ namespace EngineNS.Editor.Forms
             else if (binding == null)
             {
                 ImGuiAPI.Text(TtLocalization.Tr("Add a binding from the Bindings panel"));
+            }
+            else if (track is Sequencer.Asset.TtAudioTrack audioTrack)
+            {
+                // 音频轨没有关键帧, 只给 Section 创建与结构操作
+                if (ImGuiAPI.MenuItem(TtLocalization.Tr("Add Audio Section At PlayHead"), null, false, true))
+                    AddAudioSection(audioTrack, SnapTick(mCurrentTick));
+                if (ImGuiAPI.MenuItem(TtLocalization.Tr("Add Audio Section Here"), null, false, true))
+                    AddAudioSection(audioTrack, SnapTick(SecondsToTick(mPopupTime)));
+                if (ImGuiAPI.MenuItem(TtLocalization.Format("Remove Track {0}", track.DisplayName), null, false, true))
+                    RemoveTrack(binding, track);
+                if (track.Sections.Count > 1 &&
+                    ImGuiAPI.MenuItem(TtLocalization.Format("Merge {0} Sections", track.Sections.Count), null, false, true))
+                {
+                    MergeSections(track);
+                }
+                if (ImGuiAPI.MenuItem(TtLocalization.Tr("Remove Binding"), null, false, true))
+                    RemoveBinding(binding);
             }
             else
             {
@@ -1225,6 +1260,9 @@ namespace EngineNS.Editor.Forms
             bool transformExist = binding.FindTrack("Transform") != null;
             if (ImGuiAPI.MenuItem(TtLocalization.Tr("Transform  :  Position / Scale / Rotation"), null, transformExist, transformExist == false))
                 AddTransformTrack(binding);
+            // 音频轨同样不依赖能否解析到节点, 且允许一个绑定挂多条 (每条一个声音)
+            if (ImGuiAPI.MenuItem(TtLocalization.Tr("Audio  :  SoundWave / SoundCue"), null, false, true))
+                AddAudioTrack(binding);
             ImGuiAPI.Separator();
 
             if (mPropertyCandidates.Count == 0)
@@ -1291,6 +1329,55 @@ namespace EngineNS.Editor.Forms
                 () => binding.Tracks.Remove(track));
             SelectObject(track);
         }
+        /// <summary>加一条音频轨。同绑定允许多条 (每条一个声音), 所以不做唯一性检查。</summary>
+        void AddAudioTrack(Sequencer.Asset.TtSequenceBinding binding)
+        {
+            if (binding == null)
+                return;
+            var track = new Sequencer.Asset.TtAudioTrack();
+            ExecuteStructureCommand("Add Track Audio",
+                () => binding.Tracks.Add(track),
+                () => binding.Tracks.Remove(track));
+            SelectObject(track);
+        }
+        /// <summary>
+        /// 新建一条不绑场景节点的绑定并附带一条音频轨。音频轨不写节点属性, 纯音乐/音效
+        /// 序列不需要先往场景里放节点; RelativePath 留空时绑定解析到场景根, 只是给
+        /// 时间轴一个宿主, 不参与声音的播放判定。
+        /// </summary>
+        void AddAudioBinding()
+        {
+            var binding = new Sequencer.Asset.TtSequenceBinding()
+            {
+                TargetNodeId = Guid.Empty,
+                ParentNodeId = Guid.Empty,
+                RelativePath = "",
+                DisplayName = "Audio",
+            };
+            var track = new Sequencer.Asset.TtAudioTrack();
+            binding.Tracks.Add(track);
+            ExecuteStructureCommand("Add Audio Binding",
+                () => Sequence.Bindings.Add(binding),
+                () => Sequence.Bindings.Remove(binding));
+            SelectObject(track);
+        }
+        /// <summary>在 tick 处给音频轨加一个默认 1 秒的 Section (之后可在时间轴上拖/改)</summary>
+        void AddAudioSection(Sequencer.Asset.TtAudioTrack track, long tick)
+        {
+            if (track == null)
+                return;
+            var start = Sequence.ClampTick(tick);
+            var end = start + Math.Max(1L, Sequence.TickResolution.FromSeconds(1.0));
+            var section = new Sequencer.Asset.TtAudioSection()
+            {
+                StartTick = start,
+                EndTick = end,
+            };
+            ExecuteStructureCommand("Add Audio Section",
+                () => track.AddSection(section),
+                () => track.RemoveSection(section));
+            SelectObject(section);
+        }
         void RemoveTrack(Sequencer.Asset.TtSequenceBinding binding, Sequencer.Asset.TtSequenceTrack track)
         {
             if (binding == null || track == null)
@@ -1342,6 +1429,11 @@ namespace EngineNS.Editor.Forms
                     KeyProperty(binding, propertyTrack);
                     keyedAny = true;
                 }
+                else if (binding.Tracks[i] is Sequencer.Asset.TtAudioTrack)
+                {
+                    // 音频轨没有关键帧可打, 但它已经是一条轨道: 不能再补一条 Transform 轨
+                    keyedAny = true;
+                }
             }
             if (keyedAny == false)
                 KeyTransform(binding);
@@ -1349,6 +1441,8 @@ namespace EngineNS.Editor.Forms
         /// <summary>给时间轴上某一行所属的轨道打点。track 为 null (绑定占位行) 时建 Transform 轨。</summary>
         void KeyRow(Sequencer.Asset.TtSequenceBinding binding, Sequencer.Asset.TtSequenceTrack track)
         {
+            if (track is Sequencer.Asset.TtAudioTrack)
+                return;
             if (track is Sequencer.Asset.TtPropertyTrack propertyTrack)
                 KeyProperty(binding, propertyTrack);
             else

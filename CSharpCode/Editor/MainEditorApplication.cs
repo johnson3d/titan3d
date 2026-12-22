@@ -147,6 +147,7 @@ namespace EngineNS.Editor
             mLogWatcher = new EGui.Controls.TtLogWatcher();
             mCpuProfiler = new Editor.Forms.TtCpuProfilerForm();
             mGpuProfiler = new Editor.Forms.TtGpuProfiler();
+            mAudioMixerWindow = new Editor.Forms.TtAudioMixerWindow();
             mMemProfiler = new Forms.TtMemoryProfiler();
             mMainInspector = new Forms.TtInspector();
             mMetaViewer = new TtMetaVersionViewer();
@@ -165,6 +166,7 @@ namespace EngineNS.Editor
         public EGui.Controls.TtLogWatcher mLogWatcher;
         public Editor.Forms.TtCpuProfilerForm mCpuProfiler;
         public Editor.Forms.TtGpuProfiler mGpuProfiler;
+        public Editor.Forms.TtAudioMixerWindow mAudioMixerWindow;
         public Editor.Forms.TtMemoryProfiler mMemProfiler;
         public Editor.Forms.TtInspector mMainInspector;
         public TtMetaVersionViewer mMetaViewer;
@@ -554,6 +556,22 @@ namespace EngineNS.Editor
                                 TtEngine.Instance.Tracer.CloseTrace();
                             },
                         },
+                        new EGui.UIProxy.MenuItemProxy()
+                        {
+                            MenuName = TtLocalization.Tr("AI Sound Effects (ElevenLabs)"),
+                            Action = (EGui.UIProxy.MenuItemProxy item, Support.TtAnyPointer data)=>
+                            {
+                                // 文本提示生成音效的在线入口; 生成后下载到 content/tutorials/audio/source,
+                                // 再用 TitanCMD ExeCmd=AudioAssets 导入成 wave/cue/attenuation 资产
+                                const string url = "https://elevenlabs.io/sound-effects";
+                                if (!OpenExternalUrl(url))
+                                {
+                                    ImGuiAPI.SetClipboardText(url);
+                                    Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Warning, "AI Sound Effects",
+                                        $"Could not launch browser; copied {url} to clipboard");
+                                }
+                            },
+                        },
                     },
                 },
                 new EGui.UIProxy.MenuItemProxy()
@@ -615,6 +633,16 @@ namespace EngineNS.Editor
                                 var application = TtEngine.Instance.GfxDevice.SlateApplication as EngineNS.Editor.TtMainEditorApplication;
                                 //mCpuProfiler.DockId = application.CenterDockId;
                                 item.Selected = mGpuProfiler.Visible;
+                            },
+                        },
+                        new EGui.UIProxy.MenuItemProxy()
+                        {
+                            MenuName = TtLocalization.Tr("AudioMixer"),
+                            Selected = false,
+                            Action = (EGui.UIProxy.MenuItemProxy item, Support.TtAnyPointer data)=>
+                            {
+                                mAudioMixerWindow.Visible = !mAudioMixerWindow.Visible;
+                                item.Selected = mAudioMixerWindow.Visible;
                             },
                         },
                         new EGui.UIProxy.MenuItemProxy()
@@ -1051,6 +1079,45 @@ namespace EngineNS.Editor
             {
                 // 堆栈可能很长, 但比起丢掉真正的原因, 多刷几行日志是值得的
                 return msTracerErr.ToString();
+            }
+        }
+        /// <summary>
+        /// 用系统默认浏览器打开外部链接。ShellExecute 失败时退回 explorer.exe, 成功/失败都写引擎日志,
+        /// 避免菜单点击后无任何反馈。
+        /// </summary>
+        static bool OpenExternalUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                return false;
+            try
+            {
+                var psi = new ProcessStartInfo(url)
+                {
+                    UseShellExecute = true,
+                    Verb = "open",
+                };
+                var proc = Process.Start(psi);
+                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Info, "OpenUrl",
+                    $"Opened {url} ({(proc != null ? proc.ProcessName : "shell")})");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Warning, "OpenUrl",
+                    $"ShellExecute failed for {url}: {ex.Message}, falling back to explorer.exe");
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{url}\"") { UseShellExecute = true });
+                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Info, "OpenUrl",
+                    $"Opened {url} via explorer.exe");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Profiler.Log.WriteLine<Profiler.TtEditorGategory>(Profiler.ELogTag.Error, "OpenUrl",
+                    $"Failed to open {url}: {ex.Message}");
+                return false;
             }
         }
         void StartTracerProcess()
