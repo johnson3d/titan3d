@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.GamePlay.Scene.TtSceneAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="2">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="194b4568b4d9a1e8731cca2fedb94e1f918f5d2929870c30e5d277809ce541b8" />
+      <Path Type="System.String@Unknown" Value="island_proto.scene/island_proto.scene" />
+    </e_0>
+    <e_1 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="d52e02a6fdddb1de202c6f82c97361afcc141c2e7dbe26ef3ce8abe62a709ddf" />
+      <Path Type="System.String@Unknown" Value="island_proto.scene/class_graph.dat" />
+    </e_1>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="caf4ad66-e1d0-4c26-8b28-209c9f6b6d1c" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,project_t/island/island_proto.scene,caf4ad66-e1d0-4c26-8b28-209c9f6b6d1c" />
+  <Description Type="System.String@Unknown" Value="This is a EngineNS.GamePlay.Scene.TtScene&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="15">
+    <e_0 Value="Engine,material/gridline.material,fe431749-ed31-45b1-93d8-34462bd00922" />
+    <e_1 Value="Engine,template/emptyterrain.pgc,5d465e03-5de6-45aa-8243-65b9d40c0bde" />
+    <e_2 Value="Engine,material/terrainidmap.material,3a5bde1e-39df-4c8a-a2cc-6eadaeabcefe" />
+    <e_3 Value="Game,utest/mesh/tree/tree_a_02.ums,96e68654-cd5c-4786-9870-baf9b3b551cc" />
+    <e_4 Value="Game,utest/plant/fir_01_plant/fir_01_plant.ums,04431abc-430f-45e2-8f6b-cfe2fe8407a5" />
+    <e_5 Value="Game,utest/mesh/tree/tree_c_01.ums,dfed5263-9ae4-4fc3-afae-d4a589a1661a" />
+    <e_6 Value="Game,utest/mesh/tree/tree_b_01.ums,70743758-9e03-4ebd-bd4d-08fb322fc53a" />
+    <e_7 Value="Game,utest/plant/tree/mm_pine1.ums,93e0fe2f-723f-41ab-882f-6e7ec3f97883" />
+    <e_8 Value="Game,utest/mesh/tree/tree_f_01.ums,91abc3ad-11a8-487c-a62e-1341449b13b5" />
+    <e_9 Value="Game,utest/mesh/tree/tree_e_01.ums,939a752d-6b32-414b-ba1a-f7f92605f38f" />
+    <e_10 Value="Game,utest/mesh/tree/tree_d_01.ums,82b47bcd-164e-43de-96e1-b019c341ec9b" />
+    <e_11 Value="Game,utest/mesh/cliff/cliff01.ums,f511183b-2bbd-45cc-965c-ebbc4e99ded6" />
+    <e_12 Value="Game,utest/mesh/cliff/cliff02.ums,45e32352-cc9a-4a21-9fe7-0dcff0de46d1" />
+    <e_13 Value="Game,utest/mesh/cliff/cliff08.ums,cd2df151-74f2-48cb-b108-8ed0a068782c" />
+    <e_14 Value="Game,utest/mesh/stone/rune_stone01.ums,ea687084-960b-4df9-9b66-1cd280db1fad" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.GamePlay.Scene.TtScene@EngineCore" />
+</Root>

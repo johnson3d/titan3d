@@ -347,6 +347,109 @@ namespace EngineNS.Plugins.MCPServer
             }
         }
 
+        [Bricks.AIGC.TtMCPTool("new_scene",
+            "Creates and saves a brand new .scene asset using the same template as the editor's New Scene " +
+            "dialog: an empty TtWorld, a TtScene root, and optionally the default VolumetricCloud and HeightFog " +
+            "environment nodes. Refuses to overwrite an existing asset or metadata. The asset metadata is registered " +
+            "immediately so open_asset_editor can load the returned asset right away; the scene editor is not " +
+            "opened automatically.",
+            returnDescription: "{created:boolean,asset:string,dir:string,assetId:string,defaultEnvironment:boolean," +
+            "nodes:[{name,type,nodeId}],error:string - present on failure}")]
+        public static string NewScene(
+            [Bricks.AIGC.TtMCPParameter("Target scene asset RName, e.g. 'project_t/island.scene'; missing .scene is appended")] string sceneName,
+            [Bricks.AIGC.TtMCPParameter("Also insert the default VolumetricCloud and HeightFog nodes")] bool withDefaultEnvironment = true)
+        {
+            LogToolCall("new_scene", $"sceneName={sceneName}, withDefaultEnvironment={withDefaultEnvironment}");
+
+            if (string.IsNullOrWhiteSpace(sceneName))
+                return FailJson("sceneName is empty");
+
+            var raw = sceneName.Trim().Replace('\\', '/');
+            if (raw.EndsWith(GamePlay.Scene.TtScene.AssetExt, StringComparison.OrdinalIgnoreCase) == false)
+            {
+                var lastSlash = raw.LastIndexOf('/');
+                var filePart = lastSlash >= 0 ? raw.Substring(lastSlash + 1) : raw;
+                if (filePart.IndexOf('.') >= 0)
+                    return FailJson($"sceneName '{sceneName}' must use the {GamePlay.Scene.TtScene.AssetExt} extension");
+                raw += GamePlay.Scene.TtScene.AssetExt;
+            }
+            var rn = RName.GetRName(raw);
+            if (rn == null || string.IsNullOrEmpty(rn.Name))
+                return FailJson($"invalid sceneName '{sceneName}'");
+            if (rn.RNameType != RName.ERNameType.Game)
+                return FailJson("new_scene only supports Game assets");
+
+            string result = null;
+            try
+            {
+                var ok = TtMainThreadDispatcher.Invoke(() =>
+                {
+                    var mainEditor = TtEngine.Instance.GfxDevice.SlateApplication as Editor.TtMainEditorApplication;
+                    if (mainEditor == null)
+                    {
+                        result = FailJson("main editor is not available");
+                        return;
+                    }
+                    if (RName.IsExist(rn) ||
+                        IO.TtFileManager.FileExists(rn.Address + IO.IAssetMeta.MetaExt) ||
+                        TtEngine.Instance.AssetMetaManager.GetAssetMeta(rn) != null)
+                    {
+                        result = FailJson($"asset '{rn.Name}' already exists; choose a different sceneName");
+                        return;
+                    }
+
+                    IO.TtFileManager.SureDirectory(rn.AbsParentPath);
+                    var typeDesc = Rtti.TtTypeDesc.TypeOf(typeof(GamePlay.Scene.TtScene));
+                    var scene = GamePlay.Scene.TtScene.BuildNewScene(typeDesc, null, rn, withDefaultEnvironment).GetResultUntilCompleted();
+                    if (scene == null)
+                    {
+                        result = FailJson("failed to build new scene instance");
+                        return;
+                    }
+
+                    // 与 CommonCreateAttribute.DoImportAsset 相同: 先建/存 ameta 并注册, SaveAssetTo 内部再回写引用与文件列表。
+                    var ameta = scene.CreateAMeta();
+                    ameta.SetAssetName(rn);
+                    ameta.AssetId = IO.IAssetMeta.AcquireAssetId(rn);
+                    ameta.TypeStr = Rtti.TtTypeDesc.TypeOf(scene.GetType()).TypeString;
+                    ameta.Description = $"This is a {scene.GetType().FullName}\n";
+                    ameta.SaveAMeta((IO.IAsset)null);
+                    TtEngine.Instance.AssetMetaManager.RegAsset(ameta);
+
+                    scene.SaveAssetTo(rn);
+
+                    var nodes = new List<object>();
+                    for (int i = 0; i < scene.Children.Count; ++i)
+                    {
+                        var child = scene.Children[i];
+                        nodes.Add(new
+                        {
+                            name = child.NodeName,
+                            type = child.GetType().FullName,
+                            nodeId = child.NodeId.ToString(),
+                        });
+                    }
+                    result = JsonSerializer.Serialize(new
+                    {
+                        created = true,
+                        asset = rn.Name,
+                        dir = rn.Address,
+                        assetId = ameta.AssetId.ToString(),
+                        defaultEnvironment = withDefaultEnvironment,
+                        nodes,
+                    }, NodePropertyJsonOptions);
+                }, 120000);
+
+                if (ok == false)
+                    return FailJson("timed out waiting for the engine main thread");
+                return result;
+            }
+            catch (Exception ex)
+            {
+                return FailJson($"creating scene failed: {UnwrapException(ex).Message}");
+            }
+        }
+
         [Bricks.AIGC.TtMCPTool("raycast_scene",
             "Casts a finite world-space segment through collision octrees of matching open scene or sequence worlds, " +
             "then performs exact per-node LineCheck tests and returns the nearest hit. Coordinates are left-handed, " +

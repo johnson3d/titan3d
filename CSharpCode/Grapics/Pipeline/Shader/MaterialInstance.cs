@@ -335,6 +335,14 @@ namespace EngineNS.Graphics.Pipeline.Shader
                         }
                         mUsedSrView = srvs;
                     }
+                    // 实例里未指定贴图(Value==null)的槽必须继承父材质, 否则 GetSRV 返回 null 会绑空 SRV 采样出全黑
+                    for (int i = 0; i < mUsedSrView.Count && i < ParentMaterial.UsedSrView.Count; i++)
+                    {
+                        if (mUsedSrView[i].Value == null && mUsedSrView[i].Name == ParentMaterial.UsedSrView[i].Name)
+                        {
+                            mUsedSrView[i].Value = ParentMaterial.UsedSrView[i].Value;
+                        }
+                    }
                     #endregion
 
                     #region SvtTextures match parent

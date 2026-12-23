@@ -224,10 +224,11 @@ namespace EngineNS.Bricks.FX.Water
             var materials = new Graphics.Pipeline.Shader.TtMaterialInstance[1];
             materials[0] = TtEngine.Instance.GfxDevice.MaterialInstanceManager.WireColorMateria;
 
-            mMesh = new TtRenderMesh();
-            mMesh.Initialize(cookedMesh, materials,
+            var renderMesh = new TtRenderMesh();
+            renderMesh.Initialize(cookedMesh, materials,
                 Rtti.TtTypeDescGetter<TtMdfStaticMesh>.TypeDesc);
-            mMesh.IsAcceptShadow = false;
+            renderMesh.IsAcceptShadow = false;
+            RenderMesh = renderMesh;
         }
 
         async Thread.Async.TtTask ApplyMaterial(TtSWEWaterNodeData sweData)
@@ -307,7 +308,47 @@ namespace EngineNS.Bricks.FX.Water
         public override Graphics.Mesh.TtRenderMesh RenderMesh
         {
             get => mMesh;
-            set => mMesh = value;
+            set
+            {
+                if (mMesh != null)
+                {
+                    mMesh.HostNode = null;
+                }
+
+                mMesh = value;
+
+                if (mMesh != null)
+                {
+                    mMesh.HostNode = this;
+                }
+
+                SyncBoundsFromMesh();
+            }
+        }
+
+        // 水面是 y=0 的平面网格，顶点位移由材质按高度图驱动，
+        // 视锥剔除用的 AABB 需要给 Y 轴留出波高余量（同时避免 Y 厚度为 0 被 BoundingBox.IsEmpty 判成空盒）
+        const float WaveHeightMargin = 10.0f;
+        void SyncBoundsFromMesh()
+        {
+            if (BoundVolume == null)
+                return;
+
+            if (mMesh == null || mMesh.MaterialMesh == null)
+            {
+                BoundVolume.LocalAABB.InitEmptyBox();
+            }
+            else
+            {
+                var aabb = mMesh.MaterialMesh.AABB;
+                aabb.Minimum.Y -= WaveHeightMargin;
+                aabb.Maximum.Y += WaveHeightMargin;
+                BoundVolume.LocalAABB = aabb;
+            }
+
+            this.UpdateAbsTransform();
+            UpdateAABB();
+            Parent?.UpdateAABB();
         }
         public override void OnGatherVisibleMeshes_OnRenderThread(GamePlay.TtWorld.TtVisParameter rp)
         {

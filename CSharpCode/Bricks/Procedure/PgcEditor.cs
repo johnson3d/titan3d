@@ -330,7 +330,7 @@ namespace EngineNS.Bricks.Procedure
                     NodePropGrid.Target = GraphRenderer.Graph.SelectedNodes.ToArray();
                     GraphRenderer.Graph.SelectedNodesDirty = false;
                 }
-                NodePropGrid.OnDraw(true, false, false, ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollbar, ImGuiChildFlags_.ImGuiChildFlags_AutoResizeX|ImGuiChildFlags_.ImGuiChildFlags_AutoResizeY);
+                NodePropGrid.OnDraw(true, false, false);
             }
             EGui.UIProxy.DockProxy.EndPanel(show);
         }

@@ -840,6 +840,9 @@ namespace EngineNS.Bricks.Terrain.CDLOD
                 var newActiveLevels = new TtTerrainLevel[numOfActiveLevel, numOfActiveLevel];
 
                 var newMorphRange = new Vector2[trData.LODRangeFloat.Count];
+                // 重建时必须配一个新的 streaming: 旧的在 RebuildTerrainAsync 末尾被 Dispose (IsStreaming=false),
+                // 若继续复用会让 PushStreamingLevel 全部直接 return, 新 level 永远 Unloaded
+                var newStreaming = new TtLevelStreaming();
 
                 if (trData.PgcName == null)
                     trData.PgcName = RName.GetRName("template/emptyterrain.pgc", RName.ERNameType.Engine);
@@ -884,6 +887,7 @@ namespace EngineNS.Bricks.Terrain.CDLOD
                 Levels = newLevels;
                 ActiveLevels = newActiveLevels;
                 MorphRange = newMorphRange;
+                LevelStreaming = newStreaming;
                 mLodDirty = true;   // 全新 patch 集, 强制重算 CurrentLOD
                 mTerrainGen = terrainGen;
                 if (newMgr != null)

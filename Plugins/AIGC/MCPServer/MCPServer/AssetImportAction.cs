@@ -927,5 +927,164 @@ namespace EngineNS.Plugins.MCPServer
                 return JsonSerializer.Serialize(new { imported = false, error = ex.Message });
             }
         }
+
+        [Bricks.AIGC.TtMCPTool("import_texture",
+            "WRITES ASSETS. Import an image file (.png/.jpg/.bmp/.tga/.exr/.hdr) as a .srv texture asset under targetDir " +
+            "through the same TtSrView.ImportImage path used by the editor import dialog and BlenderImporter: the .srv " +
+            "stores a platform-independent RawSource, .srv.ameta is registered, and a cook is triggered so the platform " +
+            "compressed cache is written. Refuses to overwrite an existing .srv/.srv.ameta unless overwrite=true. " +
+            "Not undoable.",
+            returnDescription: "{imported, sourceFile, asset, dir, srvAddress, assetId, originImageAddress, " +
+            "size:{width,height}, isNormal, dontCompress, compressFormat, mipLevel, cookValid, cookedPath, warnings, note, " +
+            "error - present on failure}")]
+        public static string ImportTexture(
+            [Bricks.AIGC.TtMCPParameter("Filesystem path of the source image (.png/.jpg/.bmp/.tga/.exr/.hdr)")] string filePath,
+            [Bricks.AIGC.TtMCPParameter("Destination directory as an engine RName, e.g. 'project_t/island/textures/'")] string targetDir,
+            [Bricks.AIGC.TtMCPParameter("Output .srv base name; empty uses the source file name without extension")] string assetName = "",
+            [Bricks.AIGC.TtMCPParameter("Mark the texture as a normal map so it cooks to BC5 instead of BC1/BC3")] bool isNormal = false,
+            [Bricks.AIGC.TtMCPParameter("Store the texture uncompressed (TCF_None)")] bool dontCompress = false,
+            [Bricks.AIGC.TtMCPParameter("Overwrite an existing .srv/.srv.ameta with the same asset name")] bool overwrite = false,
+            [Bricks.AIGC.TtMCPParameter("How long to wait for import and cook on the engine main thread, in seconds")] double timeoutSeconds = 180)
+        {
+            try
+            {
+                LogToolCall("import_texture", $"filePath={filePath}, targetDir={targetDir}, assetName={assetName}, isNormal={isNormal}");
+
+                if (string.IsNullOrEmpty(filePath))
+                    return JsonSerializer.Serialize(new { imported = false, error = "filePath is required." });
+                if (System.IO.File.Exists(filePath) == false)
+                    return JsonSerializer.Serialize(new { imported = false, error = $"Source file not found: {filePath}" });
+
+                var sourceExt = (System.IO.Path.GetExtension(filePath) ?? "").ToLowerInvariant();
+                if (sourceExt != ".png" && sourceExt != ".jpg" && sourceExt != ".jpeg" && sourceExt != ".bmp" &&
+                    sourceExt != ".tga" && sourceExt != ".exr" && sourceExt != ".hdr")
+                {
+                    return JsonSerializer.Serialize(new
+                    {
+                        imported = false,
+                        error = $"Unsupported source image extension '{sourceExt}'. Use .png/.jpg/.jpeg/.bmp/.tga/.exr/.hdr.",
+                    });
+                }
+                if (string.IsNullOrWhiteSpace(targetDir))
+                    return JsonSerializer.Serialize(new { imported = false, error = "targetDir is required; this tool writes assets and will not guess a destination." });
+
+                // ImportImage 用 mDir.Name + mName + ".srv" 拼资产名, 目录必须以 '/' 结尾。
+                var dirText = targetDir.Trim().Replace('\\', '/').TrimStart('/');
+                if (dirText.EndsWith("/") == false)
+                    dirText += "/";
+                var dir = RName.GetRName(dirText);
+                if (dir == null || string.IsNullOrEmpty(dir.Name))
+                    return JsonSerializer.Serialize(new { imported = false, error = $"invalid targetDir '{targetDir}'" });
+                if (dir.RNameType != RName.ERNameType.Game)
+                    return JsonSerializer.Serialize(new { imported = false, error = "import_texture only supports Game assets" });
+
+                var nameText = (assetName ?? "").Trim();
+                if (nameText.EndsWith(NxRHI.TtSrView.AssetExt, StringComparison.OrdinalIgnoreCase))
+                    nameText = nameText.Substring(0, nameText.Length - NxRHI.TtSrView.AssetExt.Length);
+                if (nameText.Length == 0)
+                    nameText = IO.TtFileManager.GetPureName(filePath);
+                if (string.IsNullOrWhiteSpace(nameText) ||
+                    nameText.IndexOf('/') >= 0 || nameText.IndexOf('\\') >= 0 ||
+                    nameText.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+                {
+                    return JsonSerializer.Serialize(new { imported = false, error = $"invalid assetName '{assetName}'; pass a plain file name without path separators or invalid characters." });
+                }
+
+                var rn = RName.GetRName(dir.Name + nameText + NxRHI.TtSrView.AssetExt, dir.RNameType);
+                if (rn == null || string.IsNullOrEmpty(rn.Name))
+                    return JsonSerializer.Serialize(new { imported = false, error = $"invalid target asset name '{nameText}'" });
+
+                string result = null;
+                int timeoutMs = Math.Max(5000, (int)(timeoutSeconds * 1000));
+
+                // 整个导入放在主线程: ImportImage 会注册 meta、触发 cook 并调用 TextureManager.GetTexture(...).GetResultUntilCompleted()。
+                var ok = TtMainThreadDispatcher.Invoke(() =>
+                {
+                    var metaPath = rn.Address + IO.IAssetMeta.MetaExt;
+                    if (overwrite == false &&
+                        (System.IO.File.Exists(rn.Address) || System.IO.File.Exists(metaPath) ||
+                         TtEngine.Instance.AssetMetaManager.GetAssetMeta(rn) != null))
+                    {
+                        result = JsonSerializer.Serialize(new
+                        {
+                            imported = false,
+                            asset = rn.Name,
+                            error = $"asset '{rn.Name}' already exists; choose another assetName or pass overwrite=true",
+                        });
+                        return;
+                    }
+
+                    IO.TtFileManager.SureDirectory(rn.AbsParentPath);
+
+                    var desc = new NxRHI.TtSrView.TtPicDesc();
+                    desc.IsNormal = isNormal;
+                    desc.AutoCheckNormal = false;
+                    desc.DontCompress = dontCompress;
+
+                    var importer = new NxRHI.TtSrView.ImportAttribute
+                    {
+                        mSourceFile = filePath,
+                        mDir = dir,
+                        mName = nameText,
+                        mDesc = desc,
+                    };
+
+                    NxRHI.TtSrView srv = null;
+                    using (var stream = System.IO.File.OpenRead(filePath))
+                    {
+                        srv = NxRHI.TtSrView.ImportImage(stream, importer, true);
+                    }
+                    if (srv == null)
+                    {
+                        result = JsonSerializer.Serialize(new
+                        {
+                            imported = false,
+                            sourceFile = filePath,
+                            asset = rn.Name,
+                            error = "TtSrView.ImportImage returned null. The .srv may have been partially written (check whether RawSource decode or cook failed in get_recent_logs).",
+                        });
+                        return;
+                    }
+
+                    var ameta = rn.AMeta as NxRHI.TtSrViewAMeta;
+                    var cookValid = NxRHI.TtTextureCookManager.IsCookValid(rn);
+                    var warnings = new List<string>();
+                    if (cookValid == false)
+                        warnings.Add("The .srv was written but no valid cooked cache was produced; the next load will attempt to cook again.");
+
+                    result = JsonSerializer.Serialize(new
+                    {
+                        imported = true,
+                        sourceFile = filePath,
+                        asset = rn.Name,
+                        dir = dir.Name,
+                        srvAddress = rn.Address,
+                        assetId = ameta != null ? ameta.AssetId.ToString() : "",
+                        originImageAddress = ameta != null ? ameta.OriginImageAddress : filePath,
+                        size = new
+                        {
+                            width = desc.Width,
+                            height = desc.Height,
+                        },
+                        isNormal = desc.IsNormal,
+                        dontCompress = desc.DontCompress,
+                        compressFormat = desc.CompressFormat.ToString(),
+                        mipLevel = desc.MipLevel,
+                        cookValid,
+                        cookedPath = NxRHI.TtTextureCookManager.GetCookedPath(rn) ?? "",
+                        warnings,
+                        note = "Texture asset imported and cooked. Use the returned asset RName wherever a texture/srv asset is expected.",
+                    });
+                }, timeoutMs);
+
+                if (!ok)
+                    return JsonSerializer.Serialize(new { imported = false, error = $"Timed out after {timeoutMs} ms waiting for the import on the engine main thread. It may still be running; check get_recent_logs." });
+                return result;
+            }
+            catch (Exception ex)
+            {
+                return JsonSerializer.Serialize(new { imported = false, error = ex.Message });
+            }
+        }
     }
 }

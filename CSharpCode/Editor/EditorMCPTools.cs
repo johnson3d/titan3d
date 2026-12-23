@@ -2275,6 +2275,42 @@ namespace EngineNS.Editor
             return sb.ToString();
         }
 
+        // ---------- plugin_tool_schemas ----------
+
+        /// <summary>
+        /// 以 JSON 返回插件侧工具注册表(名字/说明/参数), 供 MCP bridge 生成本地 tools/list。
+        /// plugin_tools 只有 "name: description" 文本, 参数类型和必填信息在 TtMCPToolDefinition.Parameters 里。
+        /// </summary>
+        static string ToolPluginToolSchemas(JsonElement args)
+        {
+            var plugin = Bricks.AIGC.TtMCPPlugin.FindMCPPlugin();
+            if (plugin == null)
+                return "{\"error\":\"MCPServer plugin not loaded\",\"tools\":[]}";
+            var list = new List<object>();
+            foreach (var tool in plugin.ListTools())
+            {
+                var parameters = new List<object>();
+                foreach (var p in tool.Parameters)
+                {
+                    parameters.Add(new
+                    {
+                        name = p.Name,
+                        type = p.Type,
+                        description = p.Description,
+                        required = p.Required,
+                    });
+                }
+                list.Add(new
+                {
+                    name = tool.Name,
+                    description = tool.Description,
+                    returnDescription = tool.ReturnDescription,
+                    parameters,
+                });
+            }
+            return JsonSerializer.Serialize(new { count = list.Count, tools = list });
+        }
+
         // ---------- policy_node_prop ----------
 
         /// <summary>
@@ -2556,6 +2592,7 @@ namespace EngineNS.Editor
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("trace_aggregate", ToolTraceAggregate);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("plugin_tool", ToolPluginTool);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("plugin_tools", ToolPluginTools);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("plugin_tool_schemas", ToolPluginToolSchemas);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("policy_node_prop", ToolPolicyNodeProp);
             Bricks.AIGC.TtEngineMCPServer.Startup(18118);   // 8818 被系统 http.sys 占用
         }

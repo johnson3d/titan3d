@@ -126,13 +126,40 @@ namespace EngineNS.GamePlay.Scene
 
                 PGAssetInitTask = PGAsset.Initialize();
                 //mAsset = Rtti.UTypeDescManager.CreateInstance(TypeSlt.SelectedType, new USceneData()) as IO.IAsset;
-                mAsset = Rtti.TtTypeDescManager.CreateInstance(TypeSlt.SelectedType) as IO.IAsset;
                 var world = new TtWorld(null);
                 await world.InitWorld();
-                var scene = mAsset as TtScene;
-                if (await scene.InitializeNode(world, new TtSceneData(), EBoundVolumeType.Box, typeof(TtPlacement)) == false)
+                var scene = await BuildNewScene(type, world, null, true);
+                if (scene == null)
                     return;
+                mAsset = scene;
 
+                PGAsset.Target = mAsset;
+            }
+        }
+
+        /// <summary>
+        /// 构造一个尚未保存的新场景实例 (与编辑器 New Scene 对话框走同一条初始化流程):
+        /// 创建 TtScene 实例并 InitializeNode, 可选地追加默认环境节点 (VolumetricCloud / HeightFog)。
+        /// 调用方负责设置 AssetName、创建并注册 ameta 后调用 SaveAssetTo 落盘。
+        /// world 为空时内部新建一个 TtWorld 并 InitWorld。
+        /// </summary>
+        public static async Thread.Async.TtTask<TtScene> BuildNewScene(Rtti.TtTypeDesc type, TtWorld world, RName assetName, bool withDefaultEnvironment = true)
+        {
+            if (world == null)
+            {
+                world = new TtWorld(null);
+                await world.InitWorld();
+            }
+            var scene = Rtti.TtTypeDescManager.CreateInstance(type ?? Rtti.TtTypeDesc.TypeOf(typeof(TtScene))) as TtScene;
+            if (scene == null)
+                return null;
+            if (assetName != null)
+                scene.AssetName = assetName;
+            if (await scene.InitializeNode(world, new TtSceneData(), EBoundVolumeType.Box, typeof(TtPlacement)) == false)
+                return null;
+
+            if (withDefaultEnvironment)
+            {
                 // 仅为新建 Scene 提供基础环境节点；加载已有 Scene 不经过此创建器，因而不会重复插入。
                 var cloud = await TtNode.SpawnNode<Bricks.FX.Weather.TtVolumetricCloudSceneNode>(scene,
                     null, null, EBoundVolumeType.None, typeof(TtPlacement));
@@ -143,9 +170,8 @@ namespace EngineNS.GamePlay.Scene
                     null, null, EBoundVolumeType.None, typeof(TtPlacement));
                 if (fog != null)
                     fog.NodeData.Name = "HeightFog";
-
-                PGAsset.Target = mAsset;
             }
+            return scene;
         }
         protected override async Thread.Async.TtTask<bool> InitializeNode(GamePlay.TtWorld world, TtNodeData data, EBoundVolumeType bvType, Type placementType)
         {

@@ -2018,6 +2018,11 @@ namespace EngineNS.NxRHI
 
                 TtEngine.Instance.AssetMetaManager.RegAsset(ameta, true);
             }
+            else if (ameta.OriginImageAddress != importer.mSourceFile)
+            {
+                // 覆盖导入时同步来源路径，SaveAssetDirect 末尾会随 ameta.SaveAMeta 一起落盘。
+                ameta.OriginImageAddress = importer.mSourceFile;
+            }
 
             // Save directly from source pixels (avoids GPU readback → re-compress lossy roundtrip).
             // The old SaveAssetTo path does GPU readback → decode → re-encode which introduces
@@ -2082,6 +2087,18 @@ namespace EngineNS.NxRHI
                                 TtTextureCookManager.SaveLdrToRawNode(xnd.RootNode.mCoreObject, image);
                             }
                         }
+                    }
+
+                    if (desc.Width <= 0 || desc.Height <= 0)
+                    {
+                        Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Warning, $"Failed to decode source image {importer.mSourceFile}: width/height is zero.");
+                        return false;
+                    }
+                    if (desc.MipLevel <= 0)
+                    {
+                        // 与编辑器导入对话框 _DumpBasicPicDesc 一致: 保存前补全 mip 数, 否则 .srv 里 MipLevel=0,
+                        // 导入后 GetTexture(rn, desc.Desc.MipLevel) 会请求 0 个 mip 直接失败。
+                        desc.MipLevel = Math.Max(TtSrView.CalcMipLevel(desc.Width, desc.Height, true, 4), 1);
                     }
 
                     // Save PicDesc metadata
