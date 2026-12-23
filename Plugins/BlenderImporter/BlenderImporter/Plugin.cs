@@ -404,11 +404,14 @@ namespace EngineNS.Plugins.BlenderImporter
                     {
                         try
                         {
+                            // TtSrView.ImportImage -> SaveAssetDirect 需要磁盘上的真实源文件，内嵌贴图先落盘
+                            var tmpExt = string.Equals(texture.CompressedFormatHint, "png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg";
+                            var tmpFile = SaveEmbeddedTextureTempFile(texture.CompressedData, tmpExt);
                             using (var stream = new MemoryStream(texture.CompressedData))
                             {
                                 var importer = new NxRHI.TtSrView.ImportAttribute();
                                 var textureName = GetImportTextureName(texture.Filename, materialName, materialIndex, shaderName);
-                                importer.mSourceFile = textureName + ".png";
+                                importer.mSourceFile = tmpFile;
                                 importer.mDir = outputDir;
                                 importer.mName = textureName;
                                 stream.Seek(0, SeekOrigin.Begin);
@@ -441,6 +444,26 @@ namespace EngineNS.Plugins.BlenderImporter
                 }
             }
             return false;
+        }
+
+        static string SaveEmbeddedTextureTempFile(byte[] data, string ext)
+        {
+            uint hash = 2166136261;
+            for (int k = 0; k < data.Length; k++)
+            {
+                hash ^= data[k];
+                hash *= 16777619;
+            }
+            // 优先放引擎缓存目录: 某些运行环境(沙箱)禁止写系统临时目录
+            var cacheRoot = TtEngine.Instance?.FileManager?.GetRoot(IO.TtFileManager.ERootDir.Cache);
+            var dir = string.IsNullOrEmpty(cacheRoot)
+                ? Path.Combine(Path.GetTempPath(), "TitanEmbeddedTexture")
+                : Path.Combine(cacheRoot, "EmbeddedTexture");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"{hash:x8}_{data.Length}{ext}");
+            if (!File.Exists(path))
+                File.WriteAllBytes(path, data);
+            return path;
         }
 
         static string ResolveBlenderTexturePath(TtBlenderTextureRef texture, TtMeshImportSetting importSetting)

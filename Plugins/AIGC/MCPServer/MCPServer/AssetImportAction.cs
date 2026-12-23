@@ -462,7 +462,8 @@ namespace EngineNS.Plugins.MCPServer
             }
             catch (Exception ex)
             {
-                return JsonSerializer.Serialize(new { found = false, error = ex.Message });
+                Profiler.Log.WriteException(ex);
+                return JsonSerializer.Serialize(new { found = false, error = ex.Message, detail = ex.ToString() });
             }
         }
 
@@ -839,7 +840,8 @@ namespace EngineNS.Plugins.MCPServer
             }
             catch (Exception ex)
             {
-                return JsonSerializer.Serialize(new { imported = false, error = ex.Message });
+                Profiler.Log.WriteException(ex);
+                return JsonSerializer.Serialize(new { imported = false, error = ex.Message, detail = ex.ToString() });
             }
         }
 

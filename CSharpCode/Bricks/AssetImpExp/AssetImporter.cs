@@ -107,17 +107,22 @@ namespace EngineNS.Bricks.AssetImpExp
             TtAssetDescription assetsGenerateDescription = new TtAssetDescription();
             assetsGenerateDescription.FileName = Path.GetFileNameWithoutExtension(FilePath);
 
-            if(AiScene.Metadata.TryGetValue("SourceAsset_Format", out var fileFormat))
+            // glTF/glb 场景不带 AiMetadata，AssimpNet 的 Scene.Metadata 会是 null，不能直接解引用
+            var metadata = AiScene.Metadata;
+            if (metadata != null)
             {
-                assetsGenerateDescription.FileFormat = (string)fileFormat.Data;
-            }
-            if(AiScene.Metadata.TryGetValue("SourceAsset_FormatVersion", out var fileFormatversion))
-            {
-                assetsGenerateDescription.FileFormatVersion = (string)fileFormatversion.Data;
-            }
-            if(AiScene.Metadata.TryGetValue("SourceAsset_Generator", out var fileGenerator))
-            {
-                assetsGenerateDescription.Generator = (String)fileGenerator.Data;
+                if (metadata.TryGetValue("SourceAsset_Format", out var fileFormat))
+                {
+                    assetsGenerateDescription.FileFormat = (string)fileFormat.Data;
+                }
+                if (metadata.TryGetValue("SourceAsset_FormatVersion", out var fileFormatversion))
+                {
+                    assetsGenerateDescription.FileFormatVersion = (string)fileFormatversion.Data;
+                }
+                if (metadata.TryGetValue("SourceAsset_Generator", out var fileGenerator))
+                {
+                    assetsGenerateDescription.Generator = (String)fileGenerator.Data;
+                }
             }
 
             var meshNodes = AssimpSceneUtil.FindMeshNodes(AiScene);
@@ -142,16 +147,16 @@ namespace EngineNS.Bricks.AssetImpExp
             assetsGenerateDescription.MeshesHaveScale = nodeHasScale;
             assetsGenerateDescription.MeshesHaveTranslation = nodeHasTranslation;
             assetsGenerateDescription.AnimationsCount = AiScene.AnimationCount;
-            if(AiScene.Metadata.TryGetValue("UpAxisSign", out var upAxisSign))
+            if(metadata != null && metadata.TryGetValue("UpAxisSign", out var upAxisSign))
             {
                 string[] Axis = new[] { "X", "Y", "Z" };
-                assetsGenerateDescription.UpAxis = (Int32)AiScene.Metadata["UpAxisSign"].Data == -1 ? "-" + Axis[(Int32)AiScene.Metadata["UpAxis"].Data] : Axis[(Int32)AiScene.Metadata["UpAxis"].Data];
+                assetsGenerateDescription.UpAxis = (Int32)metadata["UpAxisSign"].Data == -1 ? "-" + Axis[(Int32)metadata["UpAxis"].Data] : Axis[(Int32)metadata["UpAxis"].Data];
             }
             else
             {
                 assetsGenerateDescription.UpAxis = "Y";
             }
-            if(AiScene.Metadata.TryGetValue("UnitScaleFactor", out var unitScaleFactor))
+            if(metadata != null && metadata.TryGetValue("UnitScaleFactor", out var unitScaleFactor))
             {
                 assetsGenerateDescription.UnitScaleFactor = (float)unitScaleFactor.Data;
             }
@@ -297,7 +302,7 @@ namespace EngineNS.Bricks.AssetImpExp
         public static bool IsZUpLeftHandCoordinate(Assimp.Scene scene)
         {
             //the scene has already convert to left hand when read
-            if(scene.Metadata.TryGetValue("UpAxis", out var upAxis))
+            if(scene.Metadata != null && scene.Metadata.TryGetValue("UpAxis", out var upAxis))
             {
                 var upAxisValue = upAxis.DataAs<int>();
                 return upAxisValue == 2;
@@ -306,7 +311,7 @@ namespace EngineNS.Bricks.AssetImpExp
         }
         public static bool IsFBXFile(Assimp.Scene scene)
         {
-            if (scene.Metadata.TryGetValue("SourceAsset_Format", out var fileFormat))
+            if (scene.Metadata != null && scene.Metadata.TryGetValue("SourceAsset_Format", out var fileFormat))
             {
                 var fileFormatValue = (string)fileFormat.Data;
                 if(fileFormatValue.ToLower().Contains("fbx"))
@@ -482,6 +487,9 @@ namespace EngineNS.Bricks.AssetImpExp
 
         public static System.Numerics.Matrix4x4 AccumulatePreTransform(Assimp.Node preTransformNode)
         {
+            // AssimpNet 不会回填 Node.Parent, 顶层网格节点的 Parent 为 null
+            if (preTransformNode == null)
+                return Matrix4x4.Identity;
             var transform = GetRowMajorMatrix(preTransformNode.Transform);
             if (IsParentIs_AssimpFbxPre_Node(preTransformNode))
             {
@@ -495,7 +503,7 @@ namespace EngineNS.Bricks.AssetImpExp
         public static System.Numerics.Matrix4x4 GetAbsBoneNodeMatrix(Assimp.Node node, Assimp.Scene scene)
         {
             var nodeTransform = GetRowMajorMatrix(node.Transform);
-            if (AssimpSceneUtil.IsSceneRootNode(node.Parent, scene) || node.Parent.HasMeshes)
+            if (node.Parent == null || AssimpSceneUtil.IsSceneRootNode(node.Parent, scene) || node.Parent.HasMeshes)
             {
                 return nodeTransform;
             }
@@ -511,7 +519,7 @@ namespace EngineNS.Bricks.AssetImpExp
         public static System.Numerics.Matrix4x4 GetAbsNodeMatrix(Assimp.Node node, Assimp.Scene scene)
         {
             var nodeTransform = GetRowMajorMatrix(node.Transform);
-            if (AssimpSceneUtil.IsSceneRootNode(node.Parent, scene) || node.Parent.HasMeshes)
+            if (node.Parent == null || AssimpSceneUtil.IsSceneRootNode(node.Parent, scene) || node.Parent.HasMeshes)
             {
                 return nodeTransform;
             }
@@ -546,7 +554,7 @@ namespace EngineNS.Bricks.AssetImpExp
         }
         public static System.Numerics.Matrix4x4 GetAssimpFbxGeometricTranslation(Assimp.Node node)
         {
-            if (node.Parent.Name.Contains(node.Name) && IsParentIs_AssimpFbxPre_Node(node) && node.Parent.Name.Contains("GeometricTranslation"))
+            if (node.Parent != null && node.Parent.Name.Contains(node.Name) && IsParentIs_AssimpFbxPre_Node(node) && node.Parent.Name.Contains("GeometricTranslation"))
             {
                 return GetRowMajorMatrix(node.Parent.Transform);
             }

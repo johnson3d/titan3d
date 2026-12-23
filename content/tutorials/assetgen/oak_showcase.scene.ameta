@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.GamePlay.Scene.TtSceneAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="2">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="ad3bd5b3bb7242055d64d1335c12de17588bdbcc9cc70d2cae953679301fe231" />
+      <Path Type="System.String@Unknown" Value="oak_showcase.scene/oak_showcase.scene" />
+    </e_0>
+    <e_1 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="86fdabc0fdbbfd6de9a38f13429c3f71e1961d1f8a0b41b80aea58583a9c331c" />
+      <Path Type="System.String@Unknown" Value="oak_showcase.scene/class_graph.dat" />
+    </e_1>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="665868cb-2c3d-4bff-ac4b-32212279da1d" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/assetgen/oak_showcase.scene,665868cb-2c3d-4bff-ac4b-32212279da1d" />
+  <Description Type="System.String@Unknown" Value="This is a EngineNS.GamePlay.Scene.TtScene&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="3">
+    <e_0 Value="Engine,material/gridline.material,fe431749-ed31-45b1-93d8-34462bd00922" />
+    <e_1 Value="Game,tutorials/assetgen/oaktree.ums,5fb91fd7-128c-4c6e-9a95-4b6cb21f1bd0" />
+    <e_2 Value="Game,tutorials/assetgen/ground.ums,b83e72ad-f138-44d2-b3b7-3b61b39d3803" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.GamePlay.Scene.TtScene@EngineCore" />
+</Root>

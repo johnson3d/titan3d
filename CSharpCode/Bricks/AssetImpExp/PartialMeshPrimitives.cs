@@ -921,9 +921,17 @@ namespace EngineNS.Graphics.Mesh
                 {
                     var baseMtl = await TtEngine.Instance.GfxDevice.MaterialManager.GetMaterial(TtEngine.Instance.ConfigManager.GetConfig<Editor.Forms.TtMeshPrimitiveEditorConfig>().ImportBaseMaterial);
 
+                    // Assimp 会给无材质的模型补一个默认空材质, 只导入被网格实际引用的材质, 避免生成无用的空资产
+                    var referencedMatIndices = new HashSet<int>();
+                    foreach (var mesh in scene.Meshes)
+                    {
+                        if (mesh.PrimitiveType != PrimitiveType.Line && mesh.PrimitiveType != PrimitiveType.Point)
+                            referencedMatIndices.Add(mesh.MaterialIndex);
+                    }
+
                     for (int i = 0; i < scene.Materials.Count; i++)
                     {
-                        if (!improtSetting.IsMaterialSelected(i))
+                        if (!improtSetting.IsMaterialSelected(i) || !referencedMatIndices.Contains(i))
                             continue;
                         var m = scene.Materials[i];
                         var mtl = Graphics.Pipeline.Shader.TtMaterialInstance.CreateMaterialInstance(baseMtl);
@@ -951,11 +959,15 @@ namespace EngineNS.Graphics.Mesh
                                         try
                                         {
                                             var imageData = texture.CompressedData;
+                                            // TtSrView.ImportImage -> SaveAssetDirect 要从磁盘上的真实源文件读原始像素,
+                                            // 内嵌贴图没有源文件, 先落盘成临时文件再导入, 否则纹理不会写到 .srv。
+                                            var tmpExt = string.Equals(texture.CompressedFormatHint, "png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg";
+                                            var tmpFile = SaveEmbeddedTextureTempFile(imageData, tmpExt);
                                             using (var stream = new MemoryStream(imageData))
                                             {
                                                 var importer = new NxRHI.TtSrView.ImportAttribute();
                                                 var textureName = GetImportTextureName(texture.Filename, m.Name, i, shaderName);
-                                                importer.mSourceFile = textureName + ".png";
+                                                importer.mSourceFile = tmpFile;
                                                 importer.mDir = mDir;
                                                 importer.mName = textureName;
                                                 stream.Seek(0, SeekOrigin.Begin);
@@ -969,6 +981,8 @@ namespace EngineNS.Graphics.Mesh
                                         }
                                         catch (Exception ex)
                                         {
+                                            Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Warning, $"Import embedded texture for {m.Name} failed: {ex.Message}");
+                                            Profiler.Log.WriteException(ex);
                                             Console.WriteLine($"加载图像失败: {ex.Message}");
                                         }
                                     }
@@ -988,6 +1002,7 @@ namespace EngineNS.Graphics.Mesh
                                     }
                                 }
                             }
+                            Profiler.Log.WriteLine<Profiler.TtAssetGategory>(Profiler.ELogTag.Warning, $"Texture slot {shaderName} of {m.Name} was not imported: path={slot.FilePath}, textureIndex={textureIndex}/{scene.Textures.Count}, hint={(textureIndex >= 0 && textureIndex < scene.Textures.Count ? scene.Textures[textureIndex].CompressedFormatHint : "n/a")}");
                             return false;
                         };
 
@@ -1013,7 +1028,10 @@ namespace EngineNS.Graphics.Mesh
                             }
                         }
                         if (!setSrv(m.TextureNormal, "TexNormal"))
-                            setSrv(m.TextureHeight, "TexNormal");
+                        {
+                            if (!setSrv(m.TextureHeight, "TexNormal") && m.IsPBRMaterial)
+                                setSrv(m.PBR.TextureNormalCamera, "TexNormal");
+                        }
                         if (!mraSet)
                             mraSet = setSrv(m.TextureSpecular, "TexMRA");
 
@@ -1173,6 +1191,27 @@ namespace EngineNS.Graphics.Mesh
 
                 return TryResolveNear(importSetting?.SourceFile) ??
                        TryResolveNear(importSetting?.IntermediateFile);
+            }
+
+            static string SaveEmbeddedTextureTempFile(byte[] data, string ext)
+            {
+                // 内容寻址: 同一张贴图重复导入时复用同一个临时源文件
+                uint hash = 2166136261;
+                for (int k = 0; k < data.Length; k++)
+                {
+                    hash ^= data[k];
+                    hash *= 16777619;
+                }
+                // 优先放引擎缓存目录: 某些运行环境(沙箱)禁止写系统临时目录
+                var cacheRoot = TtEngine.Instance?.FileManager?.GetRoot(IO.TtFileManager.ERootDir.Cache);
+                var dir = string.IsNullOrEmpty(cacheRoot)
+                    ? Path.Combine(Path.GetTempPath(), "TitanEmbeddedTexture")
+                    : Path.Combine(cacheRoot, "EmbeddedTexture");
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, $"{hash:x8}_{data.Length}{ext}");
+                if (!File.Exists(path))
+                    File.WriteAllBytes(path, data);
+                return path;
             }
 
             static RName ImportTextureFile(string texturePath, RName dir, string textureName)
