@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_2868054861197967638 Type="EngineNS.GamePlay.Scene.TtAudioNode.TtAudioNodeData@EngineCore">
+  <AttenuationName Type="EngineNS.RName@EngineCore" Order="0" />
+  <bAutoPlay Type="System.Boolean@Unknown" Order="0" />
+  <BehaviorName Type="EngineNS.RName@EngineCore" Order="0" />
+  <bLoop Type="System.Boolean@Unknown" Order="0" />
+  <bSpatialized Type="System.Boolean@Unknown" Order="0" />
+  <Bus Type="EngineNS.Audio.EAudioBus@EngineCore" Order="0" />
+  <FadeInSeconds Type="System.Single@Unknown" Order="0" />
+  <Name Type="System.String@Unknown" Order="0" />
+  <NodeStyles Type="EngineNS.GamePlay.Scene.TtNode.ENodeStyles@EngineCore" Order="0" />
+  <Pitch Type="System.Single@Unknown" Order="0" />
+  <Priority Type="System.Int32@Unknown" Order="0" />
+  <Sound Type="EngineNS.RName@EngineCore" Order="0" />
+  <Volume Type="System.Single@Unknown" Order="0" />
+  <BoundVolume Type="EngineNS.GamePlay.Scene.TtBoundVolume@EngineCore" Order="1" />
+  <Placement Type="EngineNS.GamePlay.TtPlacementBase@EngineCore" Order="2" />
+</Hash_2868054861197967638>

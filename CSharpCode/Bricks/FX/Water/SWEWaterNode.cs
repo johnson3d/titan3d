@@ -49,6 +49,27 @@ namespace EngineNS.Bricks.FX.Water
             public float BaseWaterHeight { get; set; } = 1.0f;
 
             /// <summary>
+            /// 风浪驱动强度 (0 = 关闭; 建议 0.05 ~ 0.3 为柔和湖面)
+            /// </summary>
+            [Rtti.Meta]
+            [System.ComponentModel.Category("SWE")]
+            public float WindStrength { get; set; } = 0.0f;
+
+            /// <summary>
+            /// 风向 (角度, XZ 平面)
+            /// </summary>
+            [Rtti.Meta]
+            [System.ComponentModel.Category("SWE")]
+            public float WindDirection { get; set; } = 0.0f;
+
+            /// <summary>
+            /// 风浪波长倍率 (越大浪越长越慢)
+            /// </summary>
+            [Rtti.Meta]
+            [System.ComponentModel.Category("SWE")]
+            public float WindWaveScale { get; set; } = 1.0f;
+
+            /// <summary>
             /// 动态 SRV 注册名。材质采样节点的 DynamicSrvName 填写此值即可采样 HeightMap。
             /// </summary>
             [Rtti.Meta]
@@ -105,8 +126,11 @@ namespace EngineNS.Bricks.FX.Water
             this.IsCastShadow = false;
 
             await InitSWEPolicy(sweData);
-            BuildPlaneMesh(sweData);
-            await ApplyMaterial(sweData);
+            // 先取到水面材质再建网格: 网格初始化时就把最终材质放进 atom,
+            // 否则 atom.Material 会先用 WireColorMateria(RL_Translucent),
+            // 首帧会被 ForwordNode 抢去构建 forwordtranslucent 的 drawcall 并一直复用
+            var initialMaterial = await LoadWaterMaterialInstance(sweData);
+            BuildPlaneMesh(sweData, initialMaterial);
 
             mInitialized = true;
             return true;
@@ -130,6 +154,9 @@ namespace EngineNS.Bricks.FX.Water
             mComputeNode.Damping = sweData.Damping;
             mComputeNode.BoundaryMode = sweData.BoundaryMode;
             mComputeNode.BaseWaterHeight = sweData.BaseWaterHeight;
+            mComputeNode.WindStrength = sweData.WindStrength;
+            mComputeNode.WindDirection = sweData.WindDirection;
+            mComputeNode.WindWaveScale = sweData.WindWaveScale;
 
             // 创建 ending 节点 (RenderGraph 必须有 RootNode)
             // 用 TtAssitRootNode (IsMainRoot=false 不影响, 它有 SrcPinIn 可以接 linker)
@@ -170,7 +197,7 @@ namespace EngineNS.Bricks.FX.Water
         // =====================================================================
         // 创建平整平面网格 (顶点位移由材质 mVertexOffset 驱动)
         // =====================================================================
-        unsafe void BuildPlaneMesh(TtSWEWaterNodeData sweData)
+        unsafe void BuildPlaneMesh(TtSWEWaterNodeData sweData, Graphics.Pipeline.Shader.TtMaterialInstance initialMaterial)
         {
             uint resolution = sweData.SimResolution;
             float domainSize = sweData.DomainSize;
@@ -183,7 +210,10 @@ namespace EngineNS.Bricks.FX.Water
                 (1 << (int)EVertexStreamType.VST_Normal) |
                 (1 << (int)EVertexStreamType.VST_Color) |
                 (1 << (int)EVertexStreamType.VST_UV));
-            builder.Init(streams, false, 1);
+            // 顶点数超过 16 位索引上限时必须用 32 位索引：否则索引被截断 mod 65536，
+            // 高行顶点全部错位到前 65536 个顶点，整片远处海面会落出视锥被远裁剪面裁掉
+            bool isIndex32 = ((ulong)resolution * resolution) > 0xFFFF;
+            builder.Init(streams, isIndex32, 1);
 
             // 生成顶点: resolution x resolution 的平面网格
             for (uint row = 0; row < resolution; row++)
@@ -222,7 +252,7 @@ namespace EngineNS.Bricks.FX.Water
 
             var cookedMesh = meshBuilder.ToMesh();
             var materials = new Graphics.Pipeline.Shader.TtMaterialInstance[1];
-            materials[0] = TtEngine.Instance.GfxDevice.MaterialInstanceManager.WireColorMateria;
+            materials[0] = initialMaterial ?? TtEngine.Instance.GfxDevice.MaterialInstanceManager.WireColorMateria;
 
             var renderMesh = new TtRenderMesh();
             renderMesh.Initialize(cookedMesh, materials,
@@ -231,22 +261,26 @@ namespace EngineNS.Bricks.FX.Water
             RenderMesh = renderMesh;
         }
 
-        async Thread.Async.TtTask ApplyMaterial(TtSWEWaterNodeData sweData)
+        async Thread.Async.TtTask<Graphics.Pipeline.Shader.TtMaterialInstance> LoadWaterMaterialInstance(TtSWEWaterNodeData sweData)
         {
             if (sweData.WaterMaterialName == null)
-                return;
-
+                return null;
             var material = await sweData.WaterMaterialName.GetAsset<Graphics.Pipeline.Shader.TtMaterial>();
             if (material == null)
+                return null;
+            return Graphics.Pipeline.Shader.TtMaterialInstance.CreateMaterialInstance(material);
+        }
+        
+        async Thread.Async.TtTask ApplyMaterial(TtSWEWaterNodeData sweData)
+        {
+            var matInstance = await LoadWaterMaterialInstance(sweData);
+            if (matInstance == null)
                 return;
-
             if (mMesh != null && mMesh.MaterialMesh != null && mMesh.MaterialMesh.SubMeshes.Count > 0)
             {
-                var matInstance = Graphics.Pipeline.Shader.TtMaterialInstance.CreateMaterialInstance(material);
-                if (matInstance != null)
-                {
-                    mMesh.MaterialMesh.SubMeshes[0].Materials[0] = matInstance;
-                }
+                // 走 UpdateMaterial 让 atom.Material 同步成新实例并触发 drawcall 重建,
+                // 不能只改 MaterialMesh.SubMeshes[0].Materials[0], 否则 atom 仍指向旧材质
+                mMesh.UpdateMaterial(matInstance, 0);
             }
         }
 
@@ -480,6 +514,51 @@ namespace EngineNS.Bricks.FX.Water
         {
             get => (NodeData as TtSWEWaterNodeData)?.BaseWaterHeight ?? 1.0f;
             set { var d = NodeData as TtSWEWaterNodeData; if (d != null) d.BaseWaterHeight = value; }
+        }
+
+        [System.ComponentModel.Category("SWE")]
+        public float WindStrength
+        {
+            get => (NodeData as TtSWEWaterNodeData)?.WindStrength ?? 0.0f;
+            set
+            {
+                var d = NodeData as TtSWEWaterNodeData;
+                if (d != null)
+                {
+                    d.WindStrength = value;
+                    if (mComputeNode != null) mComputeNode.WindStrength = value;
+                }
+            }
+        }
+
+        [System.ComponentModel.Category("SWE")]
+        public float WindDirection
+        {
+            get => (NodeData as TtSWEWaterNodeData)?.WindDirection ?? 0.0f;
+            set
+            {
+                var d = NodeData as TtSWEWaterNodeData;
+                if (d != null)
+                {
+                    d.WindDirection = value;
+                    if (mComputeNode != null) mComputeNode.WindDirection = value;
+                }
+            }
+        }
+
+        [System.ComponentModel.Category("SWE")]
+        public float WindWaveScale
+        {
+            get => (NodeData as TtSWEWaterNodeData)?.WindWaveScale ?? 1.0f;
+            set
+            {
+                var d = NodeData as TtSWEWaterNodeData;
+                if (d != null)
+                {
+                    d.WindWaveScale = value;
+                    if (mComputeNode != null) mComputeNode.WindWaveScale = value;
+                }
+            }
         }
 
         [System.ComponentModel.Category("SWE")]

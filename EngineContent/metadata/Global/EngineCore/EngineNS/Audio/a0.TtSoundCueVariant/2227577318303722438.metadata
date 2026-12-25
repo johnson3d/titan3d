@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_2227577318303722438 Type="EngineNS.Audio.TtSoundCueVariant@EngineCore">
+  <PitchScale Type="System.Single@Unknown" Order="0" />
+  <Sound Type="EngineNS.RName@EngineCore" Order="0" />
+  <VolumeScale Type="System.Single@Unknown" Order="0" />
+  <Weight Type="System.Single@Unknown" Order="0" />
+</Hash_2227577318303722438>

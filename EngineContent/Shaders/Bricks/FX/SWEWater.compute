@@ -26,13 +26,34 @@ cbuffer cbSWE
     float  DisturbRadius;    // 扰动半径 (像素)
     float  DisturbStrength;  // 扰动强度
     uint   EnableDisturb;    // 是否启用本帧扰动
-    float3 _Padding;
+
+    // 风浪驱动参数 (WindStrength == 0 时关闭, 不改变原有行为)
+    float  WindStrength;     // 驱动强度 (源项速度, m/s)
+    float  WindDirection;    // 风向 (弧度, XZ 平面)
+    float  WindWaveScale;    // 波长/周期倍率 (越大浪越长越慢)
+    float  WindTime;         // 累计时间 (秒)
+    float2 _Padding;
 };
 
 Texture2D<float4>   PrevState;      // 上一帧状态 (h, u, v, 0)
 RWTexture2D<float4> CurrState;      // 当前帧输出
 
 SamplerState Samp_PointClamp;
+
+// 单个风浪分量: 深水波色散关系 k = omega^2 / (g*H), 返回相位对齐的源项
+float SWEWindWave(float2 xz, float2 windDir, float2 windPerp, float freq, float angleOffset, float seed, float depthWave, float gravity, float time)
+{
+    float omega = 6.2831853f * freq;
+    float k = omega * omega / max(gravity * depthWave, 0.01f);
+    float2 dir = float2(
+        windDir.x * cos(angleOffset) - windDir.y * sin(angleOffset),
+        windDir.x * sin(angleOffset) + windDir.y * cos(angleOffset));
+    // 缓慢的空间相位扰动, 让波前不完全笔直
+    float phaseWobble = 1.6f * sin(dot(xz, windPerp) * k * 0.37f + time * 0.13f + seed * 3.1f)
+                      + 0.9f * sin(dot(xz, dir) * k * 0.23f - time * 0.07f + seed * 1.7f);
+    float phase = dot(xz, dir) * k - omega * time + phaseWobble + seed * 2.0f;
+    return sin(phase);
+}
 
 // 安全采样: 边界外根据模式返回不同值
 float4 SampleState(int2 coord)
@@ -151,6 +172,37 @@ void CS_Main(uint3 dtid : SV_DispatchThreadID)
             float falloff = exp(-distSq / (radiusSq * 0.5f));
             newH += DisturbStrength * falloff;
         }
+    }
+
+    // 风浪驱动: 若干沿风向散开的行波按深水色散关系 omega^2 = g*H*k^2 注入源项,
+    // 时间上零均值, 相位带缓慢空间扰动以打破规则条纹
+    if (WindStrength > 0.0f)
+    {
+        float2 xz = (float2(id) + 0.5) / (float2)Resolution * DomainSize;
+        float2 windDir = float2(cos(WindDirection), sin(WindDirection));
+        float2 windPerp = float2(-windDir.y, windDir.x);
+        float scale = max(WindWaveScale, 0.01f);
+        float depthWave = max(BaseWaterHeight, 0.01f);
+
+        // 频率(Hz): 长涌浪 -> 中等波 -> 短涟漪
+        // 稳态振幅 ~ 权重/(2*阻尼), 与波长无关; 若各分量权重相近, 短波振幅会与长波一样大
+        // 导致斜率过大而陡化, 因此按目标波高分配权重: 长涌浪小振幅, 中短波为主
+        float f0 = 0.18f / scale;   // 波长 ~48m (scale=1)
+        float f1 = 0.26f / scale;   // 波长 ~23m
+        float f2 = 0.34f / scale;   // 波长 ~13.5m
+        float f3 = 0.43f / scale;   // 波长 ~8.4m
+        float f4 = 0.52f / scale;   // 波长 ~5.8m
+
+        float forcing = 0.0f;
+        forcing += 0.060 * SWEWindWave(xz, windDir, windPerp, f0,  0.00f, 0.0f, depthWave, Gravity, WindTime);
+        forcing += 0.065 * SWEWindWave(xz, windDir, windPerp, f1,  0.60f, 1.3f, depthWave, Gravity, WindTime);
+        forcing += 0.062 * SWEWindWave(xz, windDir, windPerp, f2, -0.70f, 2.7f, depthWave, Gravity, WindTime);
+        forcing += 0.050 * SWEWindWave(xz, windDir, windPerp, f3,  1.15f, 4.1f, depthWave, Gravity, WindTime);
+        forcing += 0.040 * SWEWindWave(xz, windDir, windPerp, f4, -1.00f, 5.3f, depthWave, Gravity, WindTime);
+
+        newH += WindStrength * forcing * Dt;
+        newU += WindStrength * forcing * windDir.x * Dt * 0.5f;
+        newV += WindStrength * forcing * windDir.y * Dt * 0.5f;
     }
 
     CurrState[id] = float4(newH, newU, newV, 0);

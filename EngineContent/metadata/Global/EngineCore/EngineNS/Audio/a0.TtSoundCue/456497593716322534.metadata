@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_456497593716322534 Type="EngineNS.Audio.TtSoundCue@EngineCore">
+  <AssetName Type="EngineNS.RName@EngineCore" Order="0" />
+  <PitchJitter Type="System.Single@Unknown" Order="0" />
+  <PitchMultiplier Type="System.Single@Unknown" Order="0" />
+  <Variants Type="System.Collections.Generic.List&lt;EngineNS.Audio.TtSoundCueVariant@EngineCore,&gt;@Unknown" Order="0" />
+  <VolumeJitter Type="System.Single@Unknown" Order="0" />
+  <VolumeMultiplier Type="System.Single@Unknown" Order="0" />
+</Hash_456497593716322534>

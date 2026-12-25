@@ -70,6 +70,12 @@ namespace EngineNS.Bricks.FX.Water
         public float DisturbRadius { get; set; } = 3.0f;
         public float DisturbStrength { get; set; } = 1.0f;
 
+        // ---------- 风浪驱动 (WindStrength == 0 时关闭) ----------
+        public float WindStrength { get; set; } = 0.0f;
+        public float WindDirection { get; set; } = 0.0f; // 角度, XZ 平面
+        public float WindWaveScale { get; set; } = 1.0f;
+        float mWindTime = 0.0f;
+
         // ---------- Internal ----------
         TtSWEComputeShading mShading;
         TtComputeDraw mDrawCall;
@@ -200,6 +206,10 @@ namespace EngineNS.Bricks.FX.Water
             cb.SetValue("DisturbStrength", DisturbStrength);
             uint enableDisturb = PendingDisturb ? 1u : 0u;
             cb.SetValue("EnableDisturb", enableDisturb);
+            cb.SetValue("WindStrength", WindStrength);
+            cb.SetValue("WindDirection", WindDirection * (float)System.Math.PI / 180.0f);
+            cb.SetValue("WindWaveScale", WindWaveScale < 0.01f ? 0.01f : WindWaveScale);
+            cb.SetValue("WindTime", mWindTime);
         }
 
         public override unsafe void Tick(TtWorld world, TtRenderPolicy policy, TtCommandList frameCmdList, bool bClear)
@@ -209,6 +219,14 @@ namespace EngineNS.Bricks.FX.Water
 
             // Ping-pong: 读上一帧, 写当帧
             mCurrentWriteSlot ^= 1;
+
+            // 风浪相位时间累计 (按固定 TimeStep 推进, 与真实帧率无关)
+            if (WindStrength > 0.0f)
+            {
+                mWindTime += TimeStep;
+                if (mWindTime > 3600.0f)
+                    mWindTime -= 3600.0f;
+            }
 
             var cmd = TtCommandList.GetCmdList();
             using (new TtCmdListScope(cmd, "SWECompute"))

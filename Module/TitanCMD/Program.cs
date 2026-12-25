@@ -103,6 +103,9 @@ namespace ProjectCooker
                 case "svtile":
                     // cooked .dxt 按 (tileSize,border) 切进 cache/cookedassets/svtile/*.svtile, 只转录不重压
                     return await new Command.TtSvtile().ExecuteCommand(args);
+                case "LakeWaterMat":
+                    // fork swewater.material 生成 lake 专用水面材质 (DynamicSrvName + water_shine 参数覆盖)
+                    return await new Command.TtLakeWaterMaterial().ExecuteCommand(args);
                 case "SvtMaterial":
                     // 程序化生成一张使用 SVT 的验证材质 (tutorials/material/svt_sample.material),
                     // 用来确认 SvtSampleNode.PoolFamily 的编译期选池入口全链路生效

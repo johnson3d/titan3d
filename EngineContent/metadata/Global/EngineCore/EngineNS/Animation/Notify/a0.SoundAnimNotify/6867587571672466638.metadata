@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_6867587571672466638 Type="EngineNS.Animation.Notify.SoundAnimNotify@EngineCore">
+  <Bus Type="EngineNS.Audio.EAudioBus@EngineCore" Order="0" />
+  <Pitch Type="System.Single@Unknown" Order="0" />
+  <Sound Type="EngineNS.RName@EngineCore" Order="0" />
+  <Spatialize Type="System.Boolean@Unknown" Order="0" />
+  <Volume Type="System.Single@Unknown" Order="0" />
+</Hash_6867587571672466638>

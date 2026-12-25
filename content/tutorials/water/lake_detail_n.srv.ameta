@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.NxRHI.TtSrViewAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="1">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="0c5394e4fb7d7985c246cde5bf12d73f76a38502a4572949f7bbd0ab1289e7ab" />
+      <Path Type="System.String@Unknown" Value="lake_detail_n.srv" />
+    </e_0>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="9fe37e15-7fb7-48ab-94a6-01031a13332b" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/water/lake_detail_n.srv,9fe37e15-7fb7-48ab-94a6-01031a13332b" />
+  <Description Type="System.String@Unknown" Value="Procedural tileable water detail normal (512x512)&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <IsSvt Type="System.Boolean@Unknown" Value="False" />
+  <OriginImageAddress Type="System.String@Unknown" Value="tutorials/water/lake_detail_n.srv:Game" />
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="0" />
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.NxRHI.TtSrView@EngineCore" />
+</Root>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_15931816859218650220 Type="EngineNS.Sequencer.Asset.TtAudioTrack@EngineCore">
+  <AttenuationName Type="EngineNS.RName@EngineCore" Order="0" />
+  <bLoop Type="System.Boolean@Unknown" Order="0" />
+  <bSpatialized Type="System.Boolean@Unknown" Order="0" />
+  <Bus Type="EngineNS.Audio.EAudioBus@EngineCore" Order="0" />
+  <DisplayName Type="System.String@Unknown" Order="0" />
+  <Muted Type="System.Boolean@Unknown" Order="0" />
+  <Pitch Type="System.Single@Unknown" Order="0" />
+  <Priority Type="System.Int32@Unknown" Order="0" />
+  <Sections Type="System.Collections.Generic.List&lt;EngineNS.Sequencer.Asset.TtSequenceSection@EngineCore,&gt;@Unknown" Order="0" />
+  <Sound Type="EngineNS.RName@EngineCore" Order="0" />
+  <Volume Type="System.Single@Unknown" Order="0" />
+</Hash_15931816859218650220>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_15518638395108233680 Type="EngineNS.Audio.TtSoundAttenuation@EngineCore">
+  <AssetName Type="EngineNS.RName@EngineCore" Order="0" />
+  <FalloffDistance Type="System.Single@Unknown" Order="0" />
+  <InnerRadius Type="System.Single@Unknown" Order="0" />
+  <MinGain Type="System.Single@Unknown" Order="0" />
+  <Mode Type="EngineNS.Audio.EAudioAttenuationMode@EngineCore" Order="0" />
+  <Points Type="System.Collections.Generic.List&lt;EngineNS.Audio.TtAudioAttenuationPoint@EngineCore,&gt;@Unknown" Order="0" />
+  <Rolloff Type="System.Single@Unknown" Order="0" />
+</Hash_15518638395108233680>

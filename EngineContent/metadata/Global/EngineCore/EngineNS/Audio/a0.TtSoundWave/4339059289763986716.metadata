@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_4339059289763986716 Type="EngineNS.Audio.TtSoundWave@EngineCore">
+  <AssetName Type="EngineNS.RName@EngineCore" Order="0" />
+  <AttenuationName Type="EngineNS.RName@EngineCore" Order="0" />
+  <bLoop Type="System.Boolean@Unknown" Order="0" />
+  <DefaultBus Type="EngineNS.Audio.EAudioBus@EngineCore" Order="0" />
+  <DefaultPitch Type="System.Single@Unknown" Order="0" />
+  <DefaultVolume Type="System.Single@Unknown" Order="0" />
+  <LoopEndFrame Type="System.Int64@Unknown" Order="0" />
+  <LoopStartFrame Type="System.Int64@Unknown" Order="0" />
+</Hash_4339059289763986716>
