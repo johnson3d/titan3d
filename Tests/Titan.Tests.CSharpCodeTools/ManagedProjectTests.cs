@@ -224,6 +224,33 @@ public class ManagedProjectTests
     }
 
     [Test]
+    public void Solution_RegistersEveryConsumedSharedProject()
+    {
+        var lines = File.ReadAllLines(Path.Combine(Root(), "EngineAll.sln"));
+        var associations = lines.Where(l => l.Contains("*SharedItemsImports = "))
+            .Select(l => l.Trim().Split('*')).ToArray();
+        var registrations = associations.Where(a => a[2] is "SharedItemsImports = 9" or "SharedItemsImports = 13")
+            .ToDictionary(a => a[0], a => a[1], StringComparer.OrdinalIgnoreCase);
+        var projects = lines.Where(l => l.StartsWith("Project(", StringComparison.Ordinal))
+            .Select(l => l.Split('"')).ToDictionary(p => p[7], p => p[5], StringComparer.OrdinalIgnoreCase);
+
+        foreach (var items in associations.Select(a => a[0]).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            Assert.That(registrations.ContainsKey(items), Is.True, $"共享项缺少自注册记录 {items}");
+            var project = projects[registrations[items]].Replace('\\', '/');
+            Assert.That(project, Does.Not.Match(@"^([A-Za-z]:|/)"));
+            Assert.That(File.Exists(Path.Combine(Root(), project)), Is.True, project);
+            if (project.EndsWith(".shproj", StringComparison.OrdinalIgnoreCase))
+            {
+                var xml = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), project));
+                var import = xml.Descendants().Single(e => e.Name.LocalName == "Import" && (string?)e.Attribute("Label") == "Shared");
+                project = Path.Combine(Path.GetDirectoryName(project)!, (string)import.Attribute("Project")!);
+            }
+            Assert.That(project.Replace('\\', '/'), Is.EqualTo(items.Replace('\\', '/')).IgnoreCase);
+        }
+    }
+
+    [Test]
     public void MacSolutionSharedAssociations_MatchActualNonGeneratedImports()
     {
         var inputs = global::CSharpCodeTools.ProjectSourceInputs.Load("", "Mac", "Debug");

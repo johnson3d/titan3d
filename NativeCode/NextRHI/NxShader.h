@@ -2,6 +2,7 @@
 #include "NxGpuDevice.h"
 #include "NxRHIDefine.h"
 #include "../Base/xnd/vfxxnd.h"
+#include "../Base/csharp/ManagedCallback.h"
 
 NS_BEGIN
 
@@ -350,8 +351,12 @@ namespace NxRHI
 		{	
 			GetShaderCodeStreamPtr = nullptr;
 		}
+		TR_MEMBER(SV_NoBind)
+		TitanBinding::ManagedCallback<FShaderCode*(const char*, const char*)> ManagedStream;
+		TR_FUNCTION(SV_ManagedContext = ManagedStream, SV_WeakCallback)
 		void SetCallback(FnGetShaderCodeStream fn)
 		{
+			ManagedStream.Set();
 			GetShaderCodeStreamPtr = fn;
 		}
 		FShaderCode* GetShaderCodeStream(const char* name, const char* oriName);

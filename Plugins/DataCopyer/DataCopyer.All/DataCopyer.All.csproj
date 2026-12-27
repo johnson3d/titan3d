@@ -26,6 +26,15 @@
 	  </Reference>
   </ItemGroup>
 
+  <!-- VS 允许单独生成插件。仅补齐缺失的反射输入，插件自身仍由当前构建编译。 -->
+  <Target Name="TitanEnsureDataCopyerSourcesForVS" BeforeTargets="TitanValidateDataCopyerGenerated"
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND
+                     '$(TitanPlatform)' == 'Windows' AND '$(SkipTitanDataCopyerGen)' != 'true' AND
+                     (!Exists('$(TitanDataCopyerGenerated)') OR !Exists('$(TitanDataCopyerReferences)'))">
+    <MSBuild Projects="$(TitanEngineProject)" Targets="TitanRunDataCopyerStage"
+             Properties="Configuration=$(Configuration);Platform=AnyCPU;TitanDataCopyerSourcesOnly=true" />
+  </Target>
+
   <Target Name="TitanValidateDataCopyerGenerated" BeforeTargets="ResolveAssemblyReferences;CoreCompile">
     <Error Condition="!Exists('$(TitanDataCopyerGenerated)') OR !Exists('$(TitanDataCopyerReferences)')"
            Text="缺少反射阶段输出 $(TitanDataCopyerGenerated) 或 $(TitanDataCopyerReferences)；请先对 $(TitanEngineAssemblyName) 执行 TitanRunDataCopyerStage。" />

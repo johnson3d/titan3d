@@ -23,7 +23,7 @@ namespace CSharpReflectionTools
         // Android 反射阶段在 Windows 主机上用 Core.Window.dll 承载导入，因此物理库名不变，只有 P/Invoke 模块名不同。
         public static string NativeLibraryNameFor(string platform) => platform == "Mac" ? MacNativeLibraryName : WindowsNativeLibraryName;
         public static string ImportNameFor(string platform) => platform == "Android" ? AndroidImportLibraryName : NativeLibraryNameFor(platform);
-        static readonly string[] Keys = { "TitanRoot", "Platform", "Configuration", "EngineAssembly", "NativeDirectory", "PluginDirectory", "Force" };
+        static readonly string[] Keys = { "TitanRoot", "Platform", "Configuration", "EngineAssembly", "NativeDirectory", "PluginDirectory", "Force", "SourcesOnly" };
         static readonly string[] EngineNames = { "Engine.Window", "Engine.Mac", "Engine.Android" };
 
         public string TitanRoot { get; private set; } = "";
@@ -34,6 +34,7 @@ namespace CSharpReflectionTools
         public string NativeLibrary { get; private set; } = "";
         public string PluginDirectory { get; private set; } = "";
         public bool Force { get; private set; }
+        public bool SourcesOnly { get; private set; }
 
         public string EngineAssemblyName => EngineName(Platform);
         public string PluginSuffix => Platform switch { "Mac" => "Mac", "Android" => "Android", _ => "Window" };
@@ -80,12 +81,14 @@ namespace CSharpReflectionTools
                 throw new ArgumentException("Configuration 必须是 Debug 或 Release：" + options.Configuration);
             if (!values.ContainsKey("TitanRoot")) throw new ArgumentException("缺少 TitanRoot");
             options.TitanRoot = FullPath(values["TitanRoot"]);
-            options.Force = Value("Force", "false") switch
+            bool Flag(string key) => Value(key, "false") switch
             {
                 "true" => true,
                 "false" => false,
-                var other => throw new ArgumentException("Force 必须是 true 或 false：" + other)
+                var other => throw new ArgumentException(key + " 必须是 true 或 false：" + other)
             };
+            options.Force = Flag("Force");
+            options.SourcesOnly = Flag("SourcesOnly");
 
             if (!values.TryGetValue("EngineAssembly", out var engine) || engine == "") throw new ArgumentException("缺少 EngineAssembly；必须由父构建传入精确 TargetPath");
             options.EngineAssembly = FullPath(engine);

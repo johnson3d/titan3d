@@ -1750,6 +1750,8 @@ public:
 		return ImGui::FindViewportByPlatformHandle(platform_handle);
 	}
 	// (Optional) Renderer functions (e.g. DirectX, OpenGL, Vulkan)
+	static void InstallSdlClipboardCallbacks(ImGuiIO* io);
+	static void InstallSdlViewportCallbacks(ImGuiPlatformIO* platform);
 	static void Set_Renderer_CreateWindow(ImGuiPlatformIO* PlatformIO, Renderer_CreateWindow fn)
 	{
 		PlatformIO->Renderer_CreateWindow = fn;

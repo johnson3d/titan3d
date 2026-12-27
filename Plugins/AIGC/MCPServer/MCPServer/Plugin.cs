@@ -282,7 +282,7 @@ namespace EngineNS.Plugins.MCPServer
             {
                 try
                 {
-                    var context = mHttpListener.GetContext();
+                    var context = mHttpListener?.GetContext();
                     System.Threading.ThreadPool.QueueUserWorkItem(_ => HandleRequest(context));
                 }
                 catch (HttpListenerException) { break; }

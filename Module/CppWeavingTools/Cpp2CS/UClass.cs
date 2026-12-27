@@ -30,6 +30,7 @@ namespace CppWeaving.Cpp2CS
         public string VisitorClassName;
         public string VisitorName;
         public string VisitorPInvoke;
+        public BinderType Binding;
         public bool IsExpProtected;
         public void GetNamespaceAndName(string fullname, out string ns, out string name)
         {
@@ -386,8 +387,8 @@ namespace CppWeaving.Cpp2CS
                 {
                     funcPtr = new UDelegate();
                     funcPtr.Decl = funcDef;
-                    funcPtr.BuildType();
-                    return false;
+                    // Never emit a calli signature from a partially parsed callback.
+                    return !funcPtr.BuildType(allowOpaquePointers: true);
                 }
             }
             else if(decl.Type.Desugar is ClangSharp.TemplateSpecializationType)

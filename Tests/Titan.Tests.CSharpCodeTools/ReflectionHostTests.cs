@@ -122,6 +122,7 @@ public class ReflectionHostTests
 
     [TestCase("Platform=Linux")]
     [TestCase("Configuration=Profile")]
+    [TestCase("SourcesOnly=maybe")]
     [TestCase("Module=EngineCore")]
     public void Parse_RejectsUnknownArgumentsPlatformsAndConfigurations(string bad)
     {

@@ -18,9 +18,19 @@ NTC 的形状选择正好覆盖 Wave matmul 的全部约束：`16x16x16` F16、�
 
 ---
 
-## 1. 能力前置（缺一不可）
+## 1. DX12 运行时与能力检测
 
-Linear Algebra 是 **preview** 特性，四层门槛任何一层不满足都只能停在 SM6.9 / NOT_SUPPORTED：
+### 普通 DX12
+
+默认关闭 `EnableLinearAlgebra`。Windows x64 工程通过 `Microsoft.Direct3D.D3D12` NuGet 包部署正式版 Agility SDK，版本由 [Directory.Packages.props](../../Directory.Packages.props) 固定。构建和发布时保留应用目录下的 `D3D12/D3D12Core.dll` 和配套的 `D3D12/d3d12SDKLayers.dll`。系统提供 `d3d12.dll`，无需修改 Windows 或打开开发者模式。
+
+启动时，`TtGpuSystem` 从应用目录解析 SDK 路径及版本。`NxInitStableDx12Sdk` 在启用调试层和创建设备前调用 `ID3D12SDKConfiguration1::CreateDeviceFactory` 和 `ID3D12DeviceFactory::ApplyToGlobalState`。如果正式版缺失或加载失败，引擎记录警告并继续使用默认运行时。进程内只选择一次运行时，切换到预览版需要重启。
+
+`FGpuDeviceCaps.MaxShaderModelMajor/Minor` 记录实际设备报告的最高 Shader Model。DXIL 先取配置中的默认目标，单个 Shader 可用 `SM=6_5` 等元数据覆盖，再按设备上限截断。编译目标和 `CP_SM_major/minor` 宏保持一致。默认目标和设备上限都参与 Effect 缓存键，无需手动清理缓存。排查时查看启动日志中的 `Agility SDK`、`maximum Shader Model` 和 `DXIL Shader Model` 三项。
+
+### Linear Algebra 预览版
+
+开启 `EnableLinearAlgebra` 会跳过正式版加载流程。当前的预览版路径要求以下四项条件，缺少任何一项都会终止初始化。
 
 | # | 条件 | 本引擎的落点 |
 |---|---|---|

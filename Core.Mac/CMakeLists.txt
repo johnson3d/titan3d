@@ -119,6 +119,7 @@ foreach(_entry IN LISTS TITAN_MAC_SOURCE_DEFINES)
 endforeach()
 # 规范化胶水目录必须最先，保证 Mac PODStructDefine.h 命中规范化副本
 target_include_directories(CoreWindow PRIVATE
+  "${_norm_dir}/codegen/${TITAN_PLATFORM}/NativeBinder"
   "${_norm_dir}"
   "${TITAN_ROOT}"
   ${_module_dirs}

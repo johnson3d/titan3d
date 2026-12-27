@@ -469,6 +469,18 @@ namespace EngineNS.Graphics.Pipeline
                 RenderContext = RenderSystem.CreateGpuDevice(in rcDesc);
                 if (RenderContext == null)
                     return false;
+                if (rhi == NxRHI.ERhiType.RHI_D3D12 && engine.Config.ShaderLanguage == NxRHI.EShaderLanguage.SL_DXIL)
+                {
+                    var caps = RenderContext.DeviceCaps;
+                    // DXC cannot emit DXIL below SM 6.0. Linear Algebra requires SM 6.10.
+                    var minimum = Config.EnableLinearAlgebra ? 10u : 0u;
+                    if (caps.MaxShaderModelMajor < 6 || (caps.MaxShaderModelMajor == 6 && caps.MaxShaderModelMinor < minimum))
+                    {
+                        Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(Profiler.ELogTag.Error,
+                            $"DXIL requires Shader Model 6.{minimum} for this configuration, device supports {caps.MaxShaderModelMajor}.{caps.MaxShaderModelMinor}.");
+                        return false;
+                    }
+                }
                 RenderContext.InitShaderGlobalEnv(engine);
 
                 RenderContext.ShowDX12DeviceMessage(NxRHI.EDx12MessageId.CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE, false);

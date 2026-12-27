@@ -136,6 +136,7 @@
     （不加 BuildingInsideVisualStudio 条件，避免设计时/命令行两条求值路径拿到不同的项集）。
   -->
   <ItemGroup>
+    <Compile Include="$(TitanManagedRoot)CSharpCode/**/*.native.cs" Exclude="@(Compile)" />
     <UpToDateCheckInput Include="@(Compile)" Condition="'@(Compile)' != ''" />
   </ItemGroup>
 

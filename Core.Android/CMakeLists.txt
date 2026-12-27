@@ -60,7 +60,8 @@ list(TRANSFORM TITAN_ANDROID_INCLUDES PREPEND "${TITAN_ROOT}/" OUTPUT_VARIABLE _
 add_library(CoreAndroid SHARED ${_sources} ${_glue} "${CMAKE_CURRENT_LIST_DIR}/Core_Android.cpp")
 target_compile_definitions(CoreAndroid PRIVATE ${TITAN_ANDROID_DEFINES})
 target_compile_options(CoreAndroid PRIVATE -fPIC -fexceptions -frtti -w -ferror-limit=50)
-target_include_directories(CoreAndroid PRIVATE "${_norm}" "${TITAN_ROOT}" ${_includes} "${CMAKE_CURRENT_LIST_DIR}")
+target_include_directories(CoreAndroid PRIVATE "${_norm}/codegen/${TITAN_PLATFORM}/NativeBinder"
+  "${_norm}" "${TITAN_ROOT}" ${_includes} "${CMAKE_CURRENT_LIST_DIR}")
 if("3rd/native/zlib/zlib.vcxitems" IN_LIST TITAN_ANDROID_MODULES)
   target_sources(CoreAndroid PRIVATE "${TITAN_ROOT}/3rd/native/zlib/inflate.c" "${TITAN_ROOT}/3rd/native/zlib/uncompr.c")
 endif()

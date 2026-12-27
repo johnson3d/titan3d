@@ -1,0 +1,9 @@
+# Run from the repository root. Set up the bundled Python with
+# 3rd/native/renderdoc/setup.ps1 before using RenderDoc.
+[mcp_servers.titan-engine-mcp]
+command = "cmd.exe"
+args = ["/d", "/c", "if exist 3rd\\native\\renderdoc\\python\\python.exe (3rd\\native\\renderdoc\\python\\python.exe Plugins/AIGC/MCPServer/Python/titan_mcp_server.py --port 18118) else (python Plugins/AIGC/MCPServer/Python/titan_mcp_server.py --port 18118)"]
+
+[mcp_servers.renderdoc]
+command = "./3rd/native/renderdoc/python/python.exe"
+args = ["-m", "renderdoc_mcp"]

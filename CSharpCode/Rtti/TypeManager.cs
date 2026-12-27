@@ -542,60 +542,16 @@ namespace EngineNS.Rtti
         public abstract object CreateInstance(object[] args);
         public abstract void DisposeInstance(object obj);
     }
-    public class TtTypeDescManager
+    public partial class TtTypeDescManager
     {
-        static TtTypeDescManager()
-        {
 #if !TitanEngine_NoNativeDll
-            CoreSDK.SetCreateManagedObjectFunction(CreateObject);
-            CoreSDK.SetFreeManagedObjectGCHandle(FreeManagedObjectGCHandle);
-            CoreSDK.SetGetManagedObjectFromGCHandle(GetManagedObjectFromGCHandle);
+        static TtTypeDescManager() => TtNativeBinder.EnsureBound();
 #endif
-        }
         public delegate void Delegate_OnTypeChanged();
         public event Delegate_OnTypeChanged OnTypeChanged;
         public void OnTypeChangedInvoke()
         {
             OnTypeChanged?.Invoke();
-        }
-        unsafe static CoreSDK.FDelegate_FCreateManagedObject CreateObject = CreateObjectImpl;
-        unsafe static void* CreateObjectImpl(sbyte* arg0, EngineNS.Support.TtAnyValue* arg1, int NumOfArg, int WeakType)
-        {
-            var className = System.Runtime.InteropServices.Marshal.PtrToStringAnsi((IntPtr)arg0);
-
-            var typeDesc = TtTypeDesc.TypeOf(className);
-            if (typeDesc == null)
-                return (void*)0;
-
-            object[] createArg = null;
-            if (NumOfArg>0)
-            {
-                createArg = new object[NumOfArg];
-                for (int i = 0; i < NumOfArg; i++)
-                {
-                    createArg[i] = Rtti.TtNativeCoreProvider.BoxValue(ref arg1[i]);
-                }
-            }
-
-            var obj = CreateInstance(typeDesc, createArg);
-            var gcHandle = System.Runtime.InteropServices.GCHandle.Alloc(obj, (System.Runtime.InteropServices.GCHandleType)WeakType);
-            return System.Runtime.InteropServices.GCHandle.ToIntPtr(gcHandle).ToPointer();
-        }
-        unsafe static CoreSDK.FDelegate_FFreeManagedObjectGCHandle FreeManagedObjectGCHandle = FreeManagedObjectGCHandleImpl;
-        unsafe static void FreeManagedObjectGCHandleImpl(void* handle)
-        {
-            var gcHandle = System.Runtime.InteropServices.GCHandle.FromIntPtr((IntPtr)handle);
-            gcHandle.Free();
-        }
-        unsafe static CoreSDK.FDelegate_FGetManagedObjectFromGCHandle GetManagedObjectFromGCHandle = GetManagedObjectFromGCHandleImpl;
-        unsafe static void* GetManagedObjectFromGCHandleImpl(void* handle)
-        {
-            //var gcHandle = System.Runtime.InteropServices.GCHandle.FromIntPtr((IntPtr)handle);
-            //var tmp = GetObjectPointer(gcHandle.Target);
-            //var obj = GetObjectFromPointer(tmp);
-            //System.Diagnostics.Debug.Assert(obj == gcHandle.Target);
-            //return tmp;
-            return handle;
         }
         public unsafe static void* GetObjectPointer(object obj)
         {

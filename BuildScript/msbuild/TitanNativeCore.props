@@ -67,7 +67,7 @@
                     var bytes = System.Text.Encoding.UTF8.GetBytes(Process.GetCurrentProcess().Id + "\n" + DateTime.UtcNow.ToString("o") + "\n");
                     stream.Write(bytes, 0, bytes.Length);
                 }
-                return true;
+                break;
             }
             catch (IOException)
             {
@@ -115,7 +115,7 @@
 
   <Target Name="TitanBuildNativeCoreForVS"
           BeforeTargets="PrepareForBuild"
-          Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(TitanEnginePlatform)' == 'Windows' and Exists('$(TitanNativeCoreProject)')">
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(TitanEnginePlatform)' == 'Windows' and Exists('$(TitanNativeCoreProject)')">
     <Warning Condition="'$(_TitanNativeDllLower)' != 'debug' and '$(_TitanNativeDllLower)' != 'release'"
              Text="TitanNativeCore: jscfg 的 NativeDll='$(TitanNativeDll)' 不是 debug/release（auto 无法在构建期解析），已回退 $(TitanNativeConfiguration)。" />
     <!--
@@ -133,10 +133,13 @@
       PreferredToolArchitecture=x64 必须显式给：从 32 位 MSBuild 启动时会选 HostX86 的 link.exe，
       Release 开了 LTCG，32 位链接器进程地址空间不够会报 C1002（编译器堆空间不足）。
     -->
+    <!-- VS 跳过了顶层 Core.Window 和 crnlib。嵌套构建须按 NativeDll 配置实际构建
+         ProjectReference，否则 VS 只解析 crnlib 的目标路径，首次链接时库还不存在。 -->
     <MSBuild Projects="$(TitanNativeCoreProject)"
              Targets="Build"
              BuildInParallel="false"
-             Properties="Configuration=$(TitanNativeConfiguration);Platform=x64;SolutionDir=$(_TitanNativeCoreRepoRoot);PreferredToolArchitecture=x64" />
+             RemoveProperties="CurrentSolutionConfigurationContents;BuildingSolutionFile"
+             Properties="Configuration=$(TitanNativeConfiguration);Platform=x64;SolutionDir=$(_TitanNativeCoreRepoRoot);PreferredToolArchitecture=x64;BuildingInsideVisualStudio=false;BuildProjectReferences=true" />
     <TitanNativeBuildLock Action="Release" LockPath="$(_TitanNativeBuildLockPath)" />
     <!-- 构建失败时也要释放锁，否则后续构建会一直等待锁文件。 -->
     <OnError ExecuteTargets="_TitanReleaseNativeBuildLock" />

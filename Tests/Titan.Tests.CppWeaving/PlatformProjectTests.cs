@@ -452,6 +452,7 @@ public class PlatformProjectTests
     [TestCase("Packages", true)]
     [TestCase("PlatformProps", true)]
     [TestCase("GeneratedBinder", false)]
+    [TestCase("NativeConfiguration", true)]
     [TestCase("SharedCSharp", false)]
     [TestCase("CSharpSharedProject", false)]
     [TestCase("ProjectReference", false)]
@@ -537,6 +538,17 @@ public class PlatformProjectTests
         var args = new[] { "msbuild", probe, "-nologo", "-t:TitanGenerateGlueCode", "-p:TitanRoot=" + mDir, "-p:TitanPlatform=Windows", "-p:Configuration=Debug", "-p:TitanNativeDll=debug", toolTfm };
         var first = RunDotnet(args); Assert.That(first.Code, Is.Zero, first.Log);
         Assert.That(File.ReadAllLines(Path.Combine(mDir, "calls.txt")), Has.Length.EqualTo(1));
+        if (changed == "NativeConfiguration")
+        {
+            var release = args.Select(a => a == "-p:TitanNativeDll=debug" ? "-p:TitanNativeDll=release" : a).ToArray();
+            foreach (var (command, count) in new[] { (release, 2), (release, 2), (args, 3) })
+            {
+                var run = RunDotnet(command);
+                Assert.That(run.Code, Is.Zero, run.Log);
+                Assert.That(File.ReadAllLines(Path.Combine(mDir, "calls.txt")), Has.Length.EqualTo(count), run.Log);
+            }
+            return;
+        }
         var input = inputs[changed];
         Thread.Sleep(1100);
         if (changed.StartsWith("Missing", StringComparison.Ordinal))

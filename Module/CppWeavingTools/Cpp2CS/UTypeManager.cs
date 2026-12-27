@@ -180,7 +180,7 @@ namespace CppWeaving.Cpp2CS
             SortedDelegateTypes = DelegateTypes.Values.ToList();
             SortedDelegateTypes.Sort((lh, rh) =>
             {
-                return lh.FullName.CompareTo(rh.FullName);
+                return string.CompareOrdinal(lh.FullName, rh.FullName);
             });
 
             foreach (var i in ClassTypes)
@@ -190,7 +190,7 @@ namespace CppWeaving.Cpp2CS
             SortedClassTypes = ClassTypes.Values.ToList();
             SortedClassTypes.Sort((lh, rh) =>
             {
-                return lh.FullName.CompareTo(rh.FullName);
+                return string.CompareOrdinal(lh.FullName, rh.FullName);
             });
 
             foreach (var i in EnumTypes)
@@ -200,7 +200,7 @@ namespace CppWeaving.Cpp2CS
             SortedEnumTypes = EnumTypes.Values.ToList();
             SortedEnumTypes.Sort((lh, rh) =>
             {
-                return lh.FullName.CompareTo(rh.FullName);
+                return string.CompareOrdinal(lh.FullName, rh.FullName);
             });
 
             {
@@ -239,6 +239,7 @@ namespace CppWeaving.Cpp2CS
 
             foreach (var i in SortedClassTypes)
             {
+                i.Binding = settings.FunctionPointers ? new BinderType(i) : null;
                 if (i as UStruct != null)
                 {
                     var cppGen = new UStructCodeCpp(i);
@@ -287,6 +288,8 @@ namespace CppWeaving.Cpp2CS
             //	}
             //}
 
+            // Fixed NativeCallable services also need a reverse table with the legacy forward backend.
+            BinderRegistry.Write(this, settings, SortedClassTypes, SortedEnumTypes);
             MakeSharedProjectCpp(settings.CppOutputDir + "/", "CodeGen.vcxitems");
             MakeSharedProjectCSharp(settings.CsOutputDir + "/", "CodeGenCSharp.projitems");
         }

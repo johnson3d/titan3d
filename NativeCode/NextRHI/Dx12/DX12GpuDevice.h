@@ -116,7 +116,7 @@ namespace NxRHI
 			return mDescriptorSetAllocator;
 		}
 	private: 
-		void QueryDevice();
+		bool QueryDevice();
 	public:
 		TWeakRefHandle<DX12GpuSystem>	mGpuSystem;
 		AutoRef<ID3D12Device>			mDevice;

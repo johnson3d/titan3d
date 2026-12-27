@@ -10,6 +10,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)AuxPtrType.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)NativeCallable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtNativeBinder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TtNativeBinder.native.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)CNativeString.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Command.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ECS\ECSInterface.cs" />

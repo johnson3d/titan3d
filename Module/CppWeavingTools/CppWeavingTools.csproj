@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <PackageReference Include="ClangSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
   <!-- 工程求值（vcxproj/vcxitems → 头文件/include/宏）只走 Module/TitanProjectEval，

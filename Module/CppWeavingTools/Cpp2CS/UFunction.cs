@@ -121,55 +121,31 @@ namespace CppWeaving.Cpp2CS
                 }
             }
 		}
-		public enum EParameterDefineUsage
-		{
-			DLLImport,
-			Function,
-			Delegate,
-		}
-		public string GetParameterDefineCs(EParameterDefineUsage usage)
-		{
-            string result = "";
-			foreach (var j in Parameters) {
-				if (!string.IsNullOrEmpty(result))
-					result += ",";
-				if (j.NumOfTypePointer == 1 && j.PropertyType.ClassType == EClassType.PointerType)
-				{
-                    var argType = j.PropertyType.ToCsName();
-                    result += $"{argType} {j.Name}";
+        public enum EParameterDefineUsage { Function, Delegate }
+
+        public BinderType.Arg[] GetCsParameters(bool instance = false, bool callback = false)
+        {
+            var parameters = new List<BinderType.Arg>();
+            if (instance) parameters.Add(BinderType.Self);
+            foreach (var p in Parameters)
+            {
+                bool wrapper = p.NumOfTypePointer == 1 && p.PropertyType.ClassType == EClassType.PointerType;
+                string type = wrapper ? p.PropertyType.ToCsName() : p.GetCsTypeName();
+                if (!callback && !wrapper)
+                {
+                    if (!p.HasMeta(UProjectSettings.SV_NoStringConverter) && p.NumOfElement <= 0 && type == "sbyte*")
+                        type = "string";
+                    if (p.IsTypeDef)
+                        type = USysClassManager.Instance.FindTypeDef(p.CxxName) ?? type;
                 }
-				else
-				{
-					var argType = j.GetCsTypeName();
-					if (usage != EParameterDefineUsage.Delegate)
-					{						
-						if (j.HasMeta(UProjectSettings.SV_NoStringConverter) == false)
-						{
-							if (j.NumOfElement <= 0 && argType == "sbyte*")
-							{
-								argType = "string";
-							}
-						}
-                        if (j.IsTypeDef)
-                        {
-                            var dypeDef = USysClassManager.Instance.FindTypeDef(j.CxxName);
-                            if (dypeDef != null)
-								argType = dypeDef;
-                        }
-                    }
-                    if (usage == EParameterDefineUsage.DLLImport && string.IsNullOrEmpty(j.MarshalTypeCS) == false)
-                    {
-						result += $"[MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof({j.MarshalTypeCS}))] ";
-                    }
-                    else if (usage == EParameterDefineUsage.DLLImport && argType == "string")
-                    {
-						result += $"[MarshalAs(UnmanagedType.LPUTF8Str)] ";
-                    }
-                    result += $"{argType} {j.Name}";
-				}
-			}
-			return result;
-		}
+                parameters.Add(new BinderType.Arg(type, p.Name, p.MarshalTypeCS, wrapper));
+            }
+            return parameters.ToArray();
+        }
+
+        public string GetParameterDefineCs(EParameterDefineUsage usage)
+            => string.Join(",", GetCsParameters(callback: usage == EParameterDefineUsage.Delegate).AsEnumerable());
+
 		public string GetParameterCalleeCs()
 		{
 			string result = "";

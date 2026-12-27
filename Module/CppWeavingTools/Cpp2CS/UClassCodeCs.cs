@@ -84,6 +84,7 @@ namespace CppWeaving.Cpp2CS
                     GenPInvokeFunction();
 
                     GenPInvokeCast();
+                    mClass.Binding?.WriteManagedTable(this);
                 }
                 AddLine($"#endregion");
             }
@@ -91,7 +92,10 @@ namespace CppWeaving.Cpp2CS
 
             if (mClass.HasMeta(UProjectSettings.SV_CSImplement))
             {
-                GenInheritable();
+                if (mClass.Binding != null)
+                    mClass.Binding.WriteManagedProxy(this);
+                else
+                    GenInheritable();
             }
 
             if (!string.IsNullOrEmpty(mClass.Namespace))
@@ -272,26 +276,31 @@ namespace CppWeaving.Cpp2CS
                 PopBrackets();
             }
         }
+        protected void ManagedEntry(UTypeBase member, string result, string name, params BinderType.Arg[] args)
+        {
+            if (mClass.Binding != null)
+                mClass.Binding.AddManaged(this, member, result, name, args);
+            else
+            {
+                UTypeManager.WritePInvokeAttribute(this, member);
+                AddLine($"extern static {result} {name}({string.Join(", ", args.Select(a => a.Legacy))});");
+            }
+        }
+
         protected virtual void GenPInvokeConstructor()
         {
             AddLine($"//Constructor&Cast");
-            UTypeManager.WritePInvokeAttribute(this, null);
-            AddLine($"extern static EngineNS.FRttiStruct* TSDK_{mClass.VisitorPInvoke}_GetTypeRtti();");
+            ManagedEntry(null, "EngineNS.FRttiStruct*", $"TSDK_{mClass.VisitorPInvoke}_GetTypeRtti");
 
             foreach (var i in mClass.Constructors)
             {
                 if (i.Access != EAccess.Public && mClass.IsExpProtected == false)
                     continue;
-                UTypeManager.WritePInvokeAttribute(this, i);
-                if (i.Parameters.Count > 0)
-                    AddLine($"extern static {mClass.ToCsName()}* TSDK_{mClass.VisitorPInvoke}_CreateInstance_{i.FunctionHash}({i.GetParameterDefineCs(UFunction.EParameterDefineUsage.DLLImport)});");
-                else
-                    AddLine($"extern static {mClass.ToCsName()}* TSDK_{mClass.VisitorPInvoke}_CreateInstance_{i.FunctionHash}();");
+                ManagedEntry(i, $"{mClass.ToCsName()}*", $"TSDK_{mClass.VisitorPInvoke}_CreateInstance_{i.FunctionHash}", i.GetCsParameters());
             }
             if (mClass.HasMeta(UProjectSettings.SV_Dispose))
             {
-                UTypeManager.WritePInvokeAttribute(this, null);
-                AddLine($"extern static void TSDK_{mClass.VisitorPInvoke}_Dispose(void* self);");
+                ManagedEntry(null, "void", $"TSDK_{mClass.VisitorPInvoke}_Dispose", BinderType.Self);
             }
         }
         protected virtual void GenFields()
@@ -421,14 +430,13 @@ namespace CppWeaving.Cpp2CS
                         retType = dypeDef;
                 }
 
-                UTypeManager.WritePInvokeAttribute(this, i);
                 if (retType == "bool")
                 {
-                    AddLine($"extern static sbyte TSDK_{mClass.VisitorPInvoke}_FieldGet__{i.Name}(void* self);");
+                    ManagedEntry(i, "sbyte", $"TSDK_{mClass.VisitorPInvoke}_FieldGet__{i.Name}", BinderType.Self);
                 }
                 else
                 {
-                    AddLine($"extern static {retType} TSDK_{mClass.VisitorPInvoke}_FieldGet__{i.Name}(void* self);");
+                    ManagedEntry(i, retType, $"TSDK_{mClass.VisitorPInvoke}_FieldGet__{i.Name}", BinderType.Self);
                 }
 
                 if (!i.HasMeta(UProjectSettings.SV_ReadOnly))
@@ -440,11 +448,7 @@ namespace CppWeaving.Cpp2CS
                             retType = "string";
                         }
                     }
-                    UTypeManager.WritePInvokeAttribute(this, i);
-                    if (retType == "string")
-                        AddLine($"extern static void TSDK_{mClass.VisitorPInvoke}_FieldSet__{i.Name}(void* self, [MarshalAs(UnmanagedType.LPUTF8Str)] {retType} value);");
-                    else
-                        AddLine($"extern static void TSDK_{mClass.VisitorPInvoke}_FieldSet__{i.Name}(void* self, {retType} value);");
+                    ManagedEntry(i, "void", $"TSDK_{mClass.VisitorPInvoke}_FieldSet__{i.Name}", BinderType.Self, new BinderType.Arg(retType, "value"));
                 }
             }
         }
@@ -576,35 +580,9 @@ namespace CppWeaving.Cpp2CS
                 if (i.Access != EAccess.Public && mClass.IsExpProtected == false)
                     continue;
 
-                UTypeManager.WritePInvokeAttribute(this, i);
-                string callStr = "";
-                if (!i.IsStatic)
-                {
-                    callStr = "void* Self";
-                }
-                if (i.Parameters.Count > 0)
-                {
-                    if (callStr == "")
-                        callStr += i.GetParameterDefineCs(UFunction.EParameterDefineUsage.DLLImport);
-                    else
-                        callStr += ", " + i.GetParameterDefineCs(UFunction.EParameterDefineUsage.DLLImport);
-                }
-                var retTypeStr = i.ReturnType.GetCsTypeName();
-                //if (i.HasMeta(UProjectSettings.SV_NoStringConverter) == false)
-                //{
-                //    if (retTypeStr == "sbyte*")
-                //    {
-                //        retTypeStr = "string";
-                //    }
-                //}
-                if(retTypeStr=="bool")
-                {
-                    AddLine($"extern static sbyte TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}({callStr});");
-                }
-                else
-                {
-                    AddLine($"extern static {retTypeStr} TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}({callStr});");
-                }   
+                var result = i.ReturnType.GetCsTypeName();
+                ManagedEntry(i, result == "bool" ? "sbyte" : result,
+                    $"TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}", i.GetCsParameters(!i.IsStatic));
             }
         }
         protected virtual void GenCast()
@@ -651,8 +629,7 @@ namespace CppWeaving.Cpp2CS
             AddLine($"//Cast");
             foreach (var i in mClass.BaseTypes)
             {
-                UTypeManager.WritePInvokeAttribute(this, i);
-                AddLine($"extern static {i.ToCsName()}* TSDK_{mClass.VisitorPInvoke}_CastTo_{i.ToCppName().Replace("::", "_")}(void* self);");
+                ManagedEntry(i, $"{i.ToCsName()}*", $"TSDK_{mClass.VisitorPInvoke}_CastTo_{i.ToCppName().Replace("::", "_")}", BinderType.Self);
             }
         }
     }

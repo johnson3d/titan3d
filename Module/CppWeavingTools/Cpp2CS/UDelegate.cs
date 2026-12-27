@@ -11,7 +11,7 @@ namespace CppWeaving.Cpp2CS
 		public TUCreator CompileUnit;
 		public ClangSharp.FunctionProtoType Decl;
 		public UFunction FunctionType;
-		public bool BuildType()
+		public bool BuildType(bool allowOpaquePointers = false)
 		{			
 			FunctionType = new UFunction();
 
@@ -29,12 +29,16 @@ namespace CppWeaving.Cpp2CS
 				var arg = new UProperty();
 				arg.Name = $"arg{index++}";
 				arg.PropertyType = UTypeManager.Instance.FindType(j.Handle);
+				arg.NumOfTypePointer = UTypeManager.GetPointerNumOfType(j.Handle, out arg.IsReference);
+				// Preserve opaque record pointers and all following parameters in field callbacks.
+				if (arg.PropertyType == null && allowOpaquePointers && !arg.IsReference && arg.NumOfTypePointer == 1 &&
+					UTypeManager.GetNakedType(j.Handle).kind == ClangSharp.Interop.CXTypeKind.CXType_Record)
+					arg.PropertyType = USysClassManager.Instance.FindClass("void");
 				if (arg.PropertyType == null)
 				{
 					Console.WriteLine($"Delegate:{Decl.AsString} check failed");
 					return false;
 				}
-				arg.NumOfTypePointer = UTypeManager.GetPointerNumOfType(j.Handle, out arg.IsReference);
 				FunctionType.Parameters.Add(arg);
 			}
 			return true;

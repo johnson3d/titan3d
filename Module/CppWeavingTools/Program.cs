@@ -30,6 +30,15 @@ namespace CppWeaving
             UProjectSettings.Pch = selection.Pch;
             UProjectSettings.CppPODStruct = FindArgument(args, "TargetCppPOD=") ?? selection.CppOutput + "/PODStructDefine.h";
             UProjectSettings.ModuleNC = FindArgument(args, "ModuleNC=") ?? "EngineNS.CoreSDK.CoreModule";
+            var backend = FindArgument(args, "BindingBackend=") ?? Environment.GetEnvironmentVariable("TITAN_BINDING_BACKEND") ?? "FunctionPointer";
+            settings.FunctionPointers = backend switch
+            {
+                "FunctionPointer" => true,
+                "PInvoke" => false,
+                _ => throw new ArgumentException($"Unknown BindingBackend: {backend}")
+            };
+            settings.ManagedSources = FindArgument(args, "ManagedSources=")
+                ?? System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(selection.Project)), "CSharpCode");
             settings.CppOutputDir = selection.CppOutput;
             settings.CsOutputDir = selection.CsOutput;
             settings.ExtInclude = FindArgument(args, "ExtInclude=");

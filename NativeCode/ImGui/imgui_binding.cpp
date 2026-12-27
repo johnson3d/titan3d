@@ -1,4 +1,5 @@
 #include "imgui_binding.h"
+#include "TitanManaged.h"
 #include "ColorTextEditor/TextEditor.h"
 #include "implot/implot.h"
 #ifdef IMGUI_ENABLE_FREETYPE
@@ -13,6 +14,51 @@ NS_BEGIN
 
 static const float          DRAG_MOUSE_THRESHOLD_FACTOR = 0.50f;    // Multiplier for the default value of io.MouseDragThreshold to make DragFloat/DragInt react faster to mouse drags.
 std::string ImGuiAPI::mIniFilename;
+
+void ImGuiAPI::InstallSdlClipboardCallbacks(ImGuiIO* io)
+{
+	if (!io || !TitanManaged::TryGet()) return;
+	io->GetClipboardTextFn = [](void* data) -> const char* {
+		return reinterpret_cast<const char*>(TitanManaged::ImGuiGetClipboardText(data));
+	};
+	io->SetClipboardTextFn = [](void* data, const char* text) {
+		TitanManaged::ImGuiSetClipboardText(data, reinterpret_cast<int8_t*>(const_cast<char*>(text)));
+	};
+}
+
+void ImGuiAPI::InstallSdlViewportCallbacks(ImGuiPlatformIO* platform)
+{
+	if (!platform || !TitanManaged::TryGet()) return;
+	// Use ImGui's exact callback types, including its distinct POD return type.
+	auto& io = *platform;
+	io.Platform_CreateWindow = [](ImGuiViewport* vp) { TitanManaged::ImGuiCreateWindow(vp); };
+	io.Platform_DestroyWindow = [](ImGuiViewport* vp) { TitanManaged::ImGuiDestroyWindow(vp); };
+	io.Platform_ShowWindow = [](ImGuiViewport* vp) { TitanManaged::ImGuiShowWindow(vp); };
+	io.Platform_SetWindowPos = [](ImGuiViewport* vp, ImVec2 pos) { TitanManaged::ImGuiSetWindowPos(vp, {pos.x, pos.y}); };
+	io.Platform_GetWindowPos = [](ImGuiViewport* vp) -> ImGuiPlatformIO::ImVec2_t {
+		auto pos = TitanManaged::ImGuiGetWindowPos(vp);
+		return {pos.x, pos.y};
+	};
+	io.Platform_SetWindowSize = [](ImGuiViewport* vp, ImVec2 size) { TitanManaged::ImGuiSetWindowSize(vp, {size.x, size.y}); };
+	io.Platform_GetWindowSize = [](ImGuiViewport* vp) -> ImGuiPlatformIO::ImVec2_t {
+		auto size = TitanManaged::ImGuiGetWindowSize(vp);
+		return {size.x, size.y};
+	};
+	io.Platform_SetWindowFocus = [](ImGuiViewport* vp) { TitanManaged::ImGuiSetWindowFocus(vp); };
+	io.Platform_GetWindowFocus = [](ImGuiViewport* vp) { return TitanManaged::ImGuiGetWindowFocus(vp) != 0; };
+	io.Platform_GetWindowMinimized = [](ImGuiViewport* vp) { return TitanManaged::ImGuiGetWindowMinimized(vp) != 0; };
+	io.Platform_SetWindowTitle = [](ImGuiViewport* vp, const char* title) {
+		TitanManaged::ImGuiSetWindowTitle(vp, reinterpret_cast<int8_t*>(const_cast<char*>(title)));
+	};
+	io.Platform_RenderWindow = [](ImGuiViewport* vp, void* arg) { TitanManaged::ImGuiRenderWindow(vp, arg); };
+	io.Platform_SwapBuffers = [](ImGuiViewport* vp, void* arg) { TitanManaged::ImGuiSwapBuffers(vp, arg); };
+	io.Platform_SetWindowAlpha = [](ImGuiViewport* vp, float alpha) { TitanManaged::ImGuiSetWindowAlpha(vp, alpha); };
+	io.Renderer_CreateWindow = [](ImGuiViewport* vp) { TitanManaged::ImGuiRendererCreateWindow(vp); };
+	io.Renderer_DestroyWindow = [](ImGuiViewport* vp) { TitanManaged::ImGuiRendererDestroyWindow(vp); };
+	io.Renderer_SetWindowSize = [](ImGuiViewport* vp, ImVec2 size) { TitanManaged::ImGuiRendererSetWindowSize(vp, {size.x, size.y}); };
+	io.Renderer_RenderWindow = [](ImGuiViewport* vp, void* arg) { TitanManaged::ImGuiRendererRenderWindow(vp, arg); };
+	io.Renderer_SwapBuffers = [](ImGuiViewport* vp, void* arg) { TitanManaged::ImGuiRendererSwapBuffers(vp, arg); };
+}
 
 extern "C" VFX_API int TitanImGui_UseFreeTypeFontLoader(ImFontAtlas* atlas)
 {

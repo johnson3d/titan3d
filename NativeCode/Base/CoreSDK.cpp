@@ -30,19 +30,6 @@ NS_BEGIN
 
 FAssertEvent CoreSDK::mAssertEvent = nullptr;
 FWriteLogString CoreSDK::mWriteLogString = nullptr;
-FCreateManagedObject CoreSDK::CreateManagedObject = nullptr;
-FFreeManagedObjectGCHandle CoreSDK::FreeManagedObjectGCHandle = nullptr;
-FGetManagedObjectFromGCHandle CoreSDK::GetManagedObjectFromGCHandle = nullptr;
-FNativeCoreListGetCount CoreSDK::NativeCoreListGetCount = nullptr;
-FNativeCoreListAdd CoreSDK::NativeCoreListAdd = nullptr;
-FNativeCoreListClear CoreSDK::NativeCoreListClear = nullptr;
-FNativeCoreListRemoveAt CoreSDK::NativeCoreListRemoveAt = nullptr;
-FNativeCoreListGetValue CoreSDK::NativeCoreListGetValue = nullptr;
-FNativeCoreArrayPinElementAddress CoreSDK::NativeCoreArrayPinElementAddress = nullptr;
-FNativeCorePinGCHandle CoreSDK::NativeCorePinGCHandle = nullptr;
-FNativeCoreFreeGCHandle CoreSDK::NativeCoreFreeGCHandle = nullptr;
-FNativeCoreGetPropertyValue CoreSDK::NativeCoreGetPropertyValue = nullptr;
-FNativeCoreSetPropertyValue CoreSDK::NativeCoreSetPropertyValue = nullptr;
 FOnShaderTranslated CoreSDK::OnShaderTranslated = nullptr;
 FOnGpuDeviceRemoved CoreSDK::OnGpuDeviceRemoved = nullptr;
 FSaveMemStream CoreSDK::mSaveMemStream = nullptr;

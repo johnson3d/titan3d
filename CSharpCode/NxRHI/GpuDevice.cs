@@ -15,9 +15,24 @@ namespace EngineNS.NxRHI
     {
         public static TtGpuSystem CreateGpuSystem(ERhiType type, in FGpuSystemDesc desc)
         {
+            var options = desc;
+#if PWindow
+            if (type == ERhiType.RHI_D3D12 && options.EnableLinearAlgebra == 0 && options.SDKVersion == 0)
+            {
+                // CreateDeviceFactory accepts an absolute path, including when hosted by dotnet.exe.
+                var directory = System.IO.Path.Combine(AppContext.BaseDirectory, "D3D12");
+                var core = System.IO.Path.Combine(directory, "D3D12Core.dll");
+                if (System.IO.File.Exists(core))
+                {
+                    // Microsoft.Direct3D.D3D12 1.xxx.y exports D3D12SDKVersion xxx.
+                    options.SDKVersion = (uint)System.Diagnostics.FileVersionInfo.GetVersionInfo(core).FileMinorPart;
+                    options.SDKPath = VNameString.FromString(directory + System.IO.Path.DirectorySeparatorChar);
+                }
+            }
+#endif
             var result = new TtGpuSystem();
-            result.mCoreObject = NxRHI.IGpuSystem.CreateGpuSystem(type, in desc);
-            return result;
+            result.mCoreObject = NxRHI.IGpuSystem.CreateGpuSystem(type, in options);
+            return result.mCoreObject.IsValidPointer ? result : null;
         }
         public TtGpuDevice CreateGpuDevice(in FGpuDeviceDesc desc)
         {
@@ -60,6 +75,29 @@ namespace EngineNS.NxRHI
     }
     public unsafe partial struct FGpuDeviceCaps
     {
+        internal readonly (int Major, int Minor) ResolveShaderModel(TtEngineConfig config, bool enableLinearAlgebra, string sm = null)
+        {
+            bool dxil = config.ShaderLanguage == EShaderLanguage.SL_DXIL;
+            var target = dxil && enableLinearAlgebra
+                ? (6, 10)
+                : (config.ShaderModelMajor, config.ShaderModelMinor);
+
+            // Explicit shader metadata overrides the default, but cannot bypass the device limit.
+            if (sm != null)
+            {
+                var parts = sm.Split('_');
+                if (parts.Length == 2)
+                    target = (int.Parse(parts[0]), int.Parse(parts[1]));
+            }
+            if (dxil && m_MaxShaderModelMajor != 0)
+            {
+                var maximum = ((int)m_MaxShaderModelMajor, (int)m_MaxShaderModelMinor);
+                if (target.CompareTo(maximum) > 0)
+                    return maximum;
+            }
+            return target;
+        }
+
         public override string ToString()
         {
             string result = "";
@@ -154,7 +192,16 @@ namespace EngineNS.NxRHI
             {
                 GlobalEnvDefines.AddDefine("USE_OCTAHEDRON_NORMAL", "0");
             }
-            mGlobalEnvHash = Hash160.CreateHash160(GlobalEnvDefines.ToString());
+            var envKey = GlobalEnvDefines.ToString();
+            if (RhiType == ERhiType.RHI_D3D12 && engine.Config.ShaderLanguage == EShaderLanguage.SL_DXIL)
+            {
+                var target = caps.ResolveShaderModel(engine.Config, graphicsConfig.EnableLinearAlgebra);
+                // An explicit SM override may use a higher profile than the default, up to the device limit.
+                envKey += $"|DXIL={target.Major}_{target.Minor}|MaxSM={caps.MaxShaderModelMajor}_{caps.MaxShaderModelMinor}";
+                Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(ELogTag.Info,
+                    $"DXIL Shader Model: configured={engine.Config.ShaderModelMajor}.{engine.Config.ShaderModelMinor} maximum={caps.MaxShaderModelMajor}.{caps.MaxShaderModelMinor} target={target.Major}.{target.Minor}");
+            }
+            mGlobalEnvHash = Hash160.CreateHash160(envKey);
             // 诊断: 宏是否真的注入了 (SVT 采样分支的唯一开关, 没注入 shader 会静默走 plain 直采)
             Profiler.Log.WriteLine<Profiler.TtGraphicsGategory>(ELogTag.Info,
                 $"ShaderGlobalEnv: svt={engine.Config.Feature_UseSVT} ssboVs={caps.IsSupportSSBO_VS} rhi={RhiType} defines=[{GlobalEnvDefines.ToString()}]");

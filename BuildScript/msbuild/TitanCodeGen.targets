@@ -99,6 +99,7 @@
   <!-- ============================================================ -->
   <ItemGroup>
     <_CppHeaderInputs Include="$(_TitanRoot)Core.Window\**\*.h;$(_TitanRoot)Core.Window\**\*.hpp;$(_TitanRoot)Core.Window\**\*.hxx;$(_TitanRoot)Core.Window\**\*.inl;$(_TitanRoot)Core.Window\**\*.ipp;$(_TitanRoot)Core.Window\**\*.inc" />
+    <_CppHeaderInputs Include="$(_TitanRoot)CSharpCode\**\*.native.cs" />
     <_CppHeaderInputs Include="$(_TitanRoot)NativeCode\**\*.h;$(_TitanRoot)NativeCode\**\*.hpp;$(_TitanRoot)NativeCode\**\*.hxx;$(_TitanRoot)NativeCode\**\*.inl;$(_TitanRoot)NativeCode\**\*.ipp;$(_TitanRoot)NativeCode\**\*.inc" />
     <_CppHeaderInputs Include="$(_TitanRoot)3rd\native\**\*.h;$(_TitanRoot)3rd\native\**\*.hpp;$(_TitanRoot)3rd\native\**\*.hxx;$(_TitanRoot)3rd\native\**\*.inl;$(_TitanRoot)3rd\native\**\*.ipp;$(_TitanRoot)3rd\native\**\*.inc" />
     <_CppProjectInputs Include="$(_TitanRoot)Core.Window\Core.Window.vcxproj;$(_TitanRoot)NativeCode\**\*.vcxitems;$(_TitanRoot)3rd\native\**\*.vcxitems" />
@@ -125,7 +126,7 @@
   <!-- Android 无 MSVC 自动生成入口，能力清单来自 Core.Android 的 CMake；缺失时直接拒绝编译。 -->
   <Target Name="TitanValidateAndroidCapabilities"
           BeforeTargets="CoreCompile"
-          Condition="'$(TitanPlatform)' == 'Android'">
+          Condition="'$(TitanPlatform)' == 'Android' AND '$(DesignTimeBuild)' != 'true'">
     <Error Condition="!Exists('$(TitanAndroidCapabilitiesFile)')"
            Text="缺少 Android 原生能力清单 $(TitanAndroidCapabilitiesFile)；请先运行 cmake -P Core.Android/RefreshSources.cmake 生成并提交，不能在没有能力清单的情况下编译。" />
   </Target>
@@ -189,12 +190,19 @@
   <!-- skipped automatically.                                        -->
   <!-- ============================================================ -->
   <Target Name="_InvalidateMissingCodeGenOutputs"
-          Condition="'$(SkipTitanCodeGen)' != 'true' AND Exists('$(_CodeGenSentinel)') AND (!Exists('$(_CodeGenPOD)') OR !Exists('$(_CodeGenCppProject)') OR !Exists('$(_CodeGenCSharpProject)'))">
-    <Delete Files="$(_CodeGenSentinel)" />
+          Condition="'$(SkipTitanCodeGen)' != 'true' AND Exists('$(_CodeGenSentinel)')">
+    <!-- Debug 和 Release 共用输出目录。切换 NativeDll 时头文件时间戳不变，但类型布局可能变化。 -->
+    <ReadLinesFromFile File="$(_CodeGenSentinel)">
+      <Output TaskParameter="Lines" ItemName="_TitanLastBinderConfiguration" />
+    </ReadLinesFromFile>
+    <Delete Files="$(_CodeGenSentinel)"
+            Condition="'@(_TitanLastBinderConfiguration)' != '$(_TitanCodeGenConfiguration)' OR
+                       !Exists('$(_CodeGenPOD)') OR !Exists('$(_CodeGenCppProject)') OR !Exists('$(_CodeGenCSharpProject)')" />
   </Target>
 
   <Target Name="TitanGenerateGlueCode" BeforeTargets="Build;ClCompile;CoreCompile"
-          DependsOnTargets="TitanGenerateNativeBindings;TitanGenerateManagedSources" Condition="'$(SkipTitanCodeGen)' != 'true' AND '$(TitanConsumeSourceOutputs)' != 'true' AND '$(LeanClrHostProject)' == ''" />
+          DependsOnTargets="TitanGenerateNativeBindings;TitanGenerateManagedSources"
+          Condition="'$(DesignTimeBuild)' != 'true' AND '$(SkipTitanCodeGen)' != 'true' AND '$(TitanConsumeSourceOutputs)' != 'true' AND '$(LeanClrHostProject)' == ''" />
 
   <Target Name="TitanGenerateNativeBindings"
           DependsOnTargets="_EnsureCodeGenToolsBuilt;_InvalidateMissingCodeGenOutputs"
@@ -208,8 +216,7 @@
     <Exec Command="&quot;$(_CppWeavingExe)&quot; vcxproj=&quot;$(_TitanRoot)Core.Window\Core.Window.vcxproj&quot; TitanRoot=&quot;$(_TitanRoot).&quot; Platform=Windows Configuration=$(_TitanCodeGenConfiguration) CppOut=&quot;$(TitanNativeBinderDirectory)&quot; CsOut=&quot;$(TitanNativeBinderDirectory)&quot; ModuleNC=EngineNS.CoreSDK.CoreModule Pch=&quot;$(_TitanRoot)Core.Window\pch.h&quot; TargetCppPOD=&quot;$(_CodeGenPOD)&quot; $(_TitanCodeGenWeavingExtraArgs)"
           WorkingDirectory="$(_TitanRoot)" LogStandardErrorAsError="true" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8" />
 
-    <!-- Touch the stamp file so MSBuild knows generation is up-to-date -->
-    <Touch Files="$(_CodeGenSentinel)" AlwaysCreate="true" />
+    <WriteLinesToFile File="$(_CodeGenSentinel)" Lines="$(_TitanCodeGenConfiguration)" Overwrite="true" />
 
     <Message Importance="high" Text="[TitanCodeGen] Code generation completed." />
   </Target>
@@ -227,6 +234,12 @@
           WorkingDirectory="$(_TitanRoot)" LogStandardErrorAsError="true" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8" />
   </Target>
 
+  <!-- VS 设计时用已有清单提供符号。实际构建仍由下方两个 Target 在生成后读取最新清单。 -->
+  <ImportGroup Label="Shared" Condition="'$(DesignTimeBuild)' == 'true' and '$(TitanPlatform)' == 'Windows'">
+    <Import Project="..\..\codegen\CodeGen.vcxitems" Label="Shared" Condition="'$(TitanConsumeNativeOutputs)' == 'true'" />
+    <Import Project="..\..\codegen\CodeGenCSharp.projitems" Label="Shared" Condition="'$(TitanEnginePlatform)' == 'Windows'" />
+  </ImportGroup>
+
   <ItemDefinitionGroup Condition="'$(TitanConsumeNativeOutputs)' == 'true'">
     <ClCompile>
       <AdditionalIncludeDirectories>$(TitanNativeBinderDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -237,7 +250,7 @@
   <Target Name="TitanConsumeNativeGeneratedInputs"
           BeforeTargets="ClCompile"
           DependsOnTargets="_ValidateTitanGeneratedOutputRoot;TitanGenerateGlueCode"
-          Condition="'$(TitanConsumeNativeOutputs)' == 'true'">
+          Condition="'$(DesignTimeBuild)' != 'true' AND '$(TitanConsumeNativeOutputs)' == 'true'">
     <PropertyGroup>
       <_TitanConsumeRoot>$(_TitanRoot)</_TitanConsumeRoot>
       <_TitanNativeDirectory>$([MSBuild]::NormalizePath('$(_TitanConsumeRoot)', 'codegen', '$(TitanPlatform)', 'NativeBinder'))</_TitanNativeDirectory>
@@ -254,11 +267,13 @@
     </ItemGroup>
   </Target>
 
-  <!-- 在生成完成后接入清单拥有的源码；Import 不会在首次生成后重新求值。 -->
+  <!-- 在生成完成后接入清单拥有的源码。VS 在 Windows 上还会对未生成的 Mac/Android
+       工程执行 CompileDesignTime，缺少生成物时仍须完成 NuGet 的设计时项目求值。 -->
   <Target Name="TitanConsumeManagedGeneratedInputs"
           BeforeTargets="CoreCompile"
           DependsOnTargets="_ValidateTitanGeneratedOutputRoot;TitanGenerateGlueCode"
-          Condition="'$(TitanEnginePlatform)' != '' OR '$(TitanConsumeSourceOutputs)' == 'true'">
+          Condition="('$(TitanEnginePlatform)' != '' OR '$(TitanConsumeSourceOutputs)' == 'true') AND
+                     ('$(DesignTimeBuild)' != 'true' OR (Exists('$(_CSharpCodeToolsDll)') AND Exists('$(_CodeGenCSharpProject)')))">
     <PropertyGroup>
       <_TitanConsumeRoot>$(_TitanRoot)</_TitanConsumeRoot>
       <_TitanSourceOwner Condition="'$(TitanEnginePlatform)' != ''">Engine</_TitanSourceOwner>

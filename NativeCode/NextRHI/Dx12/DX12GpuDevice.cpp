@@ -66,7 +66,10 @@ namespace NxRHI
 				return false;
 			}
 		}
-		//SafeCreateDXGIFactory(mDXGIFactory.GetAddressOf(), 0);
+		else if (!NxInitStableDx12Sdk(desc->SDKVersion, desc->SDKVersion ? desc->SDKPath.c_str() : nullptr))
+		{
+			return false;
+		}
 		UINT dxgiFlags = 0;
 		if (desc->CreateDebugLayer)
 		{
@@ -397,7 +400,8 @@ namespace NxRHI
 
 		mRootSignatureCache = MakeWeakRef(new DX12RootSignatureCache());
 		
-		QueryDevice();
+		if (!QueryDevice())
+			return false;
 
 		// 请求了 Linear Algebra 但硬件/驱动给不出 tier：按要求让 device 创建失败，不静默降级。
 		if (pGpuSystem->Desc.EnableLinearAlgebra && mCaps.IsSupportLinearAlgebra == false)
@@ -619,10 +623,36 @@ namespace NxRHI
 
 		return true;
 	}
-	void DX12GpuDevice::QueryDevice()
+	bool DX12GpuDevice::QueryDevice()
 	{
+		UINT requested = D3D_HIGHEST_SHADER_MODEL;
+		auto gpuSystem = mGpuSystem.GetPtr();
+		// Agility 621 and the Linear Algebra preview know SM 6.10 even with older system headers.
+		constexpr UINT sm6_10 = 0x6A;
+		if (gpuSystem && (gpuSystem->Desc.EnableLinearAlgebra || gpuSystem->Desc.SDKVersion >= 621) && requested < sm6_10)
+			requested = sm6_10;
+
 		D3D12_FEATURE_DATA_SHADER_MODEL sm{};
-		mDevice->CheckFeatureSupport(D3D12_FEATURE::D3D12_FEATURE_SHADER_MODEL, &sm, sizeof(sm));
+		HRESULT result;
+		for (;;)
+		{
+			sm.HighestShaderModel = static_cast<D3D_SHADER_MODEL>(requested);
+			result = mDevice->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &sm, sizeof(sm));
+			if (result != E_INVALIDARG || requested == D3D_SHADER_MODEL_5_1)
+				break;
+			// Older runtimes reject unknown versions. There are no profiles between 5.1 and 6.0.
+			requested = requested == D3D_SHADER_MODEL_6_0 ? D3D_SHADER_MODEL_5_1 : requested - 1;
+		}
+		if (FAILED(result) || sm.HighestShaderModel < D3D_SHADER_MODEL_5_1)
+		{
+			VFX_LTRACE(ELTT_Error, "[DX12] Shader Model query failed on %s (hr=0x%08X)\r\n", Desc.GetName(), (UINT)result);
+			return false;
+		}
+		mCaps.MaxShaderModelMajor = static_cast<UINT>(sm.HighestShaderModel) >> 4;
+		mCaps.MaxShaderModelMinor = static_cast<UINT>(sm.HighestShaderModel) & 0xF;
+		VFX_LTRACE(ELTT_Graphics, "[DX12] %s: maximum Shader Model %u.%u\r\n",
+			Desc.GetName(), mCaps.MaxShaderModelMajor, mCaps.MaxShaderModelMinor);
+
 		D3D12_FEATURE_DATA_D3D12_OPTIONS4 op4{};
 		mDevice->CheckFeatureSupport(D3D12_FEATURE::D3D12_FEATURE_D3D12_OPTIONS4, &op4, sizeof(op4));
 		if (op4.Native16BitShaderOpsSupported == false)
@@ -686,7 +716,6 @@ namespace NxRHI
 				mCaps.IsSupportLinearAlgebra = false;
 			}
 
-			auto gpuSystem = mGpuSystem.GetPtr();
 			if (gpuSystem != nullptr && gpuSystem->Desc.EnableLinearAlgebra)
 			{
 				VFX_LTRACE(SUCCEEDED(hr) ? ELTT_Warning : ELTT_Error,
@@ -694,7 +723,7 @@ namespace NxRHI
 					(UINT)hr, mCaps.LinearAlgebraTier);
 			}
 		}
-		//ASSERT(op4.Native16BitShaderOpsSupported);
+		return true;
 	}
 	IBuffer* DX12GpuDevice::CreateBuffer(const FBufferDesc* desc, const char* file, int line)
 	{

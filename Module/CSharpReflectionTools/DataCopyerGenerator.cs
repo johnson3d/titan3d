@@ -37,6 +37,11 @@ namespace CSharpReflectionTools
             Console.WriteLine($"DataCopyer: VersionHash={hash}");
             Console.WriteLine(generatedChanged ? $"DataCopyer: Wrote {options.GeneratedFile}" : $"DataCopyer: {options.GeneratedFile} unchanged");
 
+            // The caller is already building DataCopyer.All. Do not recursively
+            // launch another build or record a successful assembly before it exists.
+            if (options.SourcesOnly)
+                return 0;
+
             var current = DataCopyerState.Create(options, plugins.Select(p => p.Plugin).ToList());
             current.Hash = hash.ToString();
             current.GeneratedSha256 = DataCopyerState.Sha256(options.GeneratedFile);

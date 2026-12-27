@@ -1,4 +1,5 @@
 #include "CsBinder.h"
+#include "TitanManaged.h"
 
 #define new VNEW
 
@@ -6,69 +7,77 @@ NS_BEGIN
 
 FNativeCoreProvider GNativeCoreProvider;
 
+// Binding is permanent. The provider can be stopped and restarted independently.
+static std::atomic<const TitanManaged::Api*> sNativeCore{nullptr};
+
 int FNativeCoreProvider::List_GetCount(FDNObjectHandle listHandle)
 {
-	return CoreSDK::NativeCoreListGetCount != nullptr ? CoreSDK::NativeCoreListGetCount(listHandle.Handle) : 0;
+	auto api = sNativeCore.load(std::memory_order_acquire);
+	return api ? api->Call_NativeCoreListGetCount(listHandle.Handle) : 0;
 }
 
 void FNativeCoreProvider::List_Add(FDNObjectHandle listHandle, TtAnyValue* value)
 {
-	if (CoreSDK::NativeCoreListAdd != nullptr)
-		CoreSDK::NativeCoreListAdd(listHandle.Handle, value);
+	if (auto api = sNativeCore.load(std::memory_order_acquire))
+		api->Call_NativeCoreListAdd(listHandle.Handle, value);
 }
 
 void FNativeCoreProvider::List_Clear(FDNObjectHandle listHandle)
 {
-	if (CoreSDK::NativeCoreListClear != nullptr)
-		CoreSDK::NativeCoreListClear(listHandle.Handle);
+	if (auto api = sNativeCore.load(std::memory_order_acquire))
+		api->Call_NativeCoreListClear(listHandle.Handle);
 }
 
 void FNativeCoreProvider::List_RemoveAt(FDNObjectHandle listHandle, int index)
 {
-	if (CoreSDK::NativeCoreListRemoveAt != nullptr)
-		CoreSDK::NativeCoreListRemoveAt(listHandle.Handle, index);
+	if (auto api = sNativeCore.load(std::memory_order_acquire))
+		api->Call_NativeCoreListRemoveAt(listHandle.Handle, index);
 }
 
 void FNativeCoreProvider::List_GetValue(FDNObjectHandle listHandle, int index, TtAnyValue* outValue)
 {
-	if (CoreSDK::NativeCoreListGetValue != nullptr)
-		CoreSDK::NativeCoreListGetValue(listHandle.Handle, index, outValue);
+	if (auto api = sNativeCore.load(std::memory_order_acquire))
+		api->Call_NativeCoreListGetValue(listHandle.Handle, index, outValue);
 }
 
 void* FNativeCoreProvider::Array_PinElementAddress(FDNObjectHandle arrayHandle, int index)
 {
-	return CoreSDK::NativeCoreArrayPinElementAddress != nullptr ? CoreSDK::NativeCoreArrayPinElementAddress(arrayHandle.Handle, index) : nullptr;
+	auto api = sNativeCore.load(std::memory_order_acquire);
+	return api ? api->Call_NativeCoreArrayPinElementAddress(arrayHandle.Handle, index) : nullptr;
 }
 
 FDNObjectHandle FNativeCoreProvider::PinGCHandle(FDNObjectHandle objectHandle)
 {
-	return FDNObjectHandle(CoreSDK::NativeCorePinGCHandle != nullptr ? CoreSDK::NativeCorePinGCHandle(objectHandle.Handle) : nullptr);
+	auto api = sNativeCore.load(std::memory_order_acquire);
+	return FDNObjectHandle(api ? api->Call_NativeCorePinGCHandle(objectHandle.Handle) : nullptr);
 }
 
 void FNativeCoreProvider::FreeGCHandle(FDNObjectHandle pinnedHandle)
 {
-	if (CoreSDK::NativeCoreFreeGCHandle != nullptr)
-		CoreSDK::NativeCoreFreeGCHandle(pinnedHandle.Handle);
+	if (auto api = sNativeCore.load(std::memory_order_acquire))
+		api->Call_NativeCoreFreeGCHandle(pinnedHandle.Handle);
 }
 
 void FNativeCoreProvider::GetPropertyValue(FDNObjectHandle hostHandle, const char* propName, TtAnyValue* outValue)
 {
-	if (CoreSDK::NativeCoreGetPropertyValue != nullptr)
-		CoreSDK::NativeCoreGetPropertyValue(hostHandle.Handle, propName, outValue);
+	if (auto api = sNativeCore.load(std::memory_order_acquire))
+		api->Call_NativeCoreGetPropertyValue(hostHandle.Handle, reinterpret_cast<int8_t*>(const_cast<char*>(propName)), outValue);
 }
 
 void FNativeCoreProvider::SetPropertyValue(FDNObjectHandle hostHandle, const char* propName, TtAnyValue* value)
 {
-	if (CoreSDK::NativeCoreSetPropertyValue != nullptr)
-		CoreSDK::NativeCoreSetPropertyValue(hostHandle.Handle, propName, value);
+	if (auto api = sNativeCore.load(std::memory_order_acquire))
+		api->Call_NativeCoreSetPropertyValue(hostHandle.Handle, reinterpret_cast<int8_t*>(const_cast<char*>(propName)), value);
 }
 
 void TtManagedObjectBridge::InitializeNativeCoreProvider()
 {
+	sNativeCore.store(TitanManaged::TryGet(), std::memory_order_release);
 }
 
 void TtManagedObjectBridge::FinalCleanupNativeCoreProvider()
 {
+	sNativeCore.store(nullptr, std::memory_order_release);
 }
 
 FNativeCoreProvider* TtManagedObjectBridge::GetNativeCoreProvider()
@@ -90,28 +99,29 @@ void TtManagedObjectBridge::CreateManagedObject(TtAnyValue* args, int NumOfArg, 
 {
 	FreeManagedObjectGCHandle();
 
-	mCSharpHandle = CoreSDK::CreateManagedObject(mCSFullName.c_str(), args, NumOfArg, retType);
+	if (auto api = TitanManaged::TryGet())
+		mCSharpHandle = api->Call_CreateManagedObject(reinterpret_cast<int8_t*>(const_cast<char*>(mCSFullName.c_str())), args, NumOfArg, retType);
 }
 
 void TtManagedObjectBridge::FreeManagedObjectGCHandle()
 {
 	if (mCSharpHandle != nullptr)
 	{
-		CoreSDK::FreeManagedObjectGCHandle(mCSharpHandle);
+		TitanManaged::FreeManagedObjectGCHandle(mCSharpHandle);
 		mCSharpHandle = nullptr;
 	}
 }
 
 void* TtManagedObjectBridge::GetManagedObject()
 {
-	return CoreSDK::GetManagedObjectFromGCHandle(mCSharpHandle);
+	return mCSharpHandle ? TitanManaged::GetManagedObjectFromGCHandle(mCSharpHandle) : nullptr;
 }
 
 void TtAnyValue::FreeManagedHandle()
 {
 	if (mGCHandle.Handle != nullptr)
 	{
-		CoreSDK::FreeManagedObjectGCHandle(mGCHandle.Handle);
+		TitanManaged::FreeManagedObjectGCHandle(mGCHandle.Handle);
 		mGCHandle.Handle = nullptr;
 	}
 }
@@ -225,7 +235,7 @@ float FGlobalConfig::GetConfigValueF32(UINT handle)
 
 void TtManagedObjectBridge::UnitTest()
 {
-	if (CoreSDK::CreateManagedObject == nullptr || CoreSDK::NativeCoreListAdd == nullptr)
+	if (!sNativeCore.load(std::memory_order_acquire))
 		return;
 
 	TtManagedObjectBridge list_int;

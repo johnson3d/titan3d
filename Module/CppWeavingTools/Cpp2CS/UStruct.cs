@@ -88,9 +88,9 @@ namespace CppWeaving.Cpp2CS
 				if (i.Access != EAccess.Public && mClass.IsExpProtected == false)
 					continue;
 				if (i.Parameters.Count > 0)
-					AddLine($"extern \"C\" {UProjectSettings.GlueExporter} void TSDK_{mClass.VisitorPInvoke}_UnsafeCallConstructor_{i.FunctionHash}({mClass.ToCppName()}* self, {i.GetParameterDefineCpp()})");
+					NativeEntry("void", $"TSDK_{mClass.VisitorPInvoke}_UnsafeCallConstructor_{i.FunctionHash}", $"{mClass.ToCppName()}* self, {i.GetParameterDefineCpp()}");
 				else
-					AddLine($"extern \"C\" {UProjectSettings.GlueExporter} void TSDK_{mClass.VisitorPInvoke}_UnsafeCallConstructor_{i.FunctionHash}({mClass.ToCppName()}* self)");
+					NativeEntry("void", $"TSDK_{mClass.VisitorPInvoke}_UnsafeCallConstructor_{i.FunctionHash}", $"{mClass.ToCppName()}* self");
 				PushBrackets();
 				{
 					if (i.Parameters.Count > 0)
@@ -102,7 +102,7 @@ namespace CppWeaving.Cpp2CS
 			}
 			if (true) {
 				var dispose = mClass.GetMeta(UProjectSettings.SV_Dispose);
-				AddLine($"extern \"C\" {UProjectSettings.GlueExporter} void TSDK_{mClass.VisitorPInvoke}_UnsafeCallDestructor({mClass.ToCppName()}* self)");
+				NativeEntry("void", $"TSDK_{mClass.VisitorPInvoke}_UnsafeCallDestructor", $"{mClass.ToCppName()}* self");
 				PushBrackets();
 				{
 					AddLine($"return {mClass.VisitorName}::UnsafeCallDestructor(self);");
@@ -224,14 +224,9 @@ namespace CppWeaving.Cpp2CS
             {
                 if (i.Access != EAccess.Public && mClass.IsExpProtected == false)
                     continue;
-                UTypeManager.WritePInvokeAttribute(this, i);
-                if (i.Parameters.Count > 0)
-                    AddLine($"extern static void TSDK_{mClass.VisitorPInvoke}_UnsafeCallConstructor_{i.FunctionHash}(void* self, {i.GetParameterDefineCs(UFunction.EParameterDefineUsage.DLLImport)});");
-                else
-                    AddLine($"extern static void TSDK_{mClass.VisitorPInvoke}_UnsafeCallConstructor_{i.FunctionHash}(void* self);");
+                ManagedEntry(i, "void", $"TSDK_{mClass.VisitorPInvoke}_UnsafeCallConstructor_{i.FunctionHash}", i.GetCsParameters(true));
             }
-            UTypeManager.WritePInvokeAttribute(this, null);
-            AddLine($"extern static void TSDK_{mClass.VisitorPInvoke}_UnsafeCallDestructor(void* self);");
+            ManagedEntry(null, "void", $"TSDK_{mClass.VisitorPInvoke}_UnsafeCallDestructor", BinderType.Self);
         }
 
         protected override void GenCast()

@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)DockWindowSDL.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DockWindowSDL.native.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)InputSystem.cs" />
   </ItemGroup>
 </Project>

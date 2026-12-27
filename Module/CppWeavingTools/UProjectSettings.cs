@@ -15,6 +15,8 @@ namespace CppWeaving
 		public static string Pch;
 		public static string CppPODStruct;
 		public static string ModuleNC;
+        public bool FunctionPointers;
+        public string ManagedSources;
         public string CppOutputDir;
         public string CsOutputDir;
         public string ExtInclude;

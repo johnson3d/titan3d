@@ -325,6 +325,8 @@ namespace NxRHI
 
 	FShaderCode* FShaderCompiler::GetShaderCodeStream(const char* name, const char* oriName)
 	{
+		if (auto callback = ManagedStream.Acquire())
+			return (*callback)(name, oriName);
 		if (GetShaderCodeStreamPtr == nullptr)
 			return nullptr;
 		return GetShaderCodeStreamPtr(name, oriName);

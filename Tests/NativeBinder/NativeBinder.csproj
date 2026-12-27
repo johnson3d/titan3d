@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(_TitanTargetFramework)</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeProbeDir>$(MSBuildThisFileDirectory)..\..\intermediate\NativeBinderProbe</NativeProbeDir>
+  </PropertyGroup>
+  <!-- The probe and engine smoke test have different references and .deps.json files. -->
+  <PropertyGroup Condition="'$(TestEngine)' == 'true'">
+    <OutputPath>$(BaseOutputPath)\EngineSmoke\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)\EngineSmoke\$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TestEngine)' == 'true'">
+    <Compile Include="EngineSmoke.cs" />
+    <Reference Include="Engine.Window">
+      <HintPath>../../binaries/$(_TitanTargetFramework)/Engine.Window.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TestEngine)' != 'true'">
+    <Compile Include="Program.cs;CSharpCode/Exports.native.cs" />
+    <Compile Include="../../CSharpCode/Base/NativeCallable.cs" Link="NativeCallable.cs" />
+    <Compile Include="../../CSharpCode/Base/TtNativeBinder.cs" Link="TtNativeBinder.cs" />
+    <Compile Include="../../CSharpCode/Base/TtNativeBinder.native.cs" Link="TtNativeBinder.native.cs" />
+    <Compile Include="$(NativeProbeDir)/**/*.cpp2cs.cs" />
+    <None Include="$(NativeProbeDir)/Probe.dll" Link="Probe.dll" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+</Project>

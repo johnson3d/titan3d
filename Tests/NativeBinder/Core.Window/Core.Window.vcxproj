@@ -1,0 +1,8 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ImportGroup Label="Shared">
+    <Import Project="Probe.vcxitems" Label="Shared" />
+  </ImportGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile><PreprocessorDefinitions>PLATFORM_WIN;NDEBUG</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+</Project>

@@ -32,6 +32,8 @@ namespace CppWeaving.Cpp2CS
             AddLine($"#if defined(HasModule_{mClass.ModuleName})");
             AddLine($"#include \"{UTypeManagerBase.GetRegularPath(tfile.ToString())}\"");
             AddLine($"#include \"{UProjectSettings.CppPODStruct}\"");
+            if (mClass.Binding?.UsesManagedHandles == true)
+                AddLine("#include \"TitanManaged.h\"");
 
             NewLine();
             AddLine($"#define new VNEW");
@@ -66,9 +68,37 @@ namespace CppWeaving.Cpp2CS
             GenPInvokeFields();
             NewLine();
             GenPInvokeFunction();
+            mClass.Binding?.WriteNativeTable(this);
 
+            if (mClass.Binding != null)
+            {
+                AddLine("#else");
+                AddLine($"const void* {mClass.Binding.Register}() {{ return nullptr; }}");
+            }
             AddLine($"#endif//HasModule_{mClass.ModuleName}");
         }
+        // Byte-backed POD wrappers must not use platform-specific aggregate return registers.
+        bool IndirectResult(string type) =>
+            mClass.Binding != null && type.EndsWith("_PodType", StringComparison.Ordinal);
+
+        protected void NativeEntry(string result, string name, string args)
+        {
+            bool indirect = IndirectResult(result);
+            if (indirect)
+            {
+                args += (args.Length == 0 ? "" : ", ") + result + "* titanResult";
+                result = "void";
+            }
+            var declaration = $"{result} {name}({args})";
+            if (mClass.Binding == null)
+                AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {declaration}");
+            else
+            {
+                mClass.Binding.AddNative(name, declaration, indirect);
+                AddLine($"static {declaration}");
+            }
+        }
+
         protected void GenFields()
         {
             foreach (var i in mClass.Properties)
@@ -186,13 +216,14 @@ namespace CppWeaving.Cpp2CS
                     else
                         retType = $"{i.PropertyType.FullName.Replace(".", "_")}_PodType";
                 }
-                AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {retType} TSDK_{mClass.VisitorPInvoke}_FieldGet__{i.Name}({mClass.ToCppName()}* self)");
+                NativeEntry(retType, $"TSDK_{mClass.VisitorPInvoke}_FieldGet__{i.Name}", $"{mClass.ToCppName()}* self");
                 PushBrackets();
                 {
                     if (i.IsStructType && i.GetCppTypeName() != retType)
                     {
                         AddLine($"auto tmp_result = {mClass.VisitorName}::FieldGet__{i.Name}(self);");
-                        AddLine($"return {UProjectSettings.VReturnValueMarshal}<{i.GetCppTypeName()},{retType}>(tmp_result);");
+                        var action = IndirectResult(retType) ? "*titanResult =" : "return";
+                        AddLine($"{action} {UProjectSettings.VReturnValueMarshal}<{i.GetCppTypeName()},{retType}>(tmp_result);");
                     }
                     else
                         AddLine($"return {mClass.VisitorName}::FieldGet__{i.Name}(self);");
@@ -202,9 +233,9 @@ namespace CppWeaving.Cpp2CS
                 if (!i.HasMeta(UProjectSettings.SV_ReadOnly))
                 {
                     if (i.IsDelegate)
-                        AddLine($"extern \"C\" {UProjectSettings.GlueExporter} void TSDK_{mClass.VisitorPInvoke}_FieldSet__{i.Name}({mClass.ToCppName()}* self, {i.GetCppTypeName()})");
+                        NativeEntry("void", $"TSDK_{mClass.VisitorPInvoke}_FieldSet__{i.Name}", $"{mClass.ToCppName()}* self, {i.GetCppTypeName()}");
                     else
-                        AddLine($"extern \"C\" {UProjectSettings.GlueExporter} void TSDK_{mClass.VisitorPInvoke}_FieldSet__{i.Name}({mClass.ToCppName()}* self, {i.GetCppTypeName()} value)");
+                        NativeEntry("void", $"TSDK_{mClass.VisitorPInvoke}_FieldSet__{i.Name}", $"{mClass.ToCppName()}* self, {i.GetCppTypeName()} value");
                     PushBrackets();
                     {
                         if (i.IsDelegate)
@@ -324,16 +355,16 @@ namespace CppWeaving.Cpp2CS
                 if (i.IsStatic)
                 {
                     if (i.Parameters.Count == 0)
-                        AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {finalReturnType} TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}()");
+                        NativeEntry(finalReturnType, $"TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}", "");
                     else
-                        AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {finalReturnType} TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}({i.GetParameterDefineCpp()})");
+                        NativeEntry(finalReturnType, $"TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}", i.GetParameterDefineCpp());
                 }
                 else
                 {
                     if (i.Parameters.Count == 0)
-                        AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {finalReturnType} TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}({mClass.ToCppName()}* self)");
+                        NativeEntry(finalReturnType, $"TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}", $"{mClass.ToCppName()}* self");
                     else
-                        AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {finalReturnType} TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}({mClass.ToCppName()}* self, {i.GetParameterDefineCpp()})");
+                        NativeEntry(finalReturnType, $"TSDK_{mClass.VisitorPInvoke}_{i.Name}_{i.FunctionHash}", $"{mClass.ToCppName()}* self, {i.GetParameterDefineCpp()}");
                 }
 
                 PushBrackets();
@@ -341,7 +372,8 @@ namespace CppWeaving.Cpp2CS
                     if (i.ReturnType.IsStructType && finalReturnType != ptrTypeStr)
                     {
                         AddLine($"auto tmp_result = {mClass.VisitorName}::{i.Name}({callArg});");
-                        AddLine($"return {UProjectSettings.VReturnValueMarshal}<{i.ReturnType.GetCppTypeName()},{finalReturnType}>(tmp_result);");
+                        var action = IndirectResult(finalReturnType) ? "*titanResult =" : "return";
+                        AddLine($"{action} {UProjectSettings.VReturnValueMarshal}<{i.ReturnType.GetCppTypeName()},{finalReturnType}>(tmp_result);");
                     }
                     else
                     {
@@ -386,9 +418,9 @@ namespace CppWeaving.Cpp2CS
                 if (i.Access != EAccess.Public && mClass.IsExpProtected == false)
                     continue;
                 if (i.Parameters.Count > 0)
-                    AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {mClass.ToCppName()}* TSDK_{mClass.VisitorPInvoke}_CreateInstance_{i.FunctionHash}({i.GetParameterDefineCpp()})");
+                    NativeEntry($"{mClass.ToCppName()}*", $"TSDK_{mClass.VisitorPInvoke}_CreateInstance_{i.FunctionHash}", i.GetParameterDefineCpp());
                 else
-                    AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {mClass.ToCppName()}* TSDK_{mClass.VisitorPInvoke}_CreateInstance_{i.FunctionHash}()");
+                    NativeEntry($"{mClass.ToCppName()}*", $"TSDK_{mClass.VisitorPInvoke}_CreateInstance_{i.FunctionHash}", "");
                 PushBrackets();
                 {
                     AddLine($"return {mClass.VisitorName}::CreateInstance({i.GetParameterCalleeCpp(false)});");
@@ -398,7 +430,7 @@ namespace CppWeaving.Cpp2CS
             if (mClass.HasMeta(UProjectSettings.SV_Dispose))
             {
                 var dispose = mClass.GetMeta(UProjectSettings.SV_Dispose);
-                AddLine($"extern \"C\" {UProjectSettings.GlueExporter} void TSDK_{mClass.VisitorPInvoke}_Dispose({mClass.ToCppName()}* self)");
+                NativeEntry("void", $"TSDK_{mClass.VisitorPInvoke}_Dispose", $"{mClass.ToCppName()}* self");
                 PushBrackets();
                 {
                     AddLine($"return {mClass.VisitorName}::Dispose(self);");
@@ -420,7 +452,7 @@ namespace CppWeaving.Cpp2CS
         }
         protected void GenPInvokeCast()
         {
-            AddLine($"extern \"C\" {UProjectSettings.GlueExporter} EngineNS::FRttiStruct* TSDK_{mClass.VisitorPInvoke}_GetTypeRtti()");
+            NativeEntry("EngineNS::FRttiStruct*", $"TSDK_{mClass.VisitorPInvoke}_GetTypeRtti", "");
             PushBrackets();
             {
                 AddLine($"return GetClassObject<{mClass.ToCppName()}>();");
@@ -428,7 +460,7 @@ namespace CppWeaving.Cpp2CS
             PopBrackets();
             foreach (var i in mClass.BaseTypes)
             {
-                AddLine($"extern \"C\" {UProjectSettings.GlueExporter} {i.ToCppName()}* TSDK_{mClass.VisitorPInvoke}_CastTo_{i.ToCppName().Replace("::", "_")}({mClass.ToCppName()}* self)");
+                NativeEntry($"{i.ToCppName()}*", $"TSDK_{mClass.VisitorPInvoke}_CastTo_{i.ToCppName().Replace("::", "_")}", $"{mClass.ToCppName()}* self");
                 PushBrackets();
                 {
                     AddLine($"return {mClass.VisitorName}::CastTo_{i.ToCppName().Replace("::", "_")}(self);");

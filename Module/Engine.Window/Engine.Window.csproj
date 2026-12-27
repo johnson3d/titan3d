@@ -28,6 +28,13 @@
     <UseHostCompilerIfAvailable Condition="'$(BuildingInsideVisualStudio)' == 'true'">false</UseHostCompilerIfAvailable>
   </PropertyGroup>
   <Import Project="..\..\BuildScript\msbuild\TitanManagedEngine.props" />
+
+  <!-- Keep the stable x64 runtime separate from both the system loader and the Linear Algebra preview. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Direct3D.D3D12" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <Content Include="$(PkgMicrosoft_Direct3D_D3D12)\build\native\bin\x64\D3D12Core.dll;$(PkgMicrosoft_Direct3D_D3D12)\build\native\bin\x64\d3d12SDKLayers.dll"
+             Link="D3D12\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Content Remove="C:\Users\johnsonsong\.nuget\packages\microsoft.codeanalysis.workspaces.msbuild\4.11.0\contentFiles\any\any\BuildHost-net472\cs\System.CommandLine.resources.dll" />
     <Content Remove="C:\Users\johnsonsong\.nuget\packages\microsoft.codeanalysis.workspaces.msbuild\4.11.0\contentFiles\any\any\BuildHost-net472\de\System.CommandLine.resources.dll" />

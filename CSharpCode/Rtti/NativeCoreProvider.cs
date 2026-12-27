@@ -1,52 +1,20 @@
 using System;
-using System.Collections;
 
 namespace EngineNS.Rtti
 {
     public partial class TtNativeCoreProvider
     {
-        unsafe static readonly CoreSDK.FDelegate_FNativeCoreListGetCount NativeCoreListGetCount = NativeCoreListGetCountImpl;
-        unsafe static readonly CoreSDK.FDelegate_FNativeCoreListAdd NativeCoreListAdd = NativeCoreListAddImpl;
-        unsafe static readonly CoreSDK.FDelegate_FFreeManagedObjectGCHandle NativeCoreListClear = NativeCoreListClearImpl;
-        unsafe static readonly CoreSDK.FDelegate_FNativeCoreListRemoveAt NativeCoreListRemoveAt = NativeCoreListRemoveAtImpl;
-        unsafe static readonly CoreSDK.FDelegate_FNativeCoreListGetValue NativeCoreListGetValue = NativeCoreListGetValueImpl;
-        unsafe static readonly CoreSDK.FDelegate_FNativeCoreArrayPinElementAddress NativeCoreArrayPinElementAddress = NativeCoreArrayPinElementAddressImpl;
-        unsafe static readonly CoreSDK.FDelegate_FGetManagedObjectFromGCHandle NativeCorePinGCHandle = NativeCorePinGCHandleImpl;
-        unsafe static readonly CoreSDK.FDelegate_FFreeManagedObjectGCHandle NativeCoreFreeGCHandle = NativeCoreFreeGCHandleImpl;
-        unsafe static readonly CoreSDK.FDelegate_FNativeCoreGetPropertyValue NativeCoreGetPropertyValue = NativeCoreGetPropertyValueImpl;
-        unsafe static readonly CoreSDK.FDelegate_FNativeCoreGetPropertyValue NativeCoreSetPropertyValue = NativeCoreSetPropertyValueImpl;
-
-        static TtNativeCoreProvider()
-        {
-            InitializeNativeCoreBridge();
-        }
-
         public static void InitializeNativeCoreBridge()
         {
-            CoreSDK.SetNativeCoreListGetCountCallback(NativeCoreListGetCount);
-            CoreSDK.SetNativeCoreListAddCallback(NativeCoreListAdd);
-            CoreSDK.SetNativeCoreListClearCallback(NativeCoreListClear);
-            CoreSDK.SetNativeCoreListRemoveAtCallback(NativeCoreListRemoveAt);
-            CoreSDK.SetNativeCoreListGetValueCallback(NativeCoreListGetValue);
-            CoreSDK.SetNativeCoreArrayPinElementAddressCallback(NativeCoreArrayPinElementAddress);
-            CoreSDK.SetNativeCorePinGCHandleCallback(NativeCorePinGCHandle);
-            CoreSDK.SetNativeCoreFreeGCHandleCallback(NativeCoreFreeGCHandle);
-            CoreSDK.SetNativeCoreGetPropertyValueCallback(NativeCoreGetPropertyValue);
-            CoreSDK.SetNativeCoreSetPropertyValueCallback(NativeCoreSetPropertyValue);
+            TtNativeBinder.EnsureBound();
+            CoreSDK.ResetNativeCoreOverrides();
+            TtManagedObjectBridge.InitializeNativeCoreProvider();
         }
 
         public static void FinalCleanupNativeCoreBridge()
         {
-            CoreSDK.SetNativeCoreListGetCountCallback(null);
-            CoreSDK.SetNativeCoreListAddCallback(null);
-            CoreSDK.SetNativeCoreListClearCallback(null);
-            CoreSDK.SetNativeCoreListRemoveAtCallback(null);
-            CoreSDK.SetNativeCoreListGetValueCallback(null);
-            CoreSDK.SetNativeCoreArrayPinElementAddressCallback(null);
-            CoreSDK.SetNativeCorePinGCHandleCallback(null);
-            CoreSDK.SetNativeCoreFreeGCHandleCallback(null);
-            CoreSDK.SetNativeCoreGetPropertyValueCallback(null);
-            CoreSDK.SetNativeCoreSetPropertyValueCallback(null);
+            TtManagedObjectBridge.FinalCleanupNativeCoreProvider();
+            CoreSDK.ResetNativeCoreOverrides();
         }
 
         public static T ObjectFromGCHandle<T>(IntPtr ptr) where T : class
@@ -200,100 +168,6 @@ namespace EngineNS.Rtti
             {
                 v->SetManagedHandle(System.Runtime.InteropServices.GCHandle.Alloc(obj));
             }
-        }
-
-        unsafe static int NativeCoreListGetCountImpl(void* listHandle)
-        {
-            var lst = ObjectFromGCHandle<IList>((IntPtr)listHandle);
-            return lst?.Count ?? 0;
-        }
-
-        unsafe static void NativeCoreListAddImpl(void* listHandle, Support.TtAnyValue* v)
-        {
-            var lst = ObjectFromGCHandle<IList>((IntPtr)listHandle);
-            if (lst == null || v == null)
-                return;
-            lst.Add(BoxValue(ref *v));
-        }
-
-        unsafe static void NativeCoreListClearImpl(void* listHandle)
-        {
-            var lst = ObjectFromGCHandle<IList>((IntPtr)listHandle);
-            lst?.Clear();
-        }
-
-        unsafe static void NativeCoreListRemoveAtImpl(void* listHandle, int index)
-        {
-            var lst = ObjectFromGCHandle<IList>((IntPtr)listHandle);
-            if (lst == null || index < 0 || index >= lst.Count)
-                return;
-            lst.RemoveAt(index);
-        }
-
-        unsafe static void NativeCoreListGetValueImpl(void* listHandle, int index, Support.TtAnyValue* v)
-        {
-            var lst = ObjectFromGCHandle<IList>((IntPtr)listHandle);
-            if (lst == null || v == null || index < 0 || index >= lst.Count)
-                return;
-            UnboxObject(lst[index], v);
-        }
-
-        unsafe static void* NativeCoreArrayPinElementAddressImpl(void* arrayHandle, int index)
-        {
-            var array = ObjectFromGCHandle<Array>((IntPtr)arrayHandle);
-            if (array == null || index < 0 || index >= array.Length)
-                return null;
-            return System.Runtime.InteropServices.Marshal.UnsafeAddrOfPinnedArrayElement(array, index).ToPointer();
-        }
-
-        unsafe static void* NativeCorePinGCHandleImpl(void* objectHandle)
-        {
-            if (objectHandle == null)
-                return null;
-            var handle = System.Runtime.InteropServices.GCHandle.FromIntPtr((IntPtr)objectHandle);
-            var pinHandle = System.Runtime.InteropServices.GCHandle.Alloc(handle.Target, System.Runtime.InteropServices.GCHandleType.Pinned);
-            return System.Runtime.InteropServices.GCHandle.ToIntPtr(pinHandle).ToPointer();
-        }
-
-        unsafe static void NativeCoreFreeGCHandleImpl(void* pinnedHandle)
-        {
-            if (pinnedHandle == null)
-                return;
-            var handle = System.Runtime.InteropServices.GCHandle.FromIntPtr((IntPtr)pinnedHandle);
-            handle.Free();
-        }
-
-        unsafe static void NativeCoreGetPropertyValueImpl(void* hostHandle, sbyte* propName, Support.TtAnyValue* outValue)
-        {
-            if (hostHandle == null || propName == null || outValue == null)
-                return;
-            var handle = System.Runtime.InteropServices.GCHandle.FromIntPtr((IntPtr)hostHandle);
-            if (handle.Target == null)
-                return;
-            var name = MarshalPtrAnsi(propName);
-            var prop = handle.Target.GetType().GetProperty(name);
-            if (prop == null)
-                return;
-            var propValue = prop.GetValue(handle.Target);
-            if (propValue == null)
-                return;
-
-            UnboxObject(propValue, outValue);
-        }
-
-        unsafe static void NativeCoreSetPropertyValueImpl(void* hostHandle, sbyte* propName, Support.TtAnyValue* v)
-        {
-            if (hostHandle == null || propName == null || v == null)
-                return;
-            var handle = System.Runtime.InteropServices.GCHandle.FromIntPtr((IntPtr)hostHandle);
-            if (handle.Target == null)
-                return;
-            var name = MarshalPtrAnsi(propName);
-            var prop = handle.Target.GetType().GetProperty(name);
-            if (prop == null)
-                return;
-            var value = BoxValue(ref *v);
-            prop.SetValue(handle.Target, value);
         }
     }
 }

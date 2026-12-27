@@ -12,8 +12,11 @@
     <Compile Include="$(MSBuildThisFileDirectory)MissingTypeConverter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TypeInheritTree.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TypeManager.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TypeManager.native.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ClassMeta.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)CoreSDK.Callbacks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)NativeCoreProvider.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)NativeCoreProvider.native.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)Rtti.brick" />

@@ -54,6 +54,8 @@ namespace NxRHI
 	};
 
 	bool NxIsWindowsDeveloperModeEnabled();
+	// Select the stable app-local runtime before any debug layer or device is created.
+	bool NxInitStableDx12Sdk(UINT sdkVersion, const char* sdkPath);
 
 	// 把本进程的 D3D12 core 绑定到 sdkPath(相对 exe 目录) 下的 core，并开启 experimental shader models。
 	// 顺序固定为 devmode -> precheck -> SetSDKVersion -> EnableExperimentalFeatures，

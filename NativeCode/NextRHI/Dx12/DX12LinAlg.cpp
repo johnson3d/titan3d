@@ -52,6 +52,7 @@ namespace NxRHI
 		FDx12LinAlgStatus	gRedirectStatus;
 		FDx12LinAlgStatus	gRedirectConflict;
 		bool				gRedirectApplied = false;
+		bool				gStableRuntimeSelected = false;
 
 		struct FLockGuard
 		{
@@ -138,9 +139,53 @@ namespace NxRHI
 		}
 	}
 
+	bool NxInitStableDx12Sdk(UINT sdkVersion, const char* sdkPath)
+	{
+		FLockGuard guard(&gRedirectLock);
+		if (gRedirectApplied)
+		{
+			VFX_LTRACE(ELTT_Error, "[DX12] Cannot switch from the Linear Algebra preview to a stable runtime in this process.\r\n");
+			return false;
+		}
+		if (gStableRuntimeSelected)
+			return true;
+
+		// Keep one runtime for the lifetime of the process, including the system fallback.
+		gStableRuntimeSelected = true;
+		if (sdkVersion == 0 || !sdkPath || !*sdkPath)
+		{
+			VFX_LTRACE(ELTT_Warning, "[DX12] No app-local Agility SDK found. Using the default D3D12 runtime.\r\n");
+			return true;
+		}
+
+		// SetSDKVersion requires developer mode on some systems. The retail factory does not.
+		AutoRef<ID3D12SDKConfiguration1> config;
+		AutoRef<ID3D12DeviceFactory> factory;
+		auto hr = ::D3D12GetInterface(TT_CLSID_D3D12SDKConfiguration, IID_PPV_ARGS(config.GetAddressOf()));
+		if (SUCCEEDED(hr))
+			hr = config->CreateDeviceFactory(sdkVersion, sdkPath, IID_PPV_ARGS(factory.GetAddressOf()));
+		if (SUCCEEDED(hr))
+			hr = factory->ApplyToGlobalState();
+		if (FAILED(hr))
+		{
+			VFX_LTRACE(ELTT_Warning, "[DX12] Agility SDK %u (%s) unavailable, hr=0x%08X. Using the default D3D12 runtime.\r\n",
+				sdkVersion, sdkPath, (UINT)hr);
+			return true;
+		}
+		VFX_LTRACE(ELTT_Graphics, "[DX12] Agility SDK %u selected from %s\r\n", sdkVersion, sdkPath);
+		return true;
+	}
+
 	const FDx12LinAlgStatus& NxApplyDx12SdkRedirect(UINT sdkVersion, const char* sdkPath)
 	{
 		FLockGuard guard(&gRedirectLock);
+		if (gStableRuntimeSelected)
+		{
+			gRedirectConflict.Result = LA_REDIRECT_ALREADY_APPLIED;
+			gRedirectConflict.RequestedVersion = sdkVersion;
+			VFX_LTRACE(ELTT_Error, "[DX12] Linear Algebra preview must be requested before the first DX12 system.\r\n");
+			return gRedirectConflict;
+		}
 
 		const char* oldPath = sdkPath != nullptr ? sdkPath : "";
 		if (gRedirectApplied)

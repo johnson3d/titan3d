@@ -376,11 +376,16 @@ namespace NxRHI
 			
 		}
 		typedef void(*FOnActionDraw)(ICommandList* cmdlist, void* arg);
+		TR_MEMBER(SV_NoBind)
+		TitanBinding::ManagedCallback<void(ICommandList*, void*)> ManagedAction;
+		TR_MEMBER(SV_ManagedContext = ManagedAction)
 		FOnActionDraw OnActionDraw = nullptr;
 		void* Arg = nullptr;
 		virtual void Commit(ICommandList* cmdlist, bool bRefResource) override
 		{
-			if (OnActionDraw != nullptr)
+			if (auto callback = ManagedAction.Acquire())
+				(*callback)(cmdlist, Arg);
+			else if (OnActionDraw != nullptr)
 			{
 				OnActionDraw(cmdlist, Arg);
 			}

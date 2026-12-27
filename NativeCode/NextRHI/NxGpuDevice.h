@@ -93,8 +93,8 @@ namespace NxRHI
 		vBOOL		CreateDebugLayer = FALSE;
 		vBOOL		GpuBaseValidation = FALSE;
         vBOOL       EnableLinearAlgebra = FALSE;//启动期一次性请求：本进程是否需要 Linear Algebra(SM6.10) 矩阵单元能力
-        UINT        SDKVersion = 0;//for rhi api: Special SDK Version，0 表示不做任何重定向
-        VNameString SDKPath;//for rhi api: core 所在目录，必须是相对 process exe 的路径且以 '\\' 结尾
+        UINT        SDKVersion = 0; // TtGpuSystem fills in the app-local stable SDK by default on Windows.
+        VNameString SDKPath; // Stable factory accepts absolute paths. Preview SetSDKVersion requires an exe-relative path.
 		void*		WindowHandle = nullptr;
 		VNameString	RenderDocPath;
 		// 抓帧文件路径前缀 (绝对路径, 含文件名前缀), 由托管侧拼好并确保目录存在; 空则用 RenderDoc 默认目录。
@@ -1175,6 +1175,9 @@ namespace NxRHI
 		UINT			MaxViewInstanceCount = 0;
 		UINT			NumOfSwapchainFormats = 0;
 		EPixelFormat	SwapchainFormats[16] = {};
+		// Highest shader model exposed by the active device and runtime. Zero if not applicable.
+		UINT			MaxShaderModelMajor = 0;
+		UINT			MaxShaderModelMinor = 0;
 		bool IsSupportSwapchainFormat(EPixelFormat format) const
 		{
 			for (UINT i = 0; i < NumOfSwapchainFormats; i++)

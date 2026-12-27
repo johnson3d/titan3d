@@ -300,7 +300,7 @@ namespace EngineNS.Graphics.Pipeline.Shader
             if (shadingCode == null)
                 return null;
 
-            result.Desc.GlobalEnvHash = Hash160.CreateHash160(rc.GlobalEnvDefines.ToString());
+            result.Desc.GlobalEnvHash = rc.GlobalEnvHash;
             result.Desc.CodeHash = shadingCode.CodeHash;
             result.Desc.MaterialHash = material.GetHash();
             result.Desc.MdfQueueHash = mdf.GetHash();

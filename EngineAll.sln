@@ -13,6 +13,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Native", "Native", "{892AFF
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Gen", "Gen", "{B1391DAF-2B68-4BD1-9F0B-2A4A15E882E1}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CodeGen", "codegen\CodeGen.vcxitems", "{7B7B0D28-CD9D-4E61-8B18-7D5D0EDCF0AD}"
+EndProject
+Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "CodeGenCSharp", "codegen\CodeGenCSharp.shproj", "{CBEC1EAE-ECA1-4442-935F-0D923ABA94B9}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "CSharp", "CSharp", "{424B9266-46E0-4F38-BFE3-9F1338152F96}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Base", "CSharpCode\Base\Base.shproj", "{C0F05488-22EC-4212-8FC4-4873D8360C52}"
@@ -33,6 +37,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Platform", "Platform", "{12
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Bricks", "Bricks", "{B28E2174-4783-47F9-98B2-3C589DE43B04}"
 EndProject
+Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Mac", "CSharpCode\Platform\Mac\Mac.shproj", "{3C1F6A52-8D1E-4B7A-9F0C-6B2E4D7A91C3}"
+EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Windows", "CSharpCode\Platform\Windows\Windows.shproj", "{FE14D481-3AEC-489A-95D3-82BC135C698E}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Android", "CSharpCode\Platform\Android\Android.shproj", "{696256CB-8710-4790-805B-1F2424BF19CD}"
@@ -46,6 +52,12 @@ EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "GamePlay", "CSharpCode\GamePlay\GamePlay.shproj", "{DF4345B3-0C74-43E1-890C-190395767FCE}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "CodeBuilder", "CSharpCode\Bricks\CodeBuilder\CodeBuilder.shproj", "{0B90FED7-A3E5-4169-9532-6AA4E9F89001}"
+EndProject
+Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Audio", "CSharpCode\Bricks\Audio\Audio.shproj", "{A134B141-B17F-4E33-A9DA-D2D6F43E8CB8}"
+EndProject
+Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Bake", "CSharpCode\Bricks\Bake\Bake.shproj", "{5F0C7A7E-3E1D-4A52-9C39-2F7E07C1A101}"
+EndProject
+Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "PythonRuntime", "CSharpCode\Bricks\PythonRuntime\PythonRuntime.shproj", "{BCEE2D5C-1D75-4C4C-B081-4FBC3D9DBDA7}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "WorldSimulator", "CSharpCode\Bricks\WorldSimulator\WorldSimulator.shproj", "{EBB45312-F4AF-4999-8C7F-B73B2A4B09BB}"
 EndProject
@@ -345,6 +357,8 @@ EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Collision", "CSharpCode\Bricks\Collision\Collision.shproj", "{6D4B708F-A316-44E4-8A92-E4FAE48C9A70}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImageDecoder", "NativeCode\Bricks\ImageDecoder\ImageDecoder.vcxitems", "{414404D4-3771-482C-9F20-4B962DE071B0}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "LeanCLR", "3rd\native\LeanCLR\LeanCLR.vcxitems", "{E13BFA1D-9FA8-4BC6-A1D3-3C0B723F5542}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "zstd", "3rd\native\zstd\zstd.vcxitems", "{B788D96B-FBCE-4746-AE5B-E82A6993E5F5}"
 EndProject
@@ -1714,6 +1728,8 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{AD0E23E3-ECA5-4E52-B69D-BB6E669C48C6} = {892AFF4D-69EA-4061-8F59-320A21A0814A}
 		{892AFF4D-69EA-4061-8F59-320A21A0814A} = {248F27CD-7D18-4E2F-BB3C-890DE6F4942C}
+		{7B7B0D28-CD9D-4E61-8B18-7D5D0EDCF0AD} = {B1391DAF-2B68-4BD1-9F0B-2A4A15E882E1}
+		{CBEC1EAE-ECA1-4442-935F-0D923ABA94B9} = {B1391DAF-2B68-4BD1-9F0B-2A4A15E882E1}
 		{424B9266-46E0-4F38-BFE3-9F1338152F96} = {248F27CD-7D18-4E2F-BB3C-890DE6F4942C}
 		{C0F05488-22EC-4212-8FC4-4873D8360C52} = {424B9266-46E0-4F38-BFE3-9F1338152F96}
 		{4D32EA41-561F-43F2-A2BB-D57B217FEC2A} = {424B9266-46E0-4F38-BFE3-9F1338152F96}
@@ -1724,6 +1740,7 @@ Global
 		{0B1A3442-4420-414F-AA79-15575E9F8885} = {424B9266-46E0-4F38-BFE3-9F1338152F96}
 		{12AACC76-3217-4E39-9417-F5E2D7C7668A} = {424B9266-46E0-4F38-BFE3-9F1338152F96}
 		{B28E2174-4783-47F9-98B2-3C589DE43B04} = {424B9266-46E0-4F38-BFE3-9F1338152F96}
+		{3C1F6A52-8D1E-4B7A-9F0C-6B2E4D7A91C3} = {12AACC76-3217-4E39-9417-F5E2D7C7668A}
 		{FE14D481-3AEC-489A-95D3-82BC135C698E} = {12AACC76-3217-4E39-9417-F5E2D7C7668A}
 		{696256CB-8710-4790-805B-1F2424BF19CD} = {12AACC76-3217-4E39-9417-F5E2D7C7668A}
 		{7F39F73C-1410-498F-A711-6A13209642E4} = {892AFF4D-69EA-4061-8F59-320A21A0814A}
@@ -1731,6 +1748,9 @@ Global
 		{5DF48BD8-2DD5-4225-B211-929683D01CB7} = {892AFF4D-69EA-4061-8F59-320A21A0814A}
 		{DF4345B3-0C74-43E1-890C-190395767FCE} = {424B9266-46E0-4F38-BFE3-9F1338152F96}
 		{0B90FED7-A3E5-4169-9532-6AA4E9F89001} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
+		{A134B141-B17F-4E33-A9DA-D2D6F43E8CB8} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
+		{5F0C7A7E-3E1D-4A52-9C39-2F7E07C1A101} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
+		{BCEE2D5C-1D75-4C4C-B081-4FBC3D9DBDA7} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
 		{EBB45312-F4AF-4999-8C7F-B73B2A4B09BB} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
 		{428F4840-12AC-4E37-AD56-FD3A8EA83BDE} = {248F27CD-7D18-4E2F-BB3C-890DE6F4942C}
 		{4A69F69C-6D09-4798-838A-BCE0C8C785F9} = {428F4840-12AC-4E37-AD56-FD3A8EA83BDE}
@@ -1851,6 +1871,7 @@ Global
 		{06DF8867-C29E-4424-95A8-3592453E3FEE} = {1BEAD919-8866-4753-B5EE-64ACC9CC2E5B}
 		{6D4B708F-A316-44E4-8A92-E4FAE48C9A70} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
 		{414404D4-3771-482C-9F20-4B962DE071B0} = {041F2057-6090-446E-8CEF-D524C973477F}
+		{E13BFA1D-9FA8-4BC6-A1D3-3C0B723F5542} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
 		{B788D96B-FBCE-4746-AE5B-E82A6993E5F5} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
 		{BB5C9F78-44F7-4300-8C3E-0502F529E1CC} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
 		{F1DD2A4A-55D2-4799-8CB5-070049E33055} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
@@ -1990,6 +2011,7 @@ Global
 		3rd\csharp\StbImageSharp\StbImageSharp.projitems*{0d4fc498-20f3-445f-8f8a-43cbe8891938}*SharedItemsImports = 5
 		3rd\csharp\StbImageWriteSharp\StbImageWriteSharp.projitems*{0d4fc498-20f3-445f-8f8a-43cbe8891938}*SharedItemsImports = 5
 		3rd\csharp\xxHash\xxHash.projitems*{0d4fc498-20f3-445f-8f8a-43cbe8891938}*SharedItemsImports = 5
+		codegen\CodeGenCSharp.projitems*{0d4fc498-20f3-445f-8f8a-43cbe8891938}*SharedItemsImports = 5
 		CSharpCode\Base\Base.projitems*{0d4fc498-20f3-445f-8f8a-43cbe8891938}*SharedItemsImports = 5
 		CSharpCode\Bricks\AdvanceShadow\AdvanceShadow.projitems*{0d4fc498-20f3-445f-8f8a-43cbe8891938}*SharedItemsImports = 5
 		CSharpCode\Bricks\AIGC\AIGC.projitems*{0d4fc498-20f3-445f-8f8a-43cbe8891938}*SharedItemsImports = 5
@@ -2143,6 +2165,7 @@ Global
 		Plugins\GameServer\ClientCommon\ClientCommon.projitems*{386fe1d3-e277-43d0-9f42-85ea7657962a}*SharedItemsImports = 13
 		3rd\native\Recast\DetourTileCache\DetourTileCache.vcxitems*{388bf26c-2c5c-4e68-9821-530c1594e14d}*SharedItemsImports = 9
 		Plugins\GameServer\CSCommon\CSCommon.projitems*{38a2ea12-f310-4e0f-b20d-2ec1db9a3c39}*SharedItemsImports = 13
+		CSharpCode\Platform\Mac\Mac.projitems*{3c1f6a52-8d1e-4b7a-9f0c-6b2e4d7a91c3}*SharedItemsImports = 13
 		CSharpCode\Bricks\AssemblyLoader\AssemblyLoader.projitems*{3c885b44-0233-4b59-9e6d-3f5bd2ad67dc}*SharedItemsImports = 13
 		CSharpCode\Bricks\WindowSDL\WindowSDL.projitems*{3da775bf-8df6-4000-9458-5975dc3377a2}*SharedItemsImports = 13
 		NativeCode\Bricks\DestinyPX\NxPhysics\NxPhysics.vcxitems*{3f713005-d69f-4477-a9db-83e9b13a27f8}*SharedItemsImports = 9
@@ -2169,6 +2192,7 @@ Global
 		Plugins\GameServer\Root\RootServer\RootServer.projitems*{5a2456d3-51f6-46ed-8eff-4c16f500f6b5}*SharedItemsImports = 13
 		NativeCode\Bricks\TcpServer\TcpServer.vcxitems*{5b10575b-b34e-4644-8a58-e6ca5b3dbe3f}*SharedItemsImports = 9
 		CSharpCode\Bricks\FX\Skin\Skin.projitems*{5cac7d56-5eb9-4eea-b197-b5f7563101ac}*SharedItemsImports = 13
+		CSharpCode\Bricks\Bake\Bake.projitems*{5f0c7a7e-3e1d-4a52-9c39-2f7e07c1a101}*SharedItemsImports = 13
 		CSharpCode\Bricks\DataCopyer\DataCopyer.projitems*{65846da5-e717-450f-be1a-9f23a017f144}*SharedItemsImports = 13
 		NativeCode\Bricks\PhysicsCore\NvPhysX5\NvPhysX5.vcxitems*{66934216-5767-41b6-b4f8-7c355d4f0184}*SharedItemsImports = 9
 		NativeCode\Bricks\DestinyPX\NxMath\NxMath.vcxitems*{66d1bb78-d377-4b8b-964a-b12f946205e6}*SharedItemsImports = 9
@@ -2181,6 +2205,7 @@ Global
 		NativeCode\Bricks\Canvas\Canvas.vcxitems*{7728662f-e281-4e3b-af11-c2ee3d68bea1}*SharedItemsImports = 9
 		Plugins\RpcCaller\RpcCaller\RpcCaller.projitems*{783d5fc1-27af-45fe-9041-d7c621e49223}*SharedItemsImports = 13
 		CSharpCode\Bricks\Network\Network.projitems*{78931d6f-319b-4176-9e0d-c4057910315b}*SharedItemsImports = 13
+		codegen\CodeGen.vcxitems*{7b7b0d28-cd9d-4e61-8b18-7d5d0edcf0ad}*SharedItemsImports = 9
 		CSharpCode\Bricks\Terrain\Terrain.projitems*{7b80263d-fa2f-477c-9b3b-0aa4dac27aae}*SharedItemsImports = 13
 		enginecontent\shaders\CoreShader.vcxitems*{7edc3425-c745-477d-906a-69d82cda1283}*SharedItemsImports = 9
 		Plugins\GameServer\Login\LoginServer\LoginServer.projitems*{7f28becc-80b5-41e7-bff7-e10a9f5de596}*SharedItemsImports = 5
@@ -2295,6 +2320,7 @@ Global
 		NativeCode\Base\Base.vcxitems*{99a85112-a63d-4b30-a610-b17025e3bb64}*SharedItemsImports = 9
 		CSharpCode\Bricks\CodeCompiler\CodeCompiler.projitems*{9a454650-729c-496e-bae4-71b863ea036e}*SharedItemsImports = 13
 		NativeCode\Bricks\TcpClient\TcpClient.vcxitems*{9f919c6f-01e0-4560-9706-7f9cdea2c1c9}*SharedItemsImports = 9
+		CSharpCode\Bricks\Audio\Audio.projitems*{a134b141-b17f-4e33-a9da-d2d6f43e8cb8}*SharedItemsImports = 13
 		3rd\csharp\NvTriStrip\NvTriStrip.projitems*{a2ec9f38-402e-4af3-b718-dbbbbae41e33}*SharedItemsImports = 13
 		CSharpCode\Bricks\ImageDecoder\ImageDecoder.projitems*{a3697ce8-7369-4d92-84e6-6f5667d03c79}*SharedItemsImports = 13
 		CSharpCode\Bricks\GI\PRT\PRT.projitems*{a3ff4562-9387-4786-9dc2-575e5a3c30a3}*SharedItemsImports = 13
@@ -2374,6 +2400,7 @@ Global
 		CSharpCode\Bricks\Meshly\Meshly.projitems*{bafed495-15b8-4113-bc81-ac9df10d3619}*SharedItemsImports = 13
 		3rd\native\miniz\miniz.vcxitems*{bb5c9f78-44f7-4300-8c3e-0502f529e1cc}*SharedItemsImports = 9
 		3rd\native\Recast\Recast\Recast.vcxitems*{bccbb13c-8f09-42ab-b3c9-da9a40c43e0b}*SharedItemsImports = 9
+		CSharpCode\Bricks\PythonRuntime\PythonRuntime.projitems*{bcee2d5c-1d75-4c4c-b081-4fbc3d9dbda7}*SharedItemsImports = 13
 		Plugins\GameServer\ClientRobot\ClientRobot\ClientRobot.projitems*{beb33a99-ad2a-475e-87c1-0699e0032286}*SharedItemsImports = 13
 		CSharpCode\CompilingGenerator\CompilingGenerator.projitems*{c01ce747-dde3-424b-89b3-95e9716c6130}*SharedItemsImports = 13
 		NativeCode\Bricks\MathLib\MathLib.vcxitems*{c0ca4d70-0c03-4a0e-a9e2-c837e2cf3687}*SharedItemsImports = 9
@@ -2449,6 +2476,7 @@ Global
 		CSharpCode\Rtti\Rtti.projitems*{c9407bb7-f57e-46c8-ba6e-04f303da50b1}*SharedItemsImports = 5
 		Plugins\GameServer\CSCommon\CSCommon.projitems*{cb0d3b5c-182b-4fab-8ddb-6c9e201e55fd}*SharedItemsImports = 5
 		Plugins\GameServer\ServerCommon\ServerCommon.projitems*{cb0d3b5c-182b-4fab-8ddb-6c9e201e55fd}*SharedItemsImports = 5
+		codegen\CodeGenCSharp.projitems*{cbec1eae-eca1-4442-935f-0d923aba94b9}*SharedItemsImports = 13
 		CSharpCode\Bricks\AIGC\AIGC.projitems*{cc2b85ff-9c07-4808-8fbb-5b14f47b30f6}*SharedItemsImports = 13
 		NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems*{d06b9194-1f8a-4c86-af3f-19029eeb9b61}*SharedItemsImports = 9
 		CSharpCode\Bricks\DevIDE\DevIDE.projitems*{d0c12daf-ba2a-46e8-b93a-831d4efdd59d}*SharedItemsImports = 13
@@ -2464,6 +2492,7 @@ Global
 		CSharpCode\GamePlay\GamePlay.projitems*{df4345b3-0c74-43e1-890c-190395767fce}*SharedItemsImports = 13
 		3rd\csharp\StbImageSharp\StbImageSharp.projitems*{e0ad6c9d-2af8-43e8-bbb5-8bd96fe1dee2}*SharedItemsImports = 13
 		NativeCode\Bricks\PythonRuntime\PythonRuntime.vcxitems*{e0f6a79a-007a-4f5d-8c93-07c753a1ca67}*SharedItemsImports = 9
+		3rd\native\LeanCLR\LeanCLR.vcxitems*{e13bfa1d-9fa8-4bc6-a1d3-3c0b723f5542}*SharedItemsImports = 9
 		NativeCode\Bricks\RenderDoc\RenderDoc.vcxitems*{e35e90df-5548-4c48-87fd-d9efec2d50eb}*SharedItemsImports = 9
 		Plugins\GameServer\Gate\GateServer\GateServer.projitems*{e51c14de-46de-43a5-8ccf-c274f65acd90}*SharedItemsImports = 13
 		Plugins\GameServer\ServerCommon\ServerCommon.projitems*{e57c9402-d948-41e2-b824-01217f1b10b7}*SharedItemsImports = 13
