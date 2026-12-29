@@ -55,8 +55,6 @@
     <Import Project="..\3rd\native\zlib\zlib.vcxitems" Label="Shared" />
     <Import Project="..\3rd\native\xatlas\xatlas.vcxitems" Label="Shared" />
     <Import Project="..\3rd\native\SpirvCross\SpirvCross.vcxitems" Label="Shared" />
-    <Import Project="..\NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems" Label="Shared" />
-    <Import Project="..\3rd\native\LeanCLR\LeanCLR.vcxitems" Label="Shared" />
     <Import Project="..\NativeCode\Bricks\PhysicsCore\PhysicsCore.vcxitems" Label="Shared" />
     <Import Project="..\NativeCode\Bricks\PhysicsCore\NvPhysX5\NvPhysX5.vcxitems" Label="Shared" />
     <Import Project="..\codegen\Mac\NativeBinder\CodeGen.vcxitems" Label="Shared" Condition="Exists('..\codegen\Mac\NativeBinder\CodeGen.vcxitems')" />
@@ -66,24 +64,24 @@
     <NMakeReBuildCommandLine>$(NMakeBuildCommandLine)</NMakeReBuildCommandLine>
     <NMakeCleanCommandLine>$(NMakeBuildCommandLine)</NMakeCleanCommandLine>
     <NMakeOutput>$(ProjectDir)..\binaries\debug\Core.Mac.dylib</NMakeOutput>
-    <NMakeIncludeSearchPath>$(ProjectDir);$(ProjectDir)..;$(ProjectDir)../NativeCode;$(ProjectDir)../3rd/native/PhysX5/include;$(ProjectDir)../3rd/native/Vulkan/Include;$(ProjectDir)../3rd/native/Dxc/Include;$(ProjectDir)../3rd/native/eigen-3.4.0;$(ProjectDir)../3rd/native/FreeType/include;$(ProjectDir)../3rd/native/Recast/Recast/Include;$(ProjectDir)../3rd/native/Recast/Detour/Include;$(ProjectDir)../3rd/native/Recast/DetourCrowd/Include;$(ProjectDir)../3rd/native/Recast/DetourTileCache/Include;$(ProjectDir)../3rd/native/Recast/DebugUtils/Include;$(ProjectDir)../3rd/native/LeanCLR/runtime</NMakeIncludeSearchPath>
+    <NMakeIncludeSearchPath>$(ProjectDir);$(ProjectDir)..;$(ProjectDir)../NativeCode;$(ProjectDir)../3rd/native/PhysX5/include;$(ProjectDir)../3rd/native/Vulkan/Include;$(ProjectDir)../3rd/native/Dxc/Include;$(ProjectDir)../3rd/native/eigen-3.4.0;$(ProjectDir)../3rd/native/FreeType/include;$(ProjectDir)../3rd/native/Recast/Recast/Include;$(ProjectDir)../3rd/native/Recast/Detour/Include;$(ProjectDir)../3rd/native/Recast/DetourCrowd/Include;$(ProjectDir)../3rd/native/Recast/DetourTileCache/Include;$(ProjectDir)../3rd/native/Recast/DebugUtils/Include</NMakeIncludeSearchPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
-    <NMakePreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;LEANCLR_STATIC;_DEBUG</NMakePreprocessorDefinitions>
+    <NMakePreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;_DEBUG</NMakePreprocessorDefinitions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
-    <NMakePreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;LEANCLR_STATIC;NDEBUG</NMakePreprocessorDefinitions>
+    <NMakePreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;NDEBUG</NMakePreprocessorDefinitions>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>.;..;../NativeCode;../3rd/native/PhysX5/include;../3rd/native/Vulkan/Include;../3rd/native/Dxc/Include;../3rd/native/eigen-3.4.0;../3rd/native/FreeType/include;../3rd/native/Recast/Recast/Include;../3rd/native/Recast/Detour/Include;../3rd/native/Recast/DetourCrowd/Include;../3rd/native/Recast/DetourTileCache/Include;../3rd/native/Recast/DebugUtils/Include;../3rd/native/LeanCLR/runtime;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;LEANCLR_STATIC;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>.;..;../NativeCode;../3rd/native/PhysX5/include;../3rd/native/Vulkan/Include;../3rd/native/Dxc/Include;../3rd/native/eigen-3.4.0;../3rd/native/FreeType/include;../3rd/native/Recast/Recast/Include;../3rd/native/Recast/Detour/Include;../3rd/native/Recast/DetourCrowd/Include;../3rd/native/Recast/DetourTileCache/Include;../3rd/native/Recast/DebugUtils/Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>.;..;../NativeCode;../3rd/native/PhysX5/include;../3rd/native/Vulkan/Include;../3rd/native/Dxc/Include;../3rd/native/eigen-3.4.0;../3rd/native/FreeType/include;../3rd/native/Recast/Recast/Include;../3rd/native/Recast/Detour/Include;../3rd/native/Recast/DetourCrowd/Include;../3rd/native/Recast/DetourTileCache/Include;../3rd/native/Recast/DebugUtils/Include;../3rd/native/LeanCLR/runtime;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;LEANCLR_STATIC;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>.;..;../NativeCode;../3rd/native/PhysX5/include;../3rd/native/Vulkan/Include;../3rd/native/Dxc/Include;../3rd/native/eigen-3.4.0;../3rd/native/FreeType/include;../3rd/native/Recast/Recast/Include;../3rd/native/Recast/Detour/Include;../3rd/native/Recast/DetourCrowd/Include;../3rd/native/Recast/DetourTileCache/Include;../3rd/native/Recast/DebugUtils/Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>PLATFORM_MAC;PTR_64;VFX_EXPORTS;AS_DLLMODULE;NOMINMAX;_CRT_SECURE_NO_WARNINGS;TINYEXR_USE_MINIZ=0;FT2_BUILD_LIBRARY;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup><ClInclude Include="pch.h" /><ClInclude Include="generated\TitanMacModules.h" /></ItemGroup>

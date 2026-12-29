@@ -122,7 +122,7 @@ namespace EngineNS.Bricks.ProjectGen
 
             System.Xml.XmlDocument xml = new System.Xml.XmlDocument();
             var path = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
-            var proj = path + "Module/Template.csproj";
+            var proj = path + "App/Template.csproj";
             xml.Load(proj);
             var root = xml.LastChild;
             foreach (var i in Configs)

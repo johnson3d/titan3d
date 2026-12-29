@@ -72,10 +72,9 @@ namespace NS_survivor
         EngineNS.Macross.TtMacrossStackFrame mFrame_BeginDestroy_2650419528 = new EngineNS.Macross.TtMacrossStackFrame(EngineNS.RName.GetRName("survivor/survivorgame.macross", EngineNS.RName.ERNameType.Game));
         EngineNS.Macross.TtMacrossStackTracer mStack_BeginDestroy_2650419528 = new EngineNS.Macross.TtMacrossStackTracer();
         [EngineNS.Rtti.MetaAttribute]
+        [EngineNS.Hotfix.TtHotfixable]
         public override void BeginDestroy(EngineNS.GamePlay.TtGameInstance host)
         {
-            if (EngineNS.Macross.TtMacrossPatch.Active && EngineNS.Macross.TtMacrossPatch.TryInvoke(0x886FF5D8642B8BB5UL, this, host))
-                return;
             #if !disable_macross_a00a9f95_1be2_4899_a745_80d2fa28e48a && !disable_ui_4027783c_0b24_4d01_9c05_56fb864e82e8 && !disable_ui_327b07a9_4fc1_4de8_9946_32e512334646 && !disable_ui_5c2fa082_e11b_4b8b_a090_4f7af6b8f639 && !disable_ui_2ff5d4d3_0313_42ec_aa10_d3713f77df08
             using(var guard_BeginDestroy = new EngineNS.Macross.TtMacrossStackGuard(mStack_BeginDestroy_2650419528,mFrame_BeginDestroy_2650419528))
             {
@@ -120,10 +119,9 @@ namespace NS_survivor
         EngineNS.Macross.TtMacrossStackFrame mFrame_OnPlayerDead_3625537637 = new EngineNS.Macross.TtMacrossStackFrame(EngineNS.RName.GetRName("survivor/survivorgame.macross", EngineNS.RName.ERNameType.Game));
         EngineNS.Macross.TtMacrossStackTracer mStack_OnPlayerDead_3625537637 = new EngineNS.Macross.TtMacrossStackTracer();
         [EngineNS.Rtti.MetaAttribute]
+        [EngineNS.Hotfix.TtHotfixable]
         public override void OnPlayerDead()
         {
-            if (EngineNS.Macross.TtMacrossPatch.Active && EngineNS.Macross.TtMacrossPatch.TryInvoke(0x2FEE51BE991FE430UL, this))
-                return;
             #if !disable_macross_a00a9f95_1be2_4899_a745_80d2fa28e48a && !disable_ui_4027783c_0b24_4d01_9c05_56fb864e82e8 && !disable_ui_327b07a9_4fc1_4de8_9946_32e512334646 && !disable_ui_5c2fa082_e11b_4b8b_a090_4f7af6b8f639 && !disable_ui_2ff5d4d3_0313_42ec_aa10_d3713f77df08
             using(var guard_OnPlayerDead = new EngineNS.Macross.TtMacrossStackGuard(mStack_OnPlayerDead_3625537637,mFrame_OnPlayerDead_3625537637))
             {

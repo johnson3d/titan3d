@@ -1,10 +1,10 @@
 <Project>
-  <!-- 仓库根默认 TFM 注入；Plugins/ 与 Module/AloneGame.Maui/ 子树有各自的 Directory.Build.props，须由它们自行 Import 同一份文件。 -->
+  <!-- 仓库根默认 TFM 注入；Plugins/ 与 App/SlateApp/AloneGame.Maui/ 子树有各自的 Directory.Build.props，须由它们自行 Import 同一份文件。 -->
   <Import Project="$(MSBuildThisFileDirectory)BuildScript\msbuild\TitanFramework.props" />
 
   <!--
     C# 的 obj 与 bin 统一落在仓库 intermediate/csharp 下，按工程在仓库中的相对目录分层：
-      Module\Engine.Window\...   → intermediate/csharp/Module/Engine.Window/{obj,bin}/
+      App\Platform\Engine.Window\...   → intermediate/csharp/App/Platform/Engine.Window/{obj,bin}/
       Tests\Titan.Tests.Base\... → intermediate/csharp/Tests/Titan.Tests.Base/{obj,bin}/
     源码与工程目录里因此不再出现 obj / bin，整体清理只需要删 intermediate\csharp 一个目录。
 

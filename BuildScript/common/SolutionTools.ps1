@@ -1,4 +1,4 @@
-﻿# Common functions for text manipulation of EngineAll.sln, dot-sourced by New-LeanClrStub.ps1 / New-TitanPlugin.ps1.
+﻿# Common functions for text manipulation of EngineAll.sln, dot-sourced by New-TitanPlugin.ps1.
 # Uses only native PowerShell commands and string methods, guaranteeing availability under ConstrainedLanguage.
 
 $script:SolutionFolderTypeGuid = '{2150E333-8FDC-42A3-9474-1A3956D46DE8}'

@@ -31,4 +31,5 @@
 		<Copy SourceFiles="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', '$(TtPluginName).plugin'))"
 			  DestinationFolder="$([MSBuild]::NormalizeDirectory($([MSBuild]::NormalizeDirectory('$(TtOutputBasePath)')), '..'))" />
 	</Target>
+    <Import Project="../BuildScript/msbuild/TitanHotfix.targets" Condition="'$(MSBuildProjectExtension)' == '.csproj' and Exists('$(MSBuildThisFileDirectory)../BuildScript/msbuild/TitanHotfix.targets')" />
 </Project>

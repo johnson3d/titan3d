@@ -1,7 +1,7 @@
 <Project InitialTargets="TitanRequireTargetFramework" TreatAsLocalProperty="_TitanTargetFramework">
   <!--
     TFM 单一事实源：BuildScript/common/dependencies.json → dotnetSdk.targetFramework。
-    由仓库根及 Plugins、Module/AloneGame.Maui 的 Directory.Build.props 各自 Import（MSBuild 只导入
+    由仓库根及 Plugins、App/SlateApp/AloneGame.Maui 的 Directory.Build.props 各自 Import（MSBuild 只导入
     距工程最近的一个 Directory.Build.props，这三处子树互不重叠，必须逐一接入）。
     路径锚点用本文件自身位置（BuildScript/msbuild → 上两级即仓库根），不复用 TtTitanRoot——
     它在多处被 -p:TitanRoot 无条件覆盖，外部根场景会与本清单的仓库相对定位分叉。
@@ -24,7 +24,7 @@
 
   <!--
     PackageAssets 守卫挂在这里而不是 TitanManagedEngine/Project.props：本文件是仓库根、Plugins、
-    Module/AloneGame.Maui 三份 Directory.Build.props 共同 Import 的唯一公共入口，覆盖面最广。
+    App/SlateApp/AloneGame.Maui 三份 Directory.Build.props 共同 Import 的唯一公共入口，覆盖面最广。
     挂在 Engine/Project.props 上时，Plugin 里那些两个都不 Import 的工程（BlenderImporter.Window、
     VisualStudioPlugin.Window 等，直接写 <Project Sdk="Microsoft.NET.Sdk">）会完全绕过守卫，
     VS 隐式还原退化后整批报 CS0246（典型是 Assimp）。

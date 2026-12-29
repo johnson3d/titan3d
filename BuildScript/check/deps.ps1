@@ -176,7 +176,7 @@ if ((Test-Path -LiteralPath $packagesProps) -and (Test-Path -LiteralPath $sdkRos
                 ".NET SDK $dotnetVersion ships Roslyn $sdkRoslynVersion, which is older than $codeAnalysisVersion required by " +
                 "Directory.Packages.props. Source generators and analyzers will be rejected with CS9057 (a warning only), " +
                 "so generated code (e.g. *_bind.g.cs) is missing and the build fails with CS0535/CS0115. " +
-                "Use the SDK feature band that ships Roslyn >= $codeAnalysisVersion (10.0.4xx), i.e. keep " +
+                "Use the SDK feature band that ships Roslyn >= $codeAnalysisVersion, i.e. keep " +
                 "global.json rollForward=latestFeature."
             )
         }

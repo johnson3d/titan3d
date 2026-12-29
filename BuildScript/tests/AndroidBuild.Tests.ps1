@@ -92,7 +92,7 @@ function Write-ToolchainConfig {
         apiLevel      = 28
         generator     = 'Ninja'
         stl           = 'c++_static'
-        requirements  = @{ ndkMajor = 27; minimumCMakeVersion = '3.24'; dotnetSdkMajor = 10 }
+        requirements  = @{ ndkMajor = 27; minimumCMakeVersion = '3.24'; dotnetSdkMajor = 11 }
     }
     foreach ($key in $Values.Keys) { $config[$key] = $Values[$key] }
 
@@ -101,8 +101,6 @@ function Write-ToolchainConfig {
 }
 
 # The fake tools only do two things: append invocations to events.txt (order is the orchestration contract), and satisfy probe output.
-# Real tools are .exe files, which run.cmd can invoke without 'call' and return to the wrapper; .cmd cannot,
-# so the fake tools write their exit code into exit.txt in the current directory (the wrapper's working directory).
 function New-FakeToolchain {
     param([Parameter(Mandatory = $true)][string]$FakeRoot)
 
@@ -115,7 +113,6 @@ function New-FakeToolchain {
         'echo cmake %*>>"%~dp0..\events.txt"',
         'if /i "%~1"=="--version" goto :version',
         'if /i "%~1"=="--build" goto :native',
-        'echo 0 > exit.txt',
         'exit /b 0',
         ':version',
         'echo cmake version 3.31.6',
@@ -123,10 +120,8 @@ function New-FakeToolchain {
         ':native',
         'if not exist "%~dp0..\fail-native.txt" goto :native-ok',
         'echo native boom 1>&2',
-        'echo 1 > exit.txt',
         'exit /b 1',
         ':native-ok',
-        'echo 0 > exit.txt',
         'exit /b 0'
     )
     New-BatchFile (Join-Path $tools 'ninja.cmd') @(
@@ -139,16 +134,15 @@ function New-FakeToolchain {
         'if /i "%~1"=="--list-sdks" goto :sdks',
         'echo %~2| findstr /i "AloneGame.Maui.csproj" >nul || goto :plain',
         'if exist "%~dp0..\repo\intermediate\android\content\Debug\manifest.txt" (echo apk-precheck=present>>"%~dp0..\events.txt") else (echo apk-precheck=missing>>"%~dp0..\events.txt")',
-        'if not exist "%~dp0..\repo\Module\AloneGame.Maui\bin\Debug\net10.0-android" mkdir "%~dp0..\repo\Module\AloneGame.Maui\bin\Debug\net10.0-android">nul 2>&1',
-        'if not exist "%~dp0..\repo\Module\AloneGame.Maui\bin\Release\net10.0-android" mkdir "%~dp0..\repo\Module\AloneGame.Maui\bin\Release\net10.0-android">nul 2>&1',
-        'copy /y "%~dp0stub.apk" "%~dp0..\repo\Module\AloneGame.Maui\bin\Debug\net10.0-android\AloneGame.Maui-Signed.apk">nul',
-        'copy /y "%~dp0stub.apk" "%~dp0..\repo\Module\AloneGame.Maui\bin\Release\net10.0-android\AloneGame.Maui-Signed.apk">nul',
+        'if not exist "%~dp0..\repo\App\SlateApp\AloneGame.Maui\bin\Debug\net11.0-android" mkdir "%~dp0..\repo\App\SlateApp\AloneGame.Maui\bin\Debug\net11.0-android">nul 2>&1',
+        'if not exist "%~dp0..\repo\App\SlateApp\AloneGame.Maui\bin\Release\net11.0-android" mkdir "%~dp0..\repo\App\SlateApp\AloneGame.Maui\bin\Release\net11.0-android">nul 2>&1',
+        'copy /y "%~dp0stub.apk" "%~dp0..\repo\App\SlateApp\AloneGame.Maui\bin\Debug\net11.0-android\AloneGame.Maui-Signed.apk">nul',
+        'copy /y "%~dp0stub.apk" "%~dp0..\repo\App\SlateApp\AloneGame.Maui\bin\Release\net11.0-android\AloneGame.Maui-Signed.apk">nul',
         ':plain',
         'echo dotnet %*>>"%~dp0..\events.txt"',
-        'echo 0 > exit.txt',
         'exit /b 0',
         ':sdks',
-        'echo 10.0.403 [C:\Program Files\dotnet\sdk]',
+        'echo 11.0.101 [C:\Program Files\dotnet\sdk]',
         'exit /b 0'
     )
 
@@ -181,6 +175,7 @@ function New-FakeRepository {
     param([Parameter(Mandatory = $true)][string]$FakeRoot)
 
     $repository = Join-Path $FakeRoot 'repo'
+    Write-Utf8Text (Join-Path $repository 'BuildScript\common\dependencies.json') '{"dotnetSdk":{"targetFramework":"net11.0"}}'
     foreach ($configuration in @('Debug', 'Release')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $repository "Core.Android\build\$configuration") | Out-Null
         New-Item -ItemType Directory -Force -Path (Join-Path $repository "binaries\android\$configuration") | Out-Null
@@ -196,7 +191,7 @@ function New-FakeRepository {
         'content/metadata/**'
         'binaries/Plugins/DataCopyer.plugin'
     ) -join "`n"
-    Write-Utf8Text (Join-Path $repository 'Module\AloneGame.Maui\TitanContent.txt') $contentLines
+    Write-Utf8Text (Join-Path $repository 'App\SlateApp\AloneGame.Maui\TitanContent.txt') $contentLines
     New-Item -ItemType Directory -Force -Path (Join-Path $repository 'content\config') | Out-Null
     Set-Content -LiteralPath (Join-Path $repository 'content\config\engineconfig_android_smoke.jscfg') -Encoding ASCII -Value 'config'
     New-Item -ItemType Directory -Force -Path (Join-Path $repository 'enginecontent\metadata') | Out-Null
@@ -206,8 +201,8 @@ function New-FakeRepository {
     New-Item -ItemType Directory -Force -Path (Join-Path $repository 'binaries\android\Plugins\DataCopyer') | Out-Null
     Set-Content -LiteralPath (Join-Path $repository 'binaries\android\Plugins\DataCopyer.plugin') -Encoding ASCII -Value 'plugin'
     Set-Content -LiteralPath (Join-Path $repository 'binaries\android\Plugins\DataCopyer\DataCopyer.All.dll') -Encoding ASCII -Value 'dll'
-    New-Item -ItemType Directory -Force -Path (Join-Path $repository 'Module\AloneGame.Maui') | Out-Null
-    Set-Content -LiteralPath (Join-Path $repository 'Module\AloneGame.Maui\AloneGame.Maui.csproj') -Encoding ASCII -Value '<Project />'
+    New-Item -ItemType Directory -Force -Path (Join-Path $repository 'App\SlateApp\AloneGame.Maui') | Out-Null
+    Set-Content -LiteralPath (Join-Path $repository 'App\SlateApp\AloneGame.Maui\AloneGame.Maui.csproj') -Encoding ASCII -Value '<Project />'
 
     return $repository
 }
@@ -376,8 +371,8 @@ try {
 
     # 6. Apk: no S1 rerun, just packaging and recording the APK path.
     Set-Content -LiteralPath $nativeLibrary -Encoding ASCII -Value 'not-an-elf'
-    if (Test-Path -LiteralPath (Join-Path $repository 'Module\AloneGame.Maui\bin')) {
-        Remove-Item -LiteralPath (Join-Path $repository 'Module\AloneGame.Maui\bin') -Recurse -Force
+    if (Test-Path -LiteralPath (Join-Path $repository 'App\SlateApp\AloneGame.Maui\bin')) {
+        Remove-Item -LiteralPath (Join-Path $repository 'App\SlateApp\AloneGame.Maui\bin') -Recurse -Force
     }
     Clear-Events $fakeRoot
     $apk = Invoke-ChildPowerShell @('-File', $buildScript, '-RepositoryRoot', $repository,
@@ -405,9 +400,9 @@ try {
         & $stageScript -RepositoryRoot $stageRoot -OutputDirectory $stageOutput -Configuration Debug
     } @('intermediate\\android\\content') 'The staging script must refuse an output directory outside intermediate/android/content/<Configuration>'
 
-    # The old location (Module/AloneGame.Maui/obj/titan-content) must be refused: intermediates only land under intermediate.
+    # The old location (App/SlateApp/AloneGame.Maui/obj/titan-content) must be refused: intermediates only land under intermediate.
     Assert-ThrowsLike {
-        & $stageScript -RepositoryRoot $repository -OutputDirectory (Join-Path $repository 'Module\AloneGame.Maui\obj\titan-content') -Configuration Debug
+        & $stageScript -RepositoryRoot $repository -OutputDirectory (Join-Path $repository 'App\SlateApp\AloneGame.Maui\obj\titan-content') -Configuration Debug
     } @('intermediate\\android\\content') 'The staging script must refuse the legacy AloneGame.Maui/obj/titan-content output directory'
 
     $allowedOutput = Join-Path $repository 'intermediate\android\content\Debug'
@@ -430,16 +425,16 @@ try {
     Assert-True ($changedBuildId -ne $firstBuildId) "Changing a staged DLL must change the build id, got '$changedBuildId'"
 
     $emptyPatternRepo = Join-Path $tempRoot 'empty-pattern'
-    New-Item -ItemType Directory -Force -Path (Join-Path $emptyPatternRepo 'Module\AloneGame.Maui') | Out-Null
-    Write-Utf8Text (Join-Path $emptyPatternRepo 'Module\AloneGame.Maui\TitanContent.txt') 'content/absent/**'
+    New-Item -ItemType Directory -Force -Path (Join-Path $emptyPatternRepo 'App\SlateApp\AloneGame.Maui') | Out-Null
+    Write-Utf8Text (Join-Path $emptyPatternRepo 'App\SlateApp\AloneGame.Maui\TitanContent.txt') 'content/absent/**'
     New-Item -ItemType Directory -Force -Path (Join-Path $emptyPatternRepo 'content') | Out-Null
     Assert-ThrowsLike {
         & $stageScript -RepositoryRoot $emptyPatternRepo -OutputDirectory (Join-Path $emptyPatternRepo 'intermediate\android\content\Debug') -Configuration Debug
     } @('content/absent') 'A content pattern with no match must fail with the pattern text'
 
     $traversalRepo = Join-Path $tempRoot 'traversal'
-    New-Item -ItemType Directory -Force -Path (Join-Path $traversalRepo 'Module\AloneGame.Maui') | Out-Null
-    Write-Utf8Text (Join-Path $traversalRepo 'Module\AloneGame.Maui\TitanContent.txt') 'content/../outside.txt'
+    New-Item -ItemType Directory -Force -Path (Join-Path $traversalRepo 'App\SlateApp\AloneGame.Maui') | Out-Null
+    Write-Utf8Text (Join-Path $traversalRepo 'App\SlateApp\AloneGame.Maui\TitanContent.txt') 'content/../outside.txt'
     New-Item -ItemType Directory -Force -Path (Join-Path $traversalRepo 'content') | Out-Null
     Set-Content -LiteralPath (Join-Path $traversalRepo 'outside.txt') -Encoding ASCII -Value 'outside'
     Assert-ThrowsLike {
@@ -452,8 +447,8 @@ try {
         $script:skips += 'MAUI reference evaluation: dotnet was not found.'
     }
     else {
-        $engineProject = Join-Path $repoRoot 'Module\Engine.Android\Engine.Android.csproj'
-        $mauiProject = Join-Path $repoRoot 'Module\AloneGame.Maui\AloneGame.Maui.csproj'
+        $engineProject = Join-Path $repoRoot 'App\Platform\Engine.Android\Engine.Android.csproj'
+        $mauiProject = Join-Path $repoRoot 'App\SlateApp\AloneGame.Maui\AloneGame.Maui.csproj'
         $titanTfm = ((Get-Content (Join-Path $repoRoot 'BuildScript\common\dependencies.json') -Raw | ConvertFrom-Json).dotnetSdk.targetFramework)
         $expectedTargetPath = Join-Path $repoRoot ('binaries\android\' + $titanTfm + '\Engine.Android.dll')
         $engineProperties = @('-nologo', $engineProject, '-p:TitanPlatform=Android', '-p:Configuration=Debug',
@@ -468,7 +463,7 @@ try {
         Assert-True ($leaked -ne $targetPath) `
             'A leaked RuntimeIdentifier must change the engine TargetPath; otherwise GlobalPropertiesToRemove is untested'
 
-        $reference = (& dotnet msbuild '-nologo' '-getItem:ProjectReference' $mauiProject '-p:TargetFramework=net10.0-android' 2>&1) -join "`n"
+        $reference = (& dotnet msbuild '-nologo' '-getItem:ProjectReference' $mauiProject '-p:TargetFramework=net11.0-android' 2>&1) -join "`n"
         Assert-True ($reference -match 'Engine\.Android\.csproj') 'The MAUI project must reference Engine.Android.csproj'
         Assert-True ($reference -match 'TitanPlatform=Android') 'The MAUI engine reference must declare TitanPlatform=Android'
         foreach ($removed in @('RuntimeIdentifier', 'RuntimeIdentifiers', 'UseMaui', 'SingleProject')) {
@@ -478,15 +473,15 @@ try {
 
         # iOS only joins the TFM on macOS; Windows evaluation must not show an iOS target or a second engine reference.
         $frameworks = ([string]((& dotnet msbuild '-nologo' '-getProperty:TargetFrameworks' $mauiProject 2>&1) | Select-Object -Last 1)).Trim()
-        Assert-True ($frameworks -notmatch 'ios') "Windows evaluation must not add an iOS target, got '$frameworks'"
+        Assert-True ($frameworks -eq "$titanTfm-android") "Windows MAUI must target $titanTfm-android only, got '$frameworks'"
     }
 
     # 10. Android intermediate locations: staged content and the MAUI project obj (including assets/titan copied by the SDK)
-    #     must both live under the repo intermediate, never written back into Module/AloneGame.Maui/obj.
+    #     must both live under the repo intermediate, never written back into App/SlateApp/AloneGame.Maui/obj.
     #     AndroidAssetDirectory is only assigned at targets execution time and unavailable during evaluation, so pin IntermediateOutputPath only
     #     (the SDK's AndroidAssetDirectory is $(IntermediateOutputPath)assets\); the real artifact location is verified by the APK build.
-    $mauiProject = Join-Path $repoRoot 'Module\AloneGame.Maui\AloneGame.Maui.csproj'
-    $layout = [string]((& dotnet msbuild '-nologo' $mauiProject '-p:TargetFramework=net10.0-android' '-p:Configuration=Debug' `
+    $mauiProject = Join-Path $repoRoot 'App\SlateApp\AloneGame.Maui\AloneGame.Maui.csproj'
+    $layout = [string]((& dotnet msbuild '-nologo' $mauiProject '-p:TargetFramework=net11.0-android' '-p:Configuration=Debug' `
         '-getProperty:BaseIntermediateOutputPath,IntermediateOutputPath,TitanAndroidContentDirectory' 2>&1) -join "`n")
     $layoutPath = Join-Path $tempRoot 'maui-layout.json'
     Set-Content -LiteralPath $layoutPath -Value $layout -Encoding UTF8
@@ -500,8 +495,8 @@ try {
         "BaseIntermediateOutputPath must live under intermediate\\android, got '$baseIntermediate'"
     Assert-True ($baseIntermediate -like '*\maui\obj\') `
         "BaseIntermediateOutputPath must be intermediate\\android\\maui\\obj\\, got '$baseIntermediate'"
-    Assert-True ($intermediate -eq ($baseIntermediate + 'debug\net10.0-android\')) `
-        "IntermediateOutputPath must be <BaseIntermediateOutputPath>Debug\\net10.0-android\\, got '$intermediate'"
+    Assert-True ($intermediate -eq ($baseIntermediate + 'debug\net11.0-android\')) `
+        "IntermediateOutputPath must be <BaseIntermediateOutputPath>Debug\\net11.0-android\\, got '$intermediate'"
     Assert-True ($contentDirectory -eq ((Join-Path $repoRoot 'intermediate\android\content\debug').ToLowerInvariant() + '\')) `
         "TitanAndroidContentDirectory must be intermediate\\android\\content\\Debug, got '$contentDirectory'"
 

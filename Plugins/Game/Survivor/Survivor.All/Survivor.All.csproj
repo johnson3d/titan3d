@@ -18,7 +18,6 @@
   </PropertyGroup>
 
   <Import Project="..\Survivor.projitems" Label="Shared" />
-  <Import Project="..\..\..\..\BuildScript\leanclr\LeanClrPlugin.targets" />
 
   <ItemGroup>
     <ProjectReference Include="$(TitanEngineProject)" />

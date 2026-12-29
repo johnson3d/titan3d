@@ -14,7 +14,7 @@
 ### M0 关键决策
 
 1. **三份契约文件**：`Request`（任务：probe 射线 / 直接光 / AO 等）、`Scene`（几何、实例、灯光、材质 flags）、`Result`（射线命中 / 辐照度等），统一使用 `BakerContainer` 二进制容器（小端、section 表、8 字节对齐 payload）。
-2. **跨进程共享源码而非程序集**：契约文件 `CSharpCode/Bricks/Bake/BakerContract.cs` 不依赖引擎运行时，由引擎工程（projitems）与独立 worker 工程（`Module/TitanBaker`）共同 `Compile Include`，保证两侧二进制布局零漂移。任何布局变更必须递增 `BakerContract.ContractVersion`。
+2. **跨进程共享源码而非程序集**：契约文件 `CSharpCode/Bricks/Bake/BakerContract.cs` 不依赖引擎运行时，由引擎工程（projitems）与独立 worker 工程（`App/CodeTools/TitanBaker`）共同 `Compile Include`，保证两侧二进制布局零漂移。任何布局变更必须递增 `BakerContract.ContractVersion`。
 3. **M0 worker 用独立 C# 控制台工程**：仓库原生 exe 接入成本高（vcxproj + Mac 源清单），先用无引擎依赖的 C# 工程实现 BVH + Möller–Trumbore 的 CPU 参考实现；后续换 Embree / DXR 原生后端时保持同一 CLI 与文件契约不变。
 4. **版本配套**：`ExporterHash` / `SolverHash` 为手工递增常量，导出端与求解器语义变化时同步修改；结果导入前校验，不匹配即拒绝复用。
 
@@ -25,7 +25,7 @@
 | Step 0 | 计划文档落盘与登记 + 修复基线测试编译缺口（`ResolveNativeConfiguration`） | 已完成 | 9e0cddefb | `Titan.Tests.Base` 可编译 |
 | Step 1 | 契约容器与二进制 IO：`BakerContainer` + `BakerBinReader/Writer` + NUnit 单测 | 已完成 | 54498d2f3 | `dotnet test --filter BakerContract` 通过 |
 | Step 2 | 场景/任务数据模型：几何、实例、灯光、request/result 模型与序列化，几何去重与 WorldOriginOffset re-center | 已完成 | 292a66063 | `--filter BakerModel` 通过 |
-| Step 3 | 独立 worker 工程 `Module/TitanBaker`：CLI、BVH、光线求交（含实例变换）、`--selftest`，接入构建脚本与测试 | 已完成 | 288111a29 | worker 单测 + `--selftest` 通过 |
+| Step 3 | 独立 worker 工程 `App/CodeTools/TitanBaker`：CLI、BVH、光线求交（含实例变换）、`--selftest`，接入构建脚本与测试 | 已完成 | 288111a29 | worker 单测 + `--selftest` 通过 |
 | Step 4 | TitanCMD `ExeCmd=Bake`：落盘合成 job → 拉起 worker → 读回并校验 result | 已完成 | e2e3258bb | `--filter BakerEndToEnd` 通过 |
 | Step 5 | 场景导出器 `TtBakeSceneExporter`：引擎场景节点 → Bake 场景模型（变换/灯光/网格转换可纯测；材质 flags 留到 M2） | 已完成 | bc8977377 | `--filter BakerExporter` 通过 |
 | Step 6 | 收尾：质量门禁检查（LP64 guard、layout guard、EngineConfig、Mac 源清单、sln 解析/登记 `TitanBaker.csproj`）、文档状态回填与总结 | 已完成 | 本次提交 | LP64 / EngineConfig / Mac cmake / sln 解析退出码 0；`--filter Baker` 全部通过；BuildScriptLayout.Tests 仅剩基线预存问题（见下方备注） |

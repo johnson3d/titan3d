@@ -21,7 +21,7 @@
 !/Core.Mac/
 !/Core.Window/
 !/Documents/
-!/Module/
+!/App/
 !/NativeCode/
 !/Plugins/
 !/Tests/
@@ -57,7 +57,7 @@
 /binaries/*
 
 # ==============================================================================
-# .NET 工程通用构建输出（覆盖所有 Module / Plugins 下的工程）
+# .NET 工程通用构建输出（覆盖所有 App / Plugins 下的工程）
 # ==============================================================================
 **/bin/
 **/obj/
@@ -97,12 +97,6 @@
 # binaries 产物目录已由上方 /binaries/* 白名单统一挡住；
 # 此处仅保留 binaries 之外的规则。
 # ==============================================================================
-# LeanCLR VM 程序集由构建部署（BuildScript/LeanClrDeploy.targets），只有 BCL 入库
-/content/LeanCLR/*
-!/content/LeanCLR/mscorlib.dll
-!/content/LeanCLR/System.dll
-!/content/LeanCLR/System.Core.dll
-!/content/LeanCLR/netstandard.dll
 imgui.ini
 
 # ==============================================================================
@@ -148,7 +142,6 @@ Plugins/**/binaries/
 # ==============================================================================
 # 第三方库构建中间产物
 # ==============================================================================
-/3rd/native/LeanCLR/lib/
 3rd/native/crunch/lib/
 3rd/native/lp_solve/lpsolve55/x64/Release/
 
@@ -195,6 +188,6 @@ TestResults/
 # Qoder 会话临时文件（提交消息模板、批量改写脚本等）
 /session-state/
 
-# Python (Module/MachineLearning 下的格式工具与训练脚本)
+# Python (App/MachineLearning 下的格式工具与训练脚本)
 __pycache__/
 *.py[cod]

@@ -219,7 +219,7 @@ public class PlatformProjectTests
         collector.Collect(path, "'$(Configuration)|$(Platform)'=='Debug|ARM64'", TargetPlatform.Mac);
         var modules = collector.Headers.Values.Select(h => h.Module).Distinct().ToArray();
         // Mac 已接入 Vulkan/PhysX5（4369f3b79、fd925a7bd），此处只排除 Windows 专属模块。
-        Assert.That(modules, Does.Contain("NxPhysics").And.Contain("ImGui").And.Contain("LeanCLR"));
+        Assert.That(modules, Does.Contain("NxPhysics").And.Contain("ImGui"));
         Assert.That(modules, Does.Contain("Vulkan").And.Contain("PhysicsCore").And.Contain("NvPhysX5"));
         foreach (var banned in new[] { "Windows", "Dx11", "Dx12", "FBX", "TcpServer", "Collision" })
             Assert.That(modules, Does.Not.Contain(banned));
@@ -271,7 +271,7 @@ public class PlatformProjectTests
     {
         // 空 binder 仅用于 MSBuild 求值，不编译、不伪造 native 导出，也不作为托管闭包验收。
         File.WriteAllText(Path.Combine(mDir, "CodeGenCSharp.projitems"), "<Project />");
-        var result = Evaluate(Path.Combine(Root(), "Module", name, name + ".csproj"), "Mac", "-p:TitanNativeBinderDirectory=" + mDir);
+        var result = Evaluate(Path.Combine(Root(), "App", "Platform", name, name + ".csproj"), "Mac", "-p:TitanNativeBinderDirectory=" + mDir);
         var defines = result.GetProperty("Properties").GetProperty("DefineConstants").GetString()!.Split(';');
         // Mac 已接入 PhysX5，Windows 专属平台模块仍必须缺席。
         Assert.That(defines, Does.Contain("PMac").And.Not.Contain("PWindow").And.Contain("TITAN_HAS_NXPHYSICS").And.Not.Contain("TITAN_HAS_DX12").And.Not.Contain("TITAN_HAS_FBX"));
@@ -347,7 +347,7 @@ public class PlatformProjectTests
     public void WindowsTargets_RefreshesWeavingDeployment(string scenario, bool rebuild)
     {
         // 构建真实的最小工具，验证入库 targets 的部署判断；不触碰仓库 binaries 或 binder。
-        var source = Path.Combine(mDir, "Module/CppWeavingTools");
+        var source = Path.Combine(mDir, "App/CodeTools/CppWeavingTools");
         var templates = Path.Combine(mDir, "codegen/Templates");
         var output = Path.Combine(mDir, "binaries/Tools/net8.0");
         Directory.CreateDirectory(source); Directory.CreateDirectory(templates);
@@ -358,11 +358,11 @@ public class PlatformProjectTests
         File.WriteAllText(project, """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
-                <OutputPath>../../binaries/Tools/net8.0/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+                <OutputPath>../../../binaries/Tools/net8.0/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
               </PropertyGroup>
               <ItemGroup>
-                <Content Include="../../codegen/Templates/Empty_CodeGen.vcxitems" Link="Templates/Empty_CodeGen.vcxitems" CopyToOutputDirectory="PreserveNewest" />
-                <Content Include="../../codegen/Templates/Empty_CodeGenCSharp.projitems" Link="Templates/Empty_CodeGenCSharp.projitems" CopyToOutputDirectory="PreserveNewest" />
+                <Content Include="../../../codegen/Templates/Empty_CodeGen.vcxitems" Link="Templates/Empty_CodeGen.vcxitems" CopyToOutputDirectory="PreserveNewest" />
+                <Content Include="../../../codegen/Templates/Empty_CodeGenCSharp.projitems" Link="Templates/Empty_CodeGenCSharp.projitems" CopyToOutputDirectory="PreserveNewest" />
                 <Content Include="ClangSharp.dll;ClangSharp.Interop.dll;libclang.dll;libClangSharp.dll" CopyToOutputDirectory="PreserveNewest" />
               </ItemGroup>
             </Project>
@@ -471,7 +471,7 @@ public class PlatformProjectTests
         var coreWindow = Path.Combine(mDir, "Core.Window");
         var csharpCode = Path.Combine(mDir, "CSharpCode/Base");
         var pluginCode = Path.Combine(mDir, "Plugins/Test");
-        var projectReference = Path.Combine(mDir, "Module/CompilingGenerator");
+        var projectReference = Path.Combine(mDir, "App/CodeTools/CompilingGenerator");
         var buildScript = Path.Combine(mDir, "BuildScript", "msbuild");
         Directory.CreateDirectory(templates); Directory.CreateDirectory(native);
         Directory.CreateDirectory(thirdParty); Directory.CreateDirectory(coreWindow);
@@ -514,12 +514,12 @@ public class PlatformProjectTests
             File.WriteAllText(Path.Combine(templates, name), "<Project />");
         foreach (var name in new[] { "CppWeavingTools", "CSharpCodeTools" })
         {
-            var dir = Path.Combine(mDir, "Module", name); Directory.CreateDirectory(dir);
+            var dir = Path.Combine(mDir, "App", "CodeTools", name); Directory.CreateDirectory(dir);
             var project = Path.Combine(dir, name + ".csproj");
             File.WriteAllText(project, """
                 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
                   <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
-                  <OutputPath>../../binaries/Tools/net8.0/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+                  <OutputPath>../../../binaries/Tools/net8.0/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
                 </PropertyGroup></Project>
                 """);
             File.WriteAllText(Path.Combine(dir, "Program.cs"), name == "CppWeavingTools" ? "var output = System.Array.Find(System.Environment.GetCommandLineArgs(), x => x.StartsWith(\"CppOut=\"))!.Substring(7); System.IO.Directory.CreateDirectory(output); System.IO.File.AppendAllText(\"calls.txt\", \"generation\\n\"); System.IO.File.WriteAllText(System.IO.Path.Combine(output, \"PODStructDefine.h\"), \"#pragma once\\n\"); System.IO.File.WriteAllText(System.IO.Path.Combine(output, \"CodeGen.vcxitems\"), \"<Project />\"); System.IO.File.WriteAllText(System.IO.Path.Combine(output, \"CodeGenCSharp.projitems\"), \"<Project />\");" : "System.Console.WriteLine(\"managed generation \" + string.Join(\" \", System.Environment.GetCommandLineArgs()));");
@@ -529,8 +529,8 @@ public class PlatformProjectTests
         var toolOutput = Path.Combine(mDir, "binaries/Tools/net8.0");
         foreach (var name in new[] { "ClangSharp.dll", "ClangSharp.Interop.dll", "libclang.dll", "libClangSharp.dll" })
             File.WriteAllText(Path.Combine(toolOutput, name), "runtime");
-        inputs["Tool"] = Path.Combine(mDir, "Module/CppWeavingTools/Program.cs");
-        inputs["CSharpTool"] = Path.Combine(mDir, "Module/CSharpCodeTools/Program.cs");
+        inputs["Tool"] = Path.Combine(mDir, "App/CodeTools/CppWeavingTools/Program.cs");
+        inputs["CSharpTool"] = Path.Combine(mDir, "App/CodeTools/CSharpCodeTools/Program.cs");
         var probe = Path.Combine(mDir, "Probe.proj");
         new XDocument(new XElement("Project", new XElement("Import", new XAttribute("Project", Path.Combine(Root(), "BuildScript/msbuild/TitanCodeGen.targets"))))).Save(probe);
         // codegen 的 Configuration 由 jscfg 的 NativeDll 决定（TitanNativeDll.props 用真实仓库根解析）；

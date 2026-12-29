@@ -3,7 +3,7 @@
 #   - 优先使用 PATH 上满足 global.json 主版本 SDK + osx-arm64 RID 的 dotnet；
 #   - 否则使用仓库内 3rd/tools/dotnet-sdk（setup 会自动安装）；
 #   - 都没有时自动安装，并只在本次进程注入 DOTNET_ROOT/PATH。
-# 用法与 dotnet 完全一致：Core.Mac/dotnet.sh build Module/Engine.Mac/Engine.Mac.csproj ...
+# 用法与 dotnet 完全一致：Core.Mac/dotnet.sh build App/Platform/Engine.Mac/Engine.Mac.csproj ...
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

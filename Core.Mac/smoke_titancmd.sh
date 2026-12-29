@@ -26,7 +26,7 @@ fi
 # Program.cs 在 engine.jscfg 缺失时直接写文件，目录不存在会抛异常
 mkdir -p "$ROOT/cache/config"
 
-for f in "$ROOT/binaries/net10.0/TitanCMD.dll" "$ROOT/binaries/debug/Core.Mac.dylib" "$CFG" \
+for f in "$ROOT/binaries/net11.0/TitanCMD.dll" "$ROOT/binaries/debug/Core.Mac.dylib" "$CFG" \
          "$ROOT/binaries/Plugins/DataCopyer.plugin" "$ROOT/binaries/Plugins/DataCopyer/DataCopyer.All.dll"; do
   if [ ! -f "$f" ]; then
     echo "[TitanSmoke] FAIL missing $f"
@@ -37,7 +37,7 @@ done
 cd "$ROOT/binaries"
 # macOS 没有 coreutils timeout，用 perl alarm；超时退出码 142（128+SIGALRM）
 perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-  dotnet net10.0/TitanCMD.dll ExeCmd=MakeSln "CookCfg=$CFG" NativeDLL=debug >"$LOG" 2>&1
+  dotnet net11.0/TitanCMD.dll ExeCmd=MakeSln "CookCfg=$CFG" NativeDLL=debug >"$LOG" 2>&1
 RC=$?
 tail -n 40 "$LOG"
 

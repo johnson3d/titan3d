@@ -117,7 +117,7 @@ function Resolve-TitanNativeConfiguration {
 function Find-CMake {
     $cmake = Get-Command cmake -ErrorAction SilentlyContinue
     if ($null -eq $cmake) {
-        throw 'CMake was not found on PATH. Install CMake 3.15 or newer to build LeanCLR from source.'
+        throw 'CMake was not found on PATH. Install CMake and ensure it is on PATH.'
     }
 
     return $cmake.Source

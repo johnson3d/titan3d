@@ -12,7 +12,7 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <DefineConstants>$(DefineConstants);$(TitanPlatformDefine);$(TitanNativeCapabilityDefines);TRACE;TitanEngine_AutoGen_RPC;TitanEngine_AutoGen_Macross</DefineConstants>
     <NoWarn>1701;1702;1998;8632</NoWarn>
-    <DebugType>full</DebugType>
+    <DebugType>portable</DebugType>
     <Optimize Condition="'$(Configuration)' == 'Debug'">False</Optimize>
     <Optimize Condition="'$(Configuration)' == 'Release'">True</Optimize>
     <SkipPostSharp Condition="'$(Configuration)' == 'Debug'">True</SkipPostSharp>
@@ -108,9 +108,8 @@
     <PackageReference Include="ppy.SDL3-CS" />
     <PackageReference Include="RIPEMD160" />
     <PackageReference Include="System.CodeDom" />
-    <ProjectReference Include="$(TitanManagedRoot)Module/CompilingGenerator/CompilingGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="$(TitanManagedRoot)Module/LeanClrGenerator/LeanClrGenerator.csproj" />
-    <ProjectReference Include="$(TitanManagedRoot)Module/TtEngineLints/TtEngineLints.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$(TitanManagedRoot)App/CodeTools/CompilingGenerator/CompilingGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$(TitanManagedRoot)App/CodeTools/TtEngineLints/TtEngineLints.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="TitanValidateManagedProject" BeforeTargets="TitanValidatePlatform;BeforeBuild">
     <Error Condition="'$(TitanPlatform)' != '$(TitanEnginePlatform)'" Text="$(MSBuildProjectName) requires TitanPlatform=$(TitanEnginePlatform); got $(TitanPlatform)." />
@@ -144,7 +143,7 @@
     把 NuGet 生成的 obj\<工程>.nuget.g.props/.targets 从 $(MSBuildAllProjects) 里剔掉。
     起因：VS(CPS) 的隐式还原会把 project.assets.json 写成“一个包都没有”的退化形态（实测 15:01 的 dgspec 里
     Engine.Window 的 frameworks 节点连 dependencies/centralPackageVersions 都没有，而同一次还原里被引用的
-    LeanClrGenerator 却是完整的），于是 TitanPackageAssetsGuard 每次构建都要重新还原一次把 assets 修好；还原同时
+    生成器工程 却是完整的），于是 TitanPackageAssetsGuard 每次构建都要重新还原一次把 assets 修好；还原同时
     重写 nuget.g.props/.targets，而它们属于 CoreCompile 的输入（$(MSBuildAllProjects)），时间戳一变就让整个
     1321 个 .cs 重编一遍（实测 23 秒，占无改动构建总耗时的 70%）。
     为什么放在 target 里、并绕一道 item：g.targets 由 SDK targets 晚于工.props 导入后才出现在清单里，props
@@ -165,4 +164,5 @@
 
   <!-- 校验 PackageReference 与 project.assets.json 是否一致，不一致时用 MSBuild 还原路径自愈。
        守卫本体已统一由 TitanFramework.props 引入（本工程必经该入口），这里不再重复 Import。 -->
+  <Import Project="TitanHotfix.targets" Condition="Exists('$(MSBuildThisFileDirectory)TitanHotfix.targets')" />
 </Project>

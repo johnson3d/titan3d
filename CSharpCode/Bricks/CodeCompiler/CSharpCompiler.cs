@@ -36,17 +36,6 @@ namespace EngineNS.CodeCompiler
             }
         }
 
-        /// <summary>
-        /// 额外挂到 GeneratorDriver 的增量生成器（如 TtMacrossMirrorGenerator）。
-        /// 调用方需在 CompilerCSharpWithArguments 前设置、调用后清除。
-        /// </summary>
-        public static IIncrementalGenerator[] ExtraGenerators { get; set; }
-
-        /// <summary>
-        /// 上次编译中所有生成器产出的源码，键为 HintName。可用于提取镜像桩源码和基线清单。
-        /// </summary>
-        public static IReadOnlyDictionary<string, string> LastGeneratedSources { get; private set; }
-
         public class CustomAnalyzerConfigOptionsProvider : AnalyzerConfigOptionsProvider
         {
             private readonly AnalyzerConfigOptions mGlobalOptions;
@@ -116,20 +105,11 @@ namespace EngineNS.CodeCompiler
                 var name = IO.TtFileManager.GetPureName(outputFile);
                 var compilation = CSharpCompilation.Create(name, syntaxTrees, metaRefs, option);
                 var generator = new CompilingGenerator.BindingCodeIncrementalGenerator();
-                var generators = new List<IIncrementalGenerator> { generator };
-                if (ExtraGenerators != null)
-                {
-                    foreach (var extra in ExtraGenerators)
-                        generators.Add(extra);
-                }
-                GeneratorDriver generatorDriver = CSharpGeneratorDriver.Create(generators.ToArray());
+                GeneratorDriver generatorDriver = CSharpGeneratorDriver.Create(generator);
                 //generatorDriver.WithUpdatedAnalyzerConfigOptions(optionsProvider)
                 //               .RunGeneratorsAndUpdateCompilation(compilation, out var updateCompilation, out var diagnostics);
                 generatorDriver = generatorDriver.RunGeneratorsAndUpdateCompilation(compilation, out var updateCompilation, out var diagnostics);
                 var genResult = generatorDriver.GetRunResult();
-                // 捕获所有生成器产出的源码——镜像编译与基线提取需要它
-                LastGeneratedSources = genResult.Results.SelectMany(r => r.GeneratedSources)
-                    .ToDictionary(s => s.HintName, s => s.SourceText.ToString());
                 if(genResult.Results.Length > 0)
                 {
                     var incremental = genResult.Results[0].Generator as IIncrementalGenerator;
@@ -165,7 +145,8 @@ namespace EngineNS.CodeCompiler
                 using (var pdbStream = new MemoryStream())
                 {
                     var emitOptions = new EmitOptions(false);
-                    if (option.OptimizationLevel == OptimizationLevel.Debug)
+                    bool emitSymbols = option.OptimizationLevel == OptimizationLevel.Debug || !string.IsNullOrEmpty(pdbFile);
+                    if (emitSymbols)
                     {
                         if (string.IsNullOrEmpty(pdbFile))
                             pdbFile = System.IO.Path.ChangeExtension(outputFile, "tpdb");
@@ -180,7 +161,7 @@ namespace EngineNS.CodeCompiler
                         {
                             fs.Write(outStream.ToArray());
                         }
-                        if (option.OptimizationLevel == OptimizationLevel.Debug)
+                        if (emitSymbols)
                         {
                             try
                             {

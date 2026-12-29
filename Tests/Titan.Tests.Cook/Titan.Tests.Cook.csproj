@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(_TitanTargetFramework)</TargetFramework>
     <OutputType>Exe</OutputType>
     <AssemblyName>Titan.Tests.Cook</AssemblyName>
     <RootNamespace>Titan.Tests.Cook</RootNamespace>
@@ -21,7 +21,7 @@
 
   <ItemGroup>
     <Reference Include="Engine.Window">
-      <HintPath>..\..\binaries\net10.0\Engine.Window.dll</HintPath>
+      <HintPath>..\..\binaries\$(_TitanTargetFramework)\Engine.Window.dll</HintPath>
     </Reference>
   </ItemGroup>
 

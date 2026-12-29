@@ -4,7 +4,7 @@ using Titan.Build;
 namespace Titan.Tests.CppWeaving;
 
 /// <summary>
-/// Module/TitanProjectEval 是仓库里唯一一份 vcxproj/vcxitems 求值实现。
+/// App/CodeTools/TitanProjectEval 是仓库里唯一一份 vcxproj/vcxitems 求值实现。
 /// 原先散落在 CMake 脚本测试里的求值语义（源清单、排除项、元数据、配置门禁）全部搬到这里，
 /// 用同一份实现验证；入库生成物与求值结果的一致性也在这里做端到端核对。
 /// </summary>
@@ -42,7 +42,7 @@ public class ProjectEvaluatorTests
         ModulesRel = modulesFile,
         Configuration = configuration,
         PlatformName = "ARM64",
-        ImplInputs = { "Module/TitanProjectEval" },
+        ImplInputs = { "App/CodeTools/TitanProjectEval" },
     };
 
     static ProjectEvaluation Mac(string root, string configuration)
@@ -71,7 +71,7 @@ public class ProjectEvaluatorTests
         var eval = Mac(root, "Debug");
 
         Assert.That(eval.Sources, Does.Contain("NativeCode/Base/io/vfxfile.cpp"));
-        Assert.That(eval.Sources, Does.Contain("NativeCode/Bricks/LeanCLR/LeanClrRuntime.cpp"));
+        Assert.That(eval.Sources, Does.Contain("NativeCode/Base/debug/vfxmemory.cpp"));
         // ExcludedFromBuild 的变体不能进清单
         Assert.That(eval.Sources, Has.None.EndsWith("vfxfile_Android.cpp").And.None.EndsWith("vfxfile_IOS.cpp"));
         // 平台工程自身的编译单元由平台 CMakeLists 显式加入，清单里不能再出现一份
@@ -79,7 +79,7 @@ public class ProjectEvaluatorTests
         foreach (var source in eval.Sources)
             Assert.That(File.Exists(Path.Combine(root, source)), Is.True, "清单里的源文件不存在: " + source);
 
-        string[] leaks = { "LEANCLR_GC_DEBUG", "@SEMI@", "PreprocessorDefinitions", "ExcludedFromBuild" };
+        string[] leaks = { "@SEMI@", "PreprocessorDefinitions", "ExcludedFromBuild" };
         Assert.That(eval.Sources.Where(s => leaks.Any(s.Contains)), Is.Empty, "元数据泄漏进源清单");
     }
 
@@ -93,7 +93,14 @@ public class ProjectEvaluatorTests
         Assert.That(eval.Modules, Has.Some.EndsWith("NativeCode/NextRHI/NullDevice/NullDevice.vcxitems"));
         Assert.That(eval.Modules, Has.Some.EndsWith("3rd/native/zstd/zstd.vcxitems"));
         Assert.That(eval.Modules, Has.None.Contains("codegen"), "生成胶水不是声明输入");
-        Assert.That(eval.Modules.Count, Is.GreaterThanOrEqualTo(40));
+        // 逐项核对平台声明，防止漏掉导入或把生成胶水算作模块。
+        var project = System.Xml.Linq.XDocument.Load(Path.Combine(root, "Core.Mac", "Core.Mac.vcxproj"));
+        var imports = project.Descendants().Where(e => e.Name.LocalName == "Import" && (string?)e.Attribute("Label") == "Shared")
+            .Select(e => e.Attribute("Project")!.Value.Replace('\\', '/'))
+            .Where(p => !p.StartsWith("../codegen/", StringComparison.OrdinalIgnoreCase))
+            .Select(p => VcxReader.Relative(root, Path.GetFullPath(Path.Combine(root, "Core.Mac", p)))).ToList();
+        Assert.That(imports.Count, Is.GreaterThanOrEqualTo(39));
+        Assert.That(eval.Modules, Is.EquivalentTo(imports));
         // 模块宏由模块清单派生，别名只在这一处展开
         Assert.That(eval.ModuleDefines, Does.Contain("HasModule_Mac").And.Contain("HasModule_Base")
             .And.Contain("HasModule_VirtualDevice").And.Contain("HasModule_RHI"));
@@ -323,7 +330,7 @@ public class ProjectEvaluatorTests
 
         // 输入清单里必须包含求值器实现，否则改求值器不会让入库清单过期
         var eval = Mac(root, "Debug");
-        Assert.That(eval.Inputs, Has.Some.StartsWith("Module/TitanProjectEval/"));
+        Assert.That(eval.Inputs, Has.Some.StartsWith("App/CodeTools/TitanProjectEval/"));
         Assert.That(eval.Inputs, Does.Contain("Core.Mac/Core.Mac.vcxproj"));
         Assert.That(eval.InputHashes, Has.Count.EqualTo(eval.Inputs.Count));
         Assert.That(eval.InputHashes.All(h => h.EndsWith("=") || h.Contains('=')), Is.True, "逐输入哈希格式必须是 路径=哈希");

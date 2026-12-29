@@ -40,7 +40,7 @@ public class ToolLifecycleTests
             File.WriteAllText(config, "Include=NotAnInputDirectory\nExclude=\nTarget=codegen/Rpc/Engine\nMacross_Target=codegen/Macross/Engine\nProperty_Target=codegen/Property/Engine\n");
             foreach (var platform in new[] { "Window", "Mac" })
             {
-                var engine = Path.Combine(directory, "Module", "Engine." + platform);
+                var engine = Path.Combine(directory, "App", "Platform", "Engine." + platform);
                 Directory.CreateDirectory(engine);
                 File.WriteAllText(Path.Combine(engine, "Engine." + platform + ".csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><DefineConstants>$(DefineConstants);" + (platform == "Mac" ? "PMac" : "PWindow") + "</DefineConstants></PropertyGroup></Project>");
                 File.WriteAllText(Path.Combine(engine, "Item.cs"), "namespace EngineNS.Test; public partial class Item {\n#if PMac\n[Meta] public void Mac() {}\n#else\n[Meta] public void Windows() {}\n#endif\n}");
@@ -78,7 +78,7 @@ public class ToolLifecycleTests
             Assert.That(File.Exists(owned), Is.True);
             var untouched = Path.Combine(engineOutput, "User.cs");
             File.WriteAllText(untouched, "// 非工具拥有的文件");
-            var source = Path.Combine(directory, "Module", "Engine.Mac", "Item.cs");
+            var source = Path.Combine(directory, "App", "Platform", "Engine.Mac", "Item.cs");
             var original = File.ReadAllText(source);
             File.WriteAllText(source, original.Replace("[Meta]", ""));
             var removed = Generate("Mac");
@@ -427,7 +427,9 @@ public class ToolLifecycleTests
             function Get-RepoRoot { Split-Path (Split-Path $PSScriptRoot -Parent) -Parent }
             function Find-DotNet { 'dotnet' }
             function Find-NuGet { 'nuget' }
-            function Find-Vs2022MsBuild { 'msbuild' }
+            function Find-VsMsBuild { 'msbuild' }
+            function Resolve-TitanNativeConfiguration { param($Override) @{ NativeDll='debug'; Configuration='Debug'; Origin='fixture' } }
+            function Repair-CorruptSymbols { param($Project, $Configuration) }
             function Import-VsDevEnvironment { param($Path) }
             function Test-RepoFile { param($Project) Join-Path (Get-RepoRoot) $Project }
             function Get-TitanTargetFramework { 'TMPTFM' }
@@ -460,7 +462,7 @@ public class ToolLifecycleTests
     [Platform("Win")]
     [TestCase(false)]
     [TestCase(true)]
-    public void WindowsBuild_GeneratesEachConfigurationBeforeItsManagedBuild(bool codeGenOnly)
+    public void WindowsBuild_GeneratesOnceForNativeConfigurationBeforeManagedBuilds(bool codeGenOnly)
     {
         var directory = Path.Combine(Path.GetTempPath(), "Titan Build Sequence " + Guid.NewGuid().ToString("N"));
         try
@@ -473,23 +475,25 @@ public class ToolLifecycleTests
             var csBuild = Array.FindIndex(events, e => e.Args.Contains("build") && e.Args.Any(a => a.EndsWith("CSharpCodeTools.csproj")));
             Assert.That(cppBuild, Is.GreaterThanOrEqualTo(0), "缺少 CppWeavingTools 自举事件");
             Assert.That(csBuild, Is.GreaterThanOrEqualTo(0), "缺少 CSharpCodeTools 自举事件");
-            var previousEngine = -1;
+            var cpp = Array.FindIndex(events, e => e.File.EndsWith("CppWeavingTools.exe") && e.Args.Contains("Configuration=Debug"));
+            var cs = Array.FindIndex(events, e => e.File.EndsWith("CSharpCodeTools.exe") && e.Args.Contains("Configuration=Debug"));
+            Assert.That(cpp, Is.GreaterThan(Math.Max(cppBuild, csBuild)), "两种轻量工具必须先自举，并传递配置");
+            Assert.That(cs, Is.GreaterThan(cpp));
+            Assert.That(events[cpp].Args, Does.Contain("Platform=Windows").And.Contain("TitanRoot=" + directory));
+            Assert.That(events[cpp].Args, Does.Contain("CppOut=" + Path.Combine(directory, "codegen", "Windows", "NativeBinder")));
+            Assert.That(events[cs].Args, Does.Contain("Platform=Windows").And.Contain("TitanRoot=" + directory));
+            Assert.That(events[cs].Args, Does.Contain("csproj=" + Path.Combine(directory, "App", "Platform", "Engine.Window", "Engine.Window.csproj")));
+            Assert.That(events.Count(e => e.File.EndsWith("CppWeavingTools.exe")), Is.EqualTo(1));
+            Assert.That(events.Count(e => e.File.EndsWith("CSharpCodeTools.exe")), Is.EqualTo(1));
+            var previousEngine = cs;
             foreach (var config in new[] { "Debug", "Release" })
             {
-                var cpp = Array.FindIndex(events, e => e.File.EndsWith("CppWeavingTools.exe") && e.Args.Contains("Configuration=" + config));
-                var cs = Array.FindIndex(events, e => e.File.EndsWith("CSharpCodeTools.exe") && e.Args.Contains("Configuration=" + config));
-                Assert.That(cpp, Is.GreaterThan(Math.Max(cppBuild, csBuild)), "两种轻量工具必须先自举，并传递配置");
-                Assert.That(cs, Is.GreaterThan(cpp));
-                Assert.That(events[cpp].Args, Does.Contain("Platform=Windows").And.Contain("TitanRoot=" + directory));
-                Assert.That(events[cpp].Args, Does.Contain("CppOut=" + Path.Combine(directory, "codegen", "Windows", "NativeBinder")));
-                Assert.That(events[cs].Args, Does.Contain("Platform=Windows").And.Contain("TitanRoot=" + directory));
-                Assert.That(events[cs].Args, Does.Contain("csproj=" + Path.Combine(directory, "Module", "Engine.Window", "Engine.Window.csproj")));
                 var engine = Array.FindIndex(events, e => e.Args.Contains("build") && e.Args.Contains(config) && e.Args.Any(a => a.EndsWith("Engine.Window.csproj")));
                 if (codeGenOnly) Assert.That(engine, Is.EqualTo(-1));
                 else
                 {
-                    Assert.That(engine, Is.GreaterThan(cs));
-                    Assert.That(cpp, Is.GreaterThan(previousEngine), "不能先发布另一配置的输出再编译当前引擎");
+                    Assert.That(engine, Is.GreaterThan(previousEngine));
+                    Assert.That(events[engine].Args, Does.Contain("/p:TitanNativeDll=debug"));
                     Assert.That(events[engine].Args, Does.Contain("/p:SkipTitanCodeGen=true"));
                     previousEngine = engine;
                 }
@@ -522,8 +526,8 @@ public class ToolLifecycleTests
                 var stage = Array.FindIndex(events, e => e.Args.Contains("-t:TitanRunDataCopyerStage") && e.Args.Contains("-p:Configuration=" + config));
                 Assert.That(alpha, Is.GreaterThan(previous));
                 Assert.That(stage, Is.GreaterThan(alpha), "反射阶段需要已构建的兼容插件");
-                Assert.That(events[stage].Args, Has.Some.EndsWith(Path.Combine("Module", "Engine.Window", "Engine.Window.csproj")));
-                Assert.That(events[stage].Args, Does.Contain("/p:TitanPlatform=Windows"));
+                Assert.That(events[stage].Args, Has.Some.EndsWith(Path.Combine("App", "Platform", "Engine.Window", "Engine.Window.csproj")));
+                Assert.That(events[stage].Args, Does.Contain("/p:TitanPlatform=Windows").And.Contain("-p:TitanNativeDll=debug"));
                 previous = stage;
             }
         }
@@ -534,11 +538,11 @@ public class ToolLifecycleTests
     public void SourceTool_BuildsWithoutEngineSharedSourcesBinderOrNative()
     {
         var directory = Path.Combine(Path.GetTempPath(), "Titan Tool Bootstrap " + Guid.NewGuid().ToString("N"));
-        var projectDirectory = Path.Combine(directory, "Module", "CSharpCodeTools");
+        var projectDirectory = Path.Combine(directory, "App", "CodeTools", "CSharpCodeTools");
         Directory.CreateDirectory(projectDirectory);
         try
         {
-            var sourceDirectory = Path.Combine(ManagedProjectTests.Root(), "Module", "CSharpCodeTools");
+            var sourceDirectory = Path.Combine(ManagedProjectTests.Root(), "App", "CodeTools", "CSharpCodeTools");
             foreach (var source in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
             {
                 var relative = Path.GetRelativePath(sourceDirectory, source);
@@ -559,7 +563,7 @@ public class ToolLifecycleTests
             Directory.CreateDirectory(Path.Combine(directory, "BuildScript", "common"));
             File.Copy(Path.Combine(ManagedProjectTests.Root(), "BuildScript", "common", "dependencies.json"), Path.Combine(directory, "BuildScript", "common", "dependencies.json"));
             File.WriteAllText(Path.Combine(directory, "Directory.Build.props"), "<Project>\n  <Import Project=\"$(MSBuildThisFileDirectory)BuildScript\\msbuild\\TitanFramework.props\" />\n</Project>");
-            var result = Run(directory, "build", Path.Combine(projectDirectory, "CSharpCodeTools.csproj"), "--nologo", "-v:quiet", "-p:TitanPlatform=Windows", "-p:NuGetAudit=false");
+            var result = Run(directory, "build", Path.Combine(projectDirectory, "CSharpCodeTools.csproj"), "--nologo", "-v:quiet", "-p:TitanPlatform=Windows", "-p:NuGetAudit=false", "-p:TitanToolDeployDir=" + Path.Combine(directory, "binaries", "Tools"));
             Assert.That(result.Code, Is.Zero, result.Log);
             var dll = Path.Combine(directory, "binaries", "Tools", ManagedProjectTests.ExpectedTfm(), "CSharpCodeTools.dll");
             Assert.That(File.Exists(dll), Is.True, "源码工具必须能从无引擎和无生成物的 checkout 自举");

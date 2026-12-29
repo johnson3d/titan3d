@@ -37,7 +37,7 @@ function(run_refresh rc_var log_var)
   set(${log_var} "${_out}${_err}" PARENT_SCOPE)
 endfunction()
 
-# 求值器（vcxproj/vcxitems → 源/宏/include）的语义由 Module/TitanProjectEval 承担，
+# 求值器（vcxproj/vcxitems → 源/宏/include）的语义由 App/CodeTools/TitanProjectEval 承担，
 # 对应测试在 Tests/Titan.Tests.CppWeaving/ProjectEvaluatorTests.cs；这里只测 CMake 侧契约。
 function(test_sha256_ignores_cr)
   file(WRITE "${TEST_TMP}/lf.txt" "a\nb\n")
@@ -344,7 +344,7 @@ function(test_android_vulkan_stub_level)
   message(STATUS "[titan-cmake-tests] PASS test_android_vulkan_stub_level")
 endfunction()
 
-# 托管 Engine.Android 无条件接入 NxPhysics/DestinyPX 与 LeanCLR；原生工程不导入对应 vcxitems 时
+# 托管 Engine.Android 无条件接入 NxPhysics/DestinyPX；原生工程不导入对应 vcxitems 时
 # 胶水里没有这些绑定，Engine.Android 会以 CS0246/CS0234 失败。
 # 模块清单读求值器产物 TITAN_SOURCES_INPUTS，不再对 vcxproj 另做一遍文本匹配。
 function(test_android_native_binding_modules)
@@ -354,9 +354,7 @@ function(test_android_native_binding_modules)
   endif()
   file(READ "${sources}" proj)
   foreach(_module "NativeCode/Bricks/DestinyPX/NxMath/NxMath.vcxitems"
-                  "NativeCode/Bricks/DestinyPX/NxPhysics/NxPhysics.vcxitems"
-                  "NativeCode/Bricks/LeanCLR/LeanCLR.vcxitems"
-                  "3rd/native/LeanCLR/LeanCLR.vcxitems")
+                  "NativeCode/Bricks/DestinyPX/NxPhysics/NxPhysics.vcxitems")
     string(FIND "${proj}" "${_module}" _at)
     if(_at EQUAL -1)
       message(FATAL_ERROR "test_android_native_binding_modules: Core.Android 源清单缺少 ${_module}（cmake -P Core.Android/RefreshSources.cmake）")
@@ -467,7 +465,7 @@ endfunction()
 function(test_managed_source_generation_args)
   set(TITAN_CONFIGURATION Release)
   titan_codegen_source_args(args "/r with spaces")
-  foreach(want "TitanRoot=/r with spaces" "Platform=Mac" "Configuration=Release" "csproj=/r with spaces/Module/Engine.Mac/Engine.Mac.csproj" "mode=Rpc+AutoSync+Macross")
+  foreach(want "TitanRoot=/r with spaces" "Platform=Mac" "Configuration=Release" "csproj=/r with spaces/App/Platform/Engine.Mac/Engine.Mac.csproj" "mode=Rpc+AutoSync+Macross")
     if(NOT want IN_LIST args)
       message(FATAL_ERROR "test_managed_source_generation_args: missing ${want}: ${args}")
     endif()
@@ -548,11 +546,11 @@ function(test_codegen_inputs_fingerprint)
   string(JOIN "|" joined ${inputs})
   if(count LESS 100 OR NOT fingerprint MATCHES "^[0-9a-f]+$"
      OR NOT joined MATCHES "NativeCode.Base.BaseHead\\.h"
-     OR NOT joined MATCHES "Module.CppWeavingTools.PlatformProject\\.cs"
+     OR NOT joined MATCHES "App/CodeTools/CppWeavingTools/PlatformProject\\.cs"
      OR NOT joined MATCHES "BuildScript.msbuild.TitanPlatform\\.props"
      OR NOT joined MATCHES "Core.Mac.generated.TitanMacCapabilities\\.props"
      OR NOT joined MATCHES "Rpc_Engine\\.txt"
-     OR NOT joined MATCHES "Module.Engine.Mac.Engine.Mac\\.csproj"
+     OR NOT joined MATCHES "App/Platform/Engine\\.Mac/Engine\\.Mac\\.csproj"
      OR NOT joined MATCHES "BuildScript.msbuild.TitanManagedEngine\\.props"
      OR NOT joined MATCHES "BuildScript.msbuild.TitanSourceInputs\\.targets"
      OR NOT joined MATCHES "Plugins.*\\.csproj"
@@ -576,12 +574,12 @@ function(test_codegen_inputs_ignore_build_outputs)
   file(MAKE_DIRECTORY
     "${root}/Core.Mac/build/codegen_norm/codegen/Mac/NativeBinder"
     "${root}/Core.Mac/build-release/codegen_norm"
-    "${root}/Module/CppWeavingTools/bin"
-    "${root}/Module/CppWeavingTools/obj")
+    "${root}/App/CodeTools/CppWeavingTools/bin"
+    "${root}/App/CodeTools/CppWeavingTools/obj")
   file(WRITE "${root}/Core.Mac/build/codegen_norm/codegen/Mac/NativeBinder/PODStructDefine.h" "generated\n")
   file(WRITE "${root}/Core.Mac/build-release/codegen_norm/Generated.h" "generated\n")
-  file(WRITE "${root}/Module/CppWeavingTools/bin/Generated.cs" "generated\n")
-  file(WRITE "${root}/Module/CppWeavingTools/obj/Generated.cs" "generated\n")
+  file(WRITE "${root}/App/CodeTools/CppWeavingTools/bin/Generated.cs" "generated\n")
+  file(WRITE "${root}/App/CodeTools/CppWeavingTools/obj/Generated.cs" "generated\n")
   titan_codegen_inputs_fingerprint(after after_inputs "${root}")
   string(JOIN "|" joined ${after_inputs})
   if(NOT before STREQUAL after OR joined MATCHES "Core.Mac.build|CppWeavingTools.(bin|obj)")
@@ -595,7 +593,7 @@ function(test_codegen_inputs_ignore_build_outputs)
   endif()
   # 工程/import/插件描述/模板的增删改必须改变指纹，平台生成目录不得反馈到输入。
   foreach(input
-      Module/Engine.Mac/Engine.Mac.csproj
+      App/Platform/Engine.Mac/Engine.Mac.csproj
       BuildScript/msbuild/TitanManagedEngine.props
       BuildScript/msbuild/TitanSourceInputs.targets
       Plugins/Probe/Probe.All.csproj

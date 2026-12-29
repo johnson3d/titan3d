@@ -115,19 +115,21 @@ namespace EngineNS.UnitTest
             {
                 if (System.Diagnostics.StackFrame.OFFSET_UNKNOWN == i.GetILOffset()) 
                     break;
-                var name = i.GetMethod().Name;
-                var variables = i.GetMethod().GetMethodBody().LocalVariables;
-                foreach(var j in variables)
+                // .NET 11 的反射调用栈可能包含没有托管 IL 方法体的运行时帧。
+                var body = i.GetMethod()?.GetMethodBody();
+                if (body == null)
+                    continue;
+                foreach(var j in body.LocalVariables)
                 {
                     j.ToString();
                 }
             }
 
-            var dllName = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Execute) + $"{TtEngine.DotNetVersion}/Engine.Window.dll";
+            var dllName = typeof(UTest_XndTester).Assembly.Location;
             var option = new ReaderParameters();
             option.ReadSymbols = true;
             //option.ReadingMode = ReadingMode.Immediate;
-            var ilfixAassembly = AssemblyDefinition.ReadAssembly(dllName, option);
+            using var ilfixAassembly = AssemblyDefinition.ReadAssembly(dllName, option);
             if (ilfixAassembly == null)
                 return;
 
@@ -146,7 +148,7 @@ namespace EngineNS.UnitTest
                             }
                         }
                     }
-                    else if (j.FullName == "EngineNS.UTest.UTest_XndTester")
+                    else if (j.FullName == typeof(UTest_XndTester).FullName)
                     {
                         foreach (var k in j.Methods)
                         {

@@ -5,7 +5,6 @@ using EngineNS.GamePlay.Scene;
 using EngineNS.Graphics.Pipeline;
 using EngineNS.Macross;
 using EngineNS.Thread.Async;
-using Microsoft.Build.Framework;
 using Standart.Hash.xxHash;
 using System;
 using System.Collections.Generic;

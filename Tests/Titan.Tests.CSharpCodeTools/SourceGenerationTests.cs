@@ -153,18 +153,6 @@ public class SourceGenerationTests
         finally { Directory.Delete(root, true); }
     }
 
-    [Test]
-    public void LeanClrStub_DoesNotConsumeRegularPluginGeneratedSources()
-    {
-        var result = ManagedProjectTests.Run("msbuild", Path.Combine(ManagedProjectTests.Root(), "Plugins/Game/Survivor/Survivor.LeanClrStub/Survivor.LeanClrStub.csproj"), "-nologo", "-t:TitanGenerateGlueCode,TitanConsumeManagedGeneratedInputs", "-p:_CSharpCodeToolsDll=does-not-exist.dll", "-getItem:Compile");
-        Assert.That(result.Code, Is.Zero, result.Log);
-        using var json = System.Text.Json.JsonDocument.Parse(result.Log);
-        var files = json.RootElement.GetProperty("Items").GetProperty("Compile").EnumerateArray().Select(i => i.GetProperty("FullPath").GetString()!).ToArray();
-        Assert.That(files, Has.None.Contains("codegen"));
-        var template = File.ReadAllText(Path.Combine(ManagedProjectTests.Root(), "BuildScript", "scaffold", "New-LeanClrStub.ps1"));
-        Assert.That(template, Does.Contain("<TitanConsumeSourceOutputs>false</TitanConsumeSourceOutputs>"), "新桩模板必须遵守相同的消费隔离");
-    }
-
     private static string[] MigrateFiles(string[] paths, bool apply)
     {
         var method = typeof(global::CSharpCodeTools.LegacyGeneratedBlocks).GetMethod("MigrateFiles");
@@ -245,7 +233,7 @@ public class SourceGenerationTests
         {
             File.WriteAllText(source, block);
             File.WriteAllText(plugin, block);
-            var ignored = new[] { "Plugins/Portable/bin/Invalid.cs", "Plugins/Portable/obj/Invalid.cs", "Plugins/Portable/build-debug/Invalid.cs", "codegen/Windows/Invalid.cs", "Module/Unrelated.cs" };
+            var ignored = new[] { "Plugins/Portable/bin/Invalid.cs", "Plugins/Portable/obj/Invalid.cs", "Plugins/Portable/build-debug/Invalid.cs", "codegen/Windows/Invalid.cs", "App/Unrelated.cs" };
             foreach (var name in ignored)
             {
                 var file = Path.Combine(root, name);

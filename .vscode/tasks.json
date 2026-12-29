@@ -81,7 +81,7 @@
       "command": "${workspaceFolder}/Core.Mac/dotnet.sh",
       "args": [
         "build",
-        "Module/Engine.Mac/Engine.Mac.csproj",
+        "App/Platform/Engine.Mac/Engine.Mac.csproj",
         "-c",
         "Debug",
         "-p:TitanPlatform=Mac",
@@ -99,7 +99,7 @@
       "command": "${workspaceFolder}/Core.Mac/dotnet.sh",
       "args": [
         "build",
-        "Module/TitanCMD/TitanCMD.csproj",
+        "App/TitanCMD/TitanCMD.csproj",
         "-c",
         "Debug",
         "-p:TitanPlatform=Mac",
@@ -117,7 +117,7 @@
       "command": "${workspaceFolder}/Core.Mac/dotnet.sh",
       "args": [
         "msbuild",
-        "Module/Engine.Mac/Engine.Mac.csproj",
+        "App/Platform/Engine.Mac/Engine.Mac.csproj",
         "-nologo",
         "-t:TitanRunDataCopyerStage",
         "-p:Configuration=Debug",
@@ -151,7 +151,7 @@
       "command": "${workspaceFolder}/Core.Mac/dotnet.sh",
       "args": [
         "build",
-        "Module/MainEditor/MainEditor.csproj",
+        "App/MainEditor/MainEditor.csproj",
         "-c",
         "Debug",
         "-p:SkipTitanCodeGen=true"
@@ -173,13 +173,12 @@
     {
       "label": "Titan: Run MainEditor (no debug, for attach)",
       "type": "shell",
-      "command": "${workspaceFolder}/binaries/net10.0/MainEditor",
+      "command": "${workspaceFolder}/binaries/net11.0/MainEditor",
       "args": [
-        "NativeDLL=debug",
         "config=${workspaceFolder}/content/config/engineconfig_mac_vk.jscfg"
       ],
       "options": {
-        "cwd": "${workspaceFolder}/binaries/net10.0"
+        "cwd": "${workspaceFolder}/binaries/net11.0"
       },
       "problemMatcher": []
     },
@@ -197,10 +196,9 @@
       "type": "shell",
       "command": "${workspaceFolder}/Core.Mac/dotnet.sh",
       "args": [
-        "net10.0/TitanCMD.dll",
+        "net11.0/TitanCMD.dll",
         "ExeCmd=MakeSln",
-        "CookCfg=${workspaceFolder}/content/config/engineconfig_mac_cmd.jscfg",
-        "NativeDLL=debug"
+        "CookCfg=${workspaceFolder}/content/config/engineconfig_mac_cmd.jscfg"
       ],
       "options": {
         "cwd": "${workspaceFolder}/binaries"

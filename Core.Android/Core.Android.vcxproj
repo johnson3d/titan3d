@@ -42,9 +42,6 @@
     <Import Project="..\NativeCode\Bricks\Animation\Animation.vcxitems" Label="Shared" />
     <Import Project="..\3rd\native\Image.Shared\Image.Shared.vcxitems" Label="Shared" />
     <Import Project="..\NativeCode\Bricks\ImageDecoder\ImageDecoder.vcxitems" Label="Shared" />
-    <!-- LeanCLR 运行期显式支持 Android（build_config.h: LEANCLR_PLATFORM_ANDROID），与 Mac 一样由 CMake add_subdirectory 编成静态 PIC 库。 -->
-    <Import Project="..\NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems" Label="Shared" />
-    <Import Project="..\3rd\native\LeanCLR\LeanCLR.vcxitems" Label="Shared" />
     <Import Project="..\codegen\Android\NativeBinder\CodeGen.vcxitems" Label="Shared"
             Condition="Exists('..\codegen\Android\NativeBinder\CodeGen.vcxitems')" />
     <Import Project="..\NativeCode\Platform\Android\Android.vcxitems" Label="Shared" />

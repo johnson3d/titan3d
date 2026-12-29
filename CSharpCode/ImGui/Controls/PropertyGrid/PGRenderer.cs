@@ -86,6 +86,11 @@ namespace EngineNS.EGui.Controls.PropertyGrid
             IndentDec?.Dispose();
             IndentDec = null;
             mDropShadowDec?.Dispose();
+            ClearTargetCache();
+        }
+
+        internal void ClearTargetCache()
+        {
             foreach(var tag in mDrawTargetDic.Values)
             {
                 foreach(var proDesc in tag.Values)
@@ -607,7 +612,7 @@ namespace EngineNS.EGui.Controls.PropertyGrid
                                 continue;
 
                             var showType = propDesc.GetPropertyType(target);
-                            var showTypeDesc = Rtti.TtTypeDesc.TypeOf(showType);
+                            var showTypeDesc = Rtti.TtTypeDesc.TypeOf(showType) ?? propDesc.PropertyType;
                             var isReadonly = propDesc.GetIsReadonly(target);
                             var flags = ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_OpenOnArrow;
                             if (IsLeafTreeNode(propDesc, propertyValue, showTypeDesc))

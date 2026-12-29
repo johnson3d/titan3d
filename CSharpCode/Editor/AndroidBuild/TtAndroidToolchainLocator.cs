@@ -85,6 +85,11 @@ namespace EngineNS.Editor.AndroidBuild
             {
                 return null;
             }
+            return SelectHighestSdk(band, output);
+        }
+
+        internal static string? SelectHighestSdk(string band, string output)
+        {
             Version? best = null;
             string? bestText = null;
             var prefix = band + ".";

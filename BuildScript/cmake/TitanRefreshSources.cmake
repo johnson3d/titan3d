@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
 # 平台源清单的唯一入口。
-# 求值由 Module/TitanProjectEval（C#）完成——它是仓库里唯一一份 vcxproj/vcxitems 求值实现，
+# 求值由 App/CodeTools/TitanProjectEval（C#）完成——它是仓库里唯一一份 vcxproj/vcxitems 求值实现，
 # CMake 这里只负责：定位工具、传平台参数、以及配置期/CI 的廉价过期检查（不跑求值器）。
 
 # 去掉 \r 后计算 SHA256，CRLF/LF 检出结果一致
@@ -56,7 +56,7 @@ function(_titan_require_dotnet)
     find_program(_dotnet NAMES dotnet)
   endif()
   if(NOT _dotnet)
-    message(FATAL_ERROR "[titan-sources] 未找到 dotnet；源清单求值器 Module/TitanProjectEval 需要 .NET SDK")
+    message(FATAL_ERROR "[titan-sources] 未找到 dotnet；源清单求值器 App/CodeTools/TitanProjectEval 需要 .NET SDK")
   endif()
   set(TITAN_DOTNET "${_dotnet}" PARENT_SCOPE)
 endfunction()
@@ -90,7 +90,7 @@ function(titan_refresh_platform_sources)
 
   _titan_require_dotnet()
   # 求值器自身源码也是指纹输入：改求值器必然让清单过期，逼着一起提交。
-  set(_args run --project "${TITAN_ROOT}/Module/TitanProjectEval/TitanProjectEval.csproj" -c Release -v q -- refresh
+  set(_args run --project "${TITAN_ROOT}/App/CodeTools/TitanProjectEval/TitanProjectEval.csproj" -c Release -v q -- refresh
     --root "${TITAN_ROOT}"
     --project "${TITAN_PLATFORM_PROJECT}"
     --platform "${TITAN_PLATFORM}"
@@ -98,7 +98,7 @@ function(titan_refresh_platform_sources)
     --prefix "${TITAN_PLATFORM_PREFIX}"
     --modules-file "${TITAN_MODULES_FILE}"
     --sources-out "${TITAN_SOURCES_OUT}"
-    --impl-input "Module/TitanProjectEval")
+    --impl-input "App/CodeTools/TitanProjectEval")
   foreach(_re IN LISTS TITAN_${TITAN_PLATFORM_PREFIX}_EXCLUDES)
     list(APPEND _args --exclude "${_re}")
   endforeach()
@@ -106,6 +106,6 @@ function(titan_refresh_platform_sources)
     WORKING_DIRECTORY "${TITAN_ROOT}"
     RESULT_VARIABLE _rc)
   if(NOT _rc EQUAL 0)
-    message(FATAL_ERROR "[titan-sources] 求值器失败（${_rc}）：Module/TitanProjectEval refresh ${TITAN_PLATFORM}")
+    message(FATAL_ERROR "[titan-sources] 求值器失败（${_rc}）：App/CodeTools/TitanProjectEval refresh ${TITAN_PLATFORM}")
   endif()
 endfunction()

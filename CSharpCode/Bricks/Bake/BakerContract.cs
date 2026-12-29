@@ -7,7 +7,7 @@ namespace EngineNS.Bricks.Bake
 {
     /// <summary>
     /// TitanBaker（离线光追烘焙服务）契约 v3（实例新增 CastShadow/AcceptShadow 标志；阴影射线只被 CastShadow 实例遮挡）。
-    /// 该文件不依赖引擎运行时，被引擎程序集（TitanEngine）与独立 worker 工程（Module/TitanBaker）共同链接，
+    /// 该文件不依赖引擎运行时，被引擎程序集（TitanEngine）与独立 worker 工程（App/CodeTools/TitanBaker）共同链接，
     /// 两侧读写同一份二进制布局，任何布局变更必须同步提升 ContractVersion。
     ///
     /// 容器文件（*.baker）：

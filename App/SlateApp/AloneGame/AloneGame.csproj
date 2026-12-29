@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 平台选择必须先于 SDK 属性求值；引擎引用由 TitanEngineProject 按 TitanPlatform 解析。 -->
+  <Import Project="../../../BuildScript/msbuild/TitanManagedProject.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(_TitanTargetFramework)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <BaseOutputPath>..\..\..\binaries\AloneGame</BaseOutputPath>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <PublishAot>false</PublishAot>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(TitanEngineProject)" />
+  </ItemGroup>
+
+  <!-- 由 BuildGame / 插件构建产出的已织入 IL 必须进入 Crossgen2 输入。补丁 DLL 单独分发。 -->
+  <ItemGroup Condition="'$(PublishReadyToRun)' == 'true'">
+    <RuntimeHostConfigurationOption Include="Titan.PublishedGame" Value="true" />
+    <TitanGameAssembly Include="$(TtTitanRoot)binaries/$(TargetFramework)/GameProject.dll" />
+    <TitanGameAssembly Include="$(TtTitanRoot)binaries/Plugins/SourceGit/SourceGit.Window.dll" Condition="'$(TitanPlatform)' == 'Windows'" />
+    <TitanGameAssembly Include="$(TtTitanRoot)binaries/Plugins/DataCopyer/DataCopyer.All.dll" />
+    <TitanGameAssembly Include="$(TtTitanRoot)binaries/Plugins/Inventory/Inventory.All.dll" />
+    <TitanGameAssembly Include="$(TtTitanRoot)binaries/Plugins/Survivor/Survivor.All.dll" />
+    <None Include="@(TitanGameAssembly->Exists())" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <Target Name="TitanPublishGame" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishReadyToRun)' == 'true'">
+    <Error Condition="!Exists('%(TitanGameAssembly.Identity)')" Text="Build plugins and GameProject before publishing. Missing %(TitanGameAssembly.Identity)" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(TitanGameAssembly)" RelativePath="%(Filename)%(Extension)"
+                             PostprocessAssembly="true" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>

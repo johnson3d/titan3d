@@ -95,7 +95,7 @@ public class ReflectionHostTests
     [Test]
     public void HostProject_ReferencesBuiltEngineWithoutSharedSourcesOrProjectReferences()
     {
-        var project = Path.Combine(ManagedProjectTests.Root(), "Module", "CSharpReflectionTools", "CSharpReflectionTools.csproj");
+        var project = Path.Combine(ManagedProjectTests.Root(), "App", "CodeTools", "CSharpReflectionTools", "CSharpReflectionTools.csproj");
         Assert.That(File.Exists(project), Is.True, "缺少独立反射宿主工程");
         var xml = XDocument.Load(project);
         Assert.That(xml.Descendants().Where(e => e.Name.LocalName == "Import").Select(e => (string?)e.Attribute("Project") ?? ""), Has.None.Contains(".projitems"));
@@ -115,7 +115,7 @@ public class ReflectionHostTests
             var references = json.RootElement.GetProperty("Items").GetProperty("Reference").EnumerateArray().ToArray();
             Assert.That(references.Any(r => r.TryGetProperty("HintPath", out var hint) && hint.GetString() == engine), Is.True, "宿主必须以普通引用消费父构建传入的真实引擎");
             var compile = json.RootElement.GetProperty("Items").GetProperty("Compile").EnumerateArray().Select(i => i.GetProperty("FullPath").GetString()!.Replace('\\', '/')).ToArray();
-            Assert.That(compile, Has.All.Contains("/Module/CSharpReflectionTools/"), "宿主只编译自身源码");
+            Assert.That(compile, Has.All.Contains("/App/CodeTools/CSharpReflectionTools/"), "宿主只编译自身源码");
             Assert.That(compile, Has.None.EndsWith("/TitanAndroidCapabilities.cs").And.None.EndsWith("/TitanMacCapabilities.cs"), "平台能力源码属于引擎工程");
         }
     }
@@ -215,7 +215,7 @@ public class ReflectionHostTests
     {
         // Engine.Android 是库工程：SDK 默认不给库复制包资产，但反射宿主靠“引擎目录”探测依赖，
         // 所以必须像 plugins 那样打开 CopyLocalLockFileAssemblies，否则 GetTypes 会报缺失程序集。
-        var project = Path.Combine(ManagedProjectTests.Root(), "Module", "Engine.Android", "Engine.Android.csproj");
+        var project = Path.Combine(ManagedProjectTests.Root(), "App", "Platform", "Engine.Android", "Engine.Android.csproj");
         var result = ManagedProjectTests.Run("msbuild", project, "-nologo", "-p:TitanPlatform=Android", "-getProperty:CopyLocalLockFileAssemblies,OutDir,AssemblyName,TargetFramework");
         Assert.That(result.Code, Is.Zero, result.Log);
         using var json = JsonDocument.Parse(result.Log);
@@ -465,7 +465,7 @@ public class ReflectionHostTests
                 Assert.That(error!.InnerException, Is.TypeOf<IOException>());
             }
             using var released = (IDisposable)method!.Invoke(options, new object[] { TimeSpan.Zero })!;
-            Assert.That(File.ReadAllText(Path.Combine(ManagedProjectTests.Root(), "Module", "CSharpReflectionTools", "Program.cs")), Does.Contain("using var gate = options.AcquireGenerationGate("));
+            Assert.That(File.ReadAllText(Path.Combine(ManagedProjectTests.Root(), "App", "CodeTools", "CSharpReflectionTools", "Program.cs")), Does.Contain("using var gate = options.AcquireGenerationGate("));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -555,7 +555,7 @@ public class ReflectionHostTests
         Assert.That(stage, Does.Contain("EngineAssembly=&quot;$(TargetPath)&quot;").And.Contain("TitanEngineAssemblyPath=&quot;$(TargetPath)&quot;"));
         Assert.That(stage, Does.Contain("SkipTitanCodeGen=true").And.Contain("SkipTitanDataCopyerGen=true"));
         Assert.That(stage, Does.Not.Contain("ProjectReference"));
-        var generator = File.ReadAllText(Path.Combine(ManagedProjectTests.Root(), "Module", "CSharpReflectionTools", "DataCopyerGenerator.cs"));
+        var generator = File.ReadAllText(Path.Combine(ManagedProjectTests.Root(), "App", "CodeTools", "CSharpReflectionTools", "DataCopyerGenerator.cs"));
         Assert.That(generator, Does.Contain("\"-p:OutDir=\" + Path.GetDirectoryName(options.DataCopyerAssembly)"), "子构建输出应遵守父传入的插件目录");
         Assert.That(generator, Does.Contain("\"-p:TtOutputBasePath=\" + Path.GetDirectoryName(options.DataCopyerAssembly)"), "插件 Pre/PostBuild 必须使用同一输出目录，不能清空默认部署");
         Assert.That(stage, Does.Contain("NativeDirectory=&quot;$(TitanReflectionNativeDirectory)&quot;").And.Contain("PluginDirectory=&quot;$(TitanReflectionPluginDirectory)&quot;"), "父构建应显式传入实际 native 与插件输出目录");
@@ -586,7 +586,7 @@ public class ReflectionHostTests
             Assert.That(result.Code, Is.Zero, result.Log);
             using var json = JsonDocument.Parse(result.Log);
             var props = json.RootElement.GetProperty("Properties");
-            Assert.That(props.GetProperty("_TitanSourceProject").GetString()!.Replace('\\', '/'), Does.EndWith("/Module/Engine." + suffix + "/Engine." + suffix + ".csproj"));
+            Assert.That(props.GetProperty("_TitanSourceProject").GetString()!.Replace('\\', '/'), Does.EndWith("/App/Platform/Engine." + suffix + "/Engine." + suffix + ".csproj"));
             Assert.That(props.GetProperty("_CSharpCodeToolsDll").GetString()!.Replace('\\', '/'), Is.EqualTo(Path.Combine(ManagedProjectTests.Root(), "binaries", "Tools", ManagedProjectTests.ExpectedTfm(), "CSharpCodeTools.dll").Replace('\\', '/')));
         }
         finally { Directory.Delete(directory, true); }

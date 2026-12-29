@@ -98,7 +98,7 @@ namespace EngineNS.Editor.AndroidBuild
             if (string.IsNullOrWhiteSpace(GetRequirementString("minimumCMakeVersion")))
                 SetRequirementString("minimumCMakeVersion", TtTitanBuildOutput.ReadAndroidToolchainString(repositoryRoot, "minimumCMakeVersion", "3.24"));
             if (GetRequirementInt("dotnetSdkMajor", 0) <= 0)
-                SetRequirementInt("dotnetSdkMajor", TtTitanBuildOutput.ReadAndroidToolchainInt(repositoryRoot, "dotnetSdkMajor", 10));
+                SetRequirementInt("dotnetSdkMajor", TtTitanBuildOutput.ReadAndroidToolchainInt(repositoryRoot, "dotnetSdkMajor", 11));
             if (GetRequirementInt("ndkMajor", 0) <= 0)
                 SetRequirementInt("ndkMajor", TtTitanBuildOutput.ReadAndroidToolchainInt(repositoryRoot, "ndkMajor", TtAndroidToolchainLocator.DefaultNdkMajor));
         }

@@ -17,8 +17,6 @@ param(
 
     [switch]$NoLoadOnInit,
 
-    [switch]$LeanClr,
-
     [switch]$Build,
 
     [string]$SolutionPath = ''
@@ -117,10 +115,6 @@ if ($selectedPlatforms -contains 'All' -and $selectedPlatforms.Count -gt 1) {
 }
 $hostNames = @($selectedPlatforms | ForEach-Object { $platformTable[$_].Host })
 $descriptorPlatforms = @($selectedPlatforms | ForEach-Object { $platformTable[$_].Descriptor })
-if ($LeanClr -and -not ($hostNames -contains 'All' -or $hostNames -contains 'Window')) {
-    throw '-LeanClr requires an All or Windows project to host the LeanCLR stub.'
-}
-
 if (-not $SolutionPath) {
     $SolutionPath = Join-Path $PSScriptRoot '..\..\EngineAll.sln'
 }
@@ -406,19 +400,11 @@ foreach ($hostName in $hostProjects.Keys) {
 }
 Write-Host "Registered in solution: $solutionFilePath"
 
-if ($LeanClr) {
-    $leanClrHost = $hostProjects['All']
-    if (-not $leanClrHost) {
-        $leanClrHost = $hostProjects['Window']
-    }
-    & (Join-Path $PSScriptRoot 'New-LeanClrStub.ps1') -HostProject $leanClrHost -SolutionPath $solutionFilePath
-}
-
 $depsJsonPath = Join-Path $repoRoot 'BuildScript\common\dependencies.json'
 if ($hostNames -contains 'Android' -and (Test-Path -LiteralPath $depsJsonPath)) {
     $manifestTfm = ((Get-Content -Raw -LiteralPath $depsJsonPath | ConvertFrom-Json).dotnetSdk.targetFramework)
     if (-not (Test-Path -LiteralPath (Join-Path $repoRoot ('binaries\android\' + $manifestTfm + '\Engine.Android.dll')) -PathType Leaf)) {
-        Write-Warning ('binaries\android\' + $manifestTfm + '\Engine.Android.dll was not found; build Module\Engine.Android before building the Android project.')
+        Write-Warning ('binaries\android\' + $manifestTfm + '\Engine.Android.dll was not found; build App\Platform\Engine.Android before building the Android project.')
     }
 }
 

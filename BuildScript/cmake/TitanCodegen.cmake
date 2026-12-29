@@ -64,12 +64,12 @@ function(titan_codegen_inputs_fingerprint out_hash out_files titan_root)
   set(_patterns
     "${titan_root}/${TITAN_PLATFORM_DIR}/*.h" "${titan_root}/${TITAN_PLATFORM_DIR}/*.hpp" "${titan_root}/${TITAN_PLATFORM_DIR}/*.hxx"
     "${titan_root}/${TITAN_PLATFORM_DIR}/*.inl" "${titan_root}/${TITAN_PLATFORM_DIR}/*.ipp" "${titan_root}/${TITAN_PLATFORM_DIR}/*.inc"
-    "${titan_root}/Module/CppWeavingTools/*.cs" "${titan_root}/Module/CppWeavingTools/*.csproj"
+    "${titan_root}/App/CodeTools/CppWeavingTools/*.cs" "${titan_root}/App/CodeTools/CppWeavingTools/*.csproj"
     # CppWeavingTools 的头/宏/include 由工程求值器产出，求值器改动会影响胶水。
-    "${titan_root}/Module/TitanProjectEval/*.cs" "${titan_root}/Module/TitanProjectEval/*.csproj"
-    "${titan_root}/Module/CSharpCodeTools/*.cs" "${titan_root}/Module/CSharpCodeTools/*.csproj"
-    "${titan_root}/Module/CompilingGenerator/*.cs" "${titan_root}/Module/CompilingGenerator/*.csproj"
-    "${titan_root}/Module/TtEngineLints/*.cs" "${titan_root}/Module/TtEngineLints/*.csproj"
+    "${titan_root}/App/CodeTools/TitanProjectEval/*.cs" "${titan_root}/App/CodeTools/TitanProjectEval/*.csproj"
+    "${titan_root}/App/CodeTools/CSharpCodeTools/*.cs" "${titan_root}/App/CodeTools/CSharpCodeTools/*.csproj"
+    "${titan_root}/App/CodeTools/CompilingGenerator/*.cs" "${titan_root}/App/CodeTools/CompilingGenerator/*.csproj"
+    "${titan_root}/App/CodeTools/TtEngineLints/*.cs" "${titan_root}/App/CodeTools/TtEngineLints/*.csproj"
     "${titan_root}/CSharpCode/*.cs" "${titan_root}/CSharpCode/*.projitems"
     "${titan_root}/Plugins/*.cs" "${titan_root}/Plugins/*.csproj" "${titan_root}/Plugins/*.projitems"
     "${titan_root}/Plugins/*.props" "${titan_root}/Plugins/*.targets" "${titan_root}/Plugins/*.plugin"
@@ -93,7 +93,7 @@ function(titan_codegen_inputs_fingerprint out_hash out_files titan_root)
   file(GLOB_RECURSE _relative_inputs RELATIVE "${titan_root}" LIST_DIRECTORIES FALSE ${_patterns})
   foreach(_explicit
       Rpc_Engine.txt Directory.Packages.props Directory.Build.props Directory.Build.targets global.json
-      Module/${TITAN_PLATFORM_ENGINE}/${TITAN_PLATFORM_ENGINE}.csproj
+      App/Platform/${TITAN_PLATFORM_ENGINE}/${TITAN_PLATFORM_ENGINE}.csproj
       ${TITAN_PLATFORM_PROJECT}
       ${TITAN_PLATFORM_DIR}/generated/Titan${TITAN_PLATFORM}Capabilities.props
       ${TITAN_PLATFORM_DIR}/generated/Titan${TITAN_PLATFORM}Capabilities.cs

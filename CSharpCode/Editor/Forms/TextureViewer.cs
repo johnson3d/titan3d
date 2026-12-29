@@ -619,7 +619,7 @@ namespace EngineNS.Editor.Forms
             }
             if (GetNtcScript() == null)
             {
-                NtcFail("找不到 Module/MachineLearning/NTC/train_ntc.py");
+                NtcFail("找不到 App/MachineLearning/NTC/train_ntc.py");
                 return;
             }
 
@@ -719,7 +719,7 @@ namespace EngineNS.Editor.Forms
         private static string GetNtcScript()
         {
             var root = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
-            var path = IO.TtFileManager.CombinePath(root, "Module/MachineLearning/NTC/train_ntc.py");
+            var path = IO.TtFileManager.CombinePath(root, "App/MachineLearning/NTC/train_ntc.py");
             return System.IO.File.Exists(path) ? path : null;
         }
 
@@ -742,7 +742,7 @@ namespace EngineNS.Editor.Forms
                 var script = GetNtcScript();
                 if (script == null)
                 {
-                    NtcFail("找不到 Module/MachineLearning/NTC/train_ntc.py");
+                    NtcFail("找不到 App/MachineLearning/NTC/train_ntc.py");
                     return;
                 }
 

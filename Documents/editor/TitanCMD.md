@@ -1,6 +1,6 @@
 # TitanCMD 命令行工具
 
-`TitanCMD.exe` 是 TitanEngine 的离线命令行入口（工程位于 `Module/TitanCMD`，产物输出到 `binaries`），
+`TitanCMD.exe` 是 TitanEngine 的离线命令行入口（工程位于 `App/TitanCMD`，产物输出到 `binaries`），
 用于在不开编辑器 GUI 的情况下执行资产批处理、烘焙、测试、服务进程启动等操作。
 
 ## 目录
@@ -18,7 +18,6 @@
   - [MakeSln](#makesln)
   - [LoadPlugin / StartRobot / StartRootServer / StartLoginServer / StartLevelServer / StartGateServer](#loadplugin--startrobot--startrootserver--startloginserver--startlevelserver--startgateserver)
   - [StartDS](#startds)
-  - [macross-patch](#macross-patch)
   - [eval](#eval)
 - [扩展新命令](#扩展新命令)
 - [注意事项](#注意事项)
@@ -37,7 +36,7 @@
 > `eval` 是例外：它不启动引擎，因此不读 `CookCfg=`、不认 `NativeDLL=`、也不处理 `ExtraCmd=`，
 > 只认 ExeCmd 与自己的参数（见 [eval](#eval)）。
 
-典型调用（工作目录必须为 `binaries` 或 `binaries/net10.0`，程序以当前目录推导引擎根路径）：
+典型调用（工作目录必须为 `binaries` 或 `binaries/net11.0`，程序以当前目录推导引擎根路径）：
 
 ```bat
 TitanCMD.exe CookCfg=..\..\content\config\engineconfig_windows_alonegame.jscfg ExeCmd=Cook AssetType=Scene
@@ -81,7 +80,6 @@ native 库，连 `engine.jscfg` 都不读。因此它不受“工作目录必须
 | `StartLevelServer` | service | 加载 `LevelServer` 插件 |
 | `StartGateServer` | service | 加载 `GateServer` 插件 |
 | `StartDS` | service | 启动 Dedicated Server（仅 `PWindow` 编译配置，Windows 桌面） |
-| `macross-patch` | one-shot | 编译/校验/打包 Macross 热更补丁 |
 | `eval` | one-shot（引擎启动前派发） | 输出平台工程的求值模型 JSON（源清单/宏/include/指纹），供排查与脚本消费 |
 
 ## 命令详情
@@ -398,7 +396,7 @@ $a = ($c + '{"v":1,"t":"add","id":1,"asset":"utest/emptyscene.scene","type":"Sce
      ($c + '{"v":1,"t":"add","id":2,"asset":"utest/nope/nope.scene","type":"Scene"}'),
      ($c + '{"v":1,"t":"flush"}'),
      ($c + '{"v":1,"t":"quit"}')
-$a | .\net10.0\TitanCMD.exe "CookCfg=..\content\config\engineconfig_windows_cook.jscfg" `
+$a | .\net11.0\TitanCMD.exe "CookCfg=..\content\config\engineconfig_windows_cook.jscfg" `
     ExeCmd=CookServer NativeDLL=debug
 ```
 
@@ -488,25 +486,9 @@ ExeCmd=StartDS DS_Port=<端口>
 
 服务型命令：启动成功后进程常驻。
 
-### macross-patch
-
-编译/校验/打包 Macross 热更补丁（`TtMacrossPatchBuilder`）。
-
-```
-ExeCmd=macross-patch PatchProject=<目录> BaselinePath=<基线文件> OutputDir=<输出目录>
-```
-
-| 参数 | 必填 | 说明 |
-|---|---|---|
-| `PatchProject=` | 是 | 补丁工程目录 |
-| `BaselinePath=` | 是 | 基线（老版本）数据文件 |
-| `OutputDir=` | 是 | 补丁输出目录 |
-
-缺失参数时打印用法并返回 1；构建诊断信息逐行输出到控制台。返回码：0 成功；1 失败。
-
 ### eval
 
-输出平台工程在指定配置下的**求值模型**（`Module/TitanProjectEval` 的求值结果）为 JSON：
+输出平台工程在指定配置下的**求值模型**（`App/CodeTools/TitanProjectEval` 的求值结果）为 JSON：
 源清单、模块清单、include 目录、宏、逐源文件宏、逐输入指纹。用于回答“某个 `.cpp` 为什么没进清单”、
 “这个宏从哪来”、“这个目录为什么是 include”，不必配一次 CMake，更不必等 codegen。
 
@@ -541,21 +523,21 @@ ExeCmd=eval Project=Core.Mac/Core.Mac.vcxproj Platform=Mac [Configuration=Debug]
   `cmake -P Core.<Platform>/RefreshSources.cmake` 这一条路
 - **stdout 只放结果**：不传 `Json=` 时 stdout 就是完整 JSON；传了就只打一行 `[eval] model: <路径>`。
   摘要（指纹/源数/模块数）一律走 stderr，便于管道直接吃 stdout
-- **与真实构建同源**：和 CMake 源清单、codegen 头/宏/include 共用 `Module/TitanProjectEval` 一份求值，
+- **与真实构建同源**：和 CMake 源清单、codegen 头/宏/include 共用 `App/CodeTools/TitanProjectEval` 一份求值，
   所以结论不会与实际构建不一致
 
 示例（仓库根；排除一个目录并落盘）：
 
 ```powershell
-.\binaries\net10.0\TitanCMD.exe ExeCmd=eval Project=Core.Mac/Core.Mac.vcxproj Platform=Mac `
+.\binaries\net11.0\TitanCMD.exe ExeCmd=eval Project=Core.Mac/Core.Mac.vcxproj Platform=Mac `
     Exclude="^NativeCode/Bricks/Canvas/" Json=intermediate/model_mac.json
 ```
 
 ## 扩展新命令
 
-1. 在 `Module/TitanCMD/Command/` 下新建处理器类，继承 `TtCookCommand`（或直接实现
+1. 在 `App/TitanCMD/Command/` 下新建处理器类，继承 `TtCookCommand`（或直接实现
    `async TtTask<int> ExecuteCommand(string[] args)`），文件名不加 `Tt`/`U` 等前缀，类名统一 `Tt` 前缀。
-2. 在 `Module/TitanCMD/Program.cs` 的 `ExecuteCommandAsync` switch 中补一个 `case "命令名":`，
+2. 在 `App/TitanCMD/Program.cs` 的 `ExecuteCommandAsync` switch 中补一个 `case "命令名":`，
    否则参数再正确也无人处理（未知命令返回 2）。
    > 如果新命令**不需要引擎**（纯构建期/文本处理），别加进 switch：仿 `Command/TtProjectEval.cs`，
    > 在 `Program.Main` 里于 `Run(args)` 之前用 `IsRequested` 派发。否则会被迫要求
@@ -570,7 +552,7 @@ ExeCmd=eval Project=Core.Mac/Core.Mac.vcxproj Platform=Mac [Configuration=Debug]
 ## 注意事项
 
 - **工作目录**：程序以 `Directory.GetCurrentDirectory()` 推导引擎根与 `cache/config` 路径，
-  通常在 `binaries`（或 `binaries/net10.0`）目录下执行；若在多级目录中，`CookCfg=` 请给相对该目录的正确路径。
+  通常在 `binaries`（或 `binaries/net11.0`）目录下执行；若在多级目录中，`CookCfg=` 请给相对该目录的正确路径。
   `eval` 不需要引擎，可在仓库根直接跑（根目录自动向上找 `EngineAll.sln`）。
 - **引擎初始化完整**：TitanCMD 会完整启动引擎（含 GfxDevice），资产 cook 过程中材质/RVT 等 GPU 资源
   会照常创建 —— 保真但比纯 CPU 处理慢。
@@ -587,7 +569,7 @@ ExeCmd=eval Project=Core.Mac/Core.Mac.vcxproj Platform=Mac [Configuration=Debug]
   死拼 `binaries/<NativeDll>` 会得到 `binaries/binaries/debug`。
   注册方式用 per-assembly 的 `NativeLibrary.SetDllImportResolver`，**只接管 `Core.Window` 这一个裸名**，
   不动进程级加载器状态：`SetDefaultDllDirectories` 会清掉宿主按 deps.json 注册的
-  `binaries/net10.0/runtimes/win-x64/native`，而 `SDL3.dll` 就在那里，清掉后长跑的 `CookServer`
+  `binaries/net11.0/runtimes/win-x64/native`，而 `SDL3.dll` 就在那里，清掉后长跑的 `CookServer`
   会在 `TtInputSystem.PullEvent` 抛 `DllNotFoundException('SDL3')`，退化成未处理异常后以 `0xC0000005` 退出。
   编辑器 spawn 的 worker 就踩这个坑：表现为“worker exited N times without progress”。
 - **SDL3 走 deps.json，任何 exe 都不需要自带一份扁平的 `SDL3.dll`**：`SDL3.dll` 是标准的 NuGet 原生资产，

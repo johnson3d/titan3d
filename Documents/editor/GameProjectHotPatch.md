@@ -1,428 +1,114 @@
-# GameProject Macross HotPatch 使用指南
+# GameProject 与插件的方法级热修复
 
-GameProject Macross HotPatch 是 TitanEngine 面向已发布版本的“救命热修”机制。它允许在不重新发布完整客户端的情况下，用 LeanCLR 执行新的 Macross 方法体。
+.NET 11 客户端使用同一个 CoreCLR 加载宿主和补丁。Macross 生成器只写标记，普通 C# 也使用 [TtHotfixable]。所有入口均由 [HotfixWeaver](../../CSharpCode/Bricks/AssemblyLoader/HotfixWeaver.cs) 在 Roslyn 编译后、Crossgen2 发布前插入。
 
-该机制适合修复范围明确、能够通过替换现有方法逻辑解决的问题。它不是通用的程序集热替换系统，也不能改变已发布版本的类型布局或公开接口。
+## 构建和归档
 
-> 当前实现对应：
->
-> - 发版镜像与 baseline：`Module/GameBuilder/Program.cs`、`CSharpCode/Bricks/CodeBuilder/MacrossNode/MacrossEditor.cs`
-> - 补丁工程：`Module/GameProject.Patch/`
-> - 补丁构建：`CSharpCode/Bricks/AssemblyLoader/MacrossPatchBuilder.cs`
-> - 运行时加载：`CSharpCode/Bricks/AssemblyLoader/MacrossPatchLoader.cs`
-> - 端到端示例：`Tests/Titan.Tests.LeanCLR*`
-
----
-
-## 1. 适用范围
-
-HotPatch 可以用于：
-
-- 修正已发布 Macross 类中现有方法的逻辑。
-- 修改方法返回值、条件判断、数值计算和现有对象状态操作。
-- 在补丁方法中调用镜像已经暴露的其他宿主方法。
-- 处理当前编组层支持的基础值、`string`、枚举、可直接复制的结构体和已镜像宿主对象。
-
-HotPatch 不能用于：
-
-- 新增宿主类型、字段或需要宿主识别的新方法。
-- 修改已有方法的名称、参数、返回类型或参数顺序。
-- 修复未进入发版 baseline 的方法。
-- 替换原生 C++、Shader、资源或普通非 Macross 逻辑。
-- 绕过 GameProject MVID、镜像哈希或方法签名校验。
-
-如果修复需要改变接口或数据布局，应制作新的完整版本。
-
----
-
-## 2. 大致原理
-
-完整链路如下：
-
-```text
-发版 GameProject 源码
-    │
-    │ BuildGame.bat / GameBuilder（enableMirror: true）
-    ▼
-GameProject.dll
-GameProject.LeanClrMirror.dll
-GameProject.baseline.json
-    │
-    │ 程序员针对 baseline 编写 GameProject.Patch
-    ▼
-GameProject.Patch.dll
-    │
-    │ TitanCMD ExeCmd=macross-patch
-    ▼
-patch.json + GameProject.Patch.dll (+ PDB)
-    │
-    │ 部署到 cache/macrosspatch，重启进程
-    ▼
-Stage A：VM 初始化前校验文件、镜像并注册补丁程序集
-Stage B：GameProject 加载后校验 MVID、方法签名并激活
-    │
-    ▼
-宿主方法入口桩按 MethodId 转发到 LeanCLR 补丁方法
-```
-
-### 2.1 发版时生成的三类产物
-
-`GameBuilder` 使用 `enableMirror: true` 编译 GameProject。`TtMacrossMirrorGenerator` 扫描同时满足 `[TtMacross]` 与 `[TtLeanClr]` 要求的类型，并生成：
-
-1. 宿主 thunk 注册表，编入 `GameProject.dll`。
-2. LeanCLR 镜像桩，最终编译为 `content/LeanCLR/GameProject.LeanClrMirror.dll`。
-3. 补丁 baseline，保存为 `content/LeanCLR/GameProject.baseline.json`。
-
-baseline 固定记录：
-
-- `GameProject.dll` 的 MVID。
-- 镜像程序集名称及 SHA256。
-- 每个可热修方法的完整签名和 MethodId。
-
-MethodId 是完整签名
-
-```text
-类全名::方法名(参数类型1,参数类型2,...)
-```
-
-按 UTF-16 code unit 计算的 FNV-1a 64 位哈希。方法名称或参数发生任何变化都会得到不同的 MethodId。
-
-### 2.2 入口桩
-
-可热修 Macross 方法生成的 C# 方法体首部包含类似逻辑：
-
-```csharp
-if (EngineNS.Macross.TtMacrossPatch.Active &&
-    EngineNS.Macross.TtMacrossPatch.TryInvoke(methodId, this, out TResult result, arg0))
-{
-    return result;
-}
-```
-
-没有补丁、补丁未命中、调用线程不符合要求或该方法已经熔断时，入口桩继续执行原始方法体。
-
-### 2.3 两阶段加载
-
-- **Stage A**：LeanCLR VM 初始化前执行。读取 `patch.json`，验证补丁包文件 SHA256、镜像程序集名称与哈希、程序集名称冲突，然后注册 `GameProject.Patch.dll`。
-- **Stage B**：GameProject 加载后、Rtti 更新前执行。验证 GameProject MVID、MethodId、宿主类型、参数和返回类型，建立补丁类型映射并激活补丁。
-
-任一阶段失败都会拒绝整包，游戏继续使用原始逻辑，不会只激活其中一部分方法。
-
----
-
-## 3. 发版前准备
-
-HotPatch 只能基于已发布版本的原始产物制作。每次正式发版必须执行以下操作。
-
-### 3.1 构建 GameProject 镜像和 baseline
-
-在仓库根目录执行：
-
-```bat
-BuildGame.bat
-```
-
-`BuildGame.bat` 调用 `GameBuilder.exe`，并以 `enableMirror: true` 编译 GameProject。
-
-> 编辑器内普通的“编译 GameProject”当前使用默认参数 `enableMirror: false`，不会生成可用于正式补丁的镜像和 baseline。制作发版基线应使用 `BuildGame.bat`/`GameBuilder`。
-
-构建后至少检查以下文件：
-
-```text
-binaries/net8.0/GameProject.dll
-content/LeanCLR/GameProject.LeanClrMirror.dll
-content/LeanCLR/GameProject.baseline.json
-content/LeanCLR/Titan.LeanClr.EngineStub.dll
-```
-
-其中镜像程序集需要随游戏版本部署到该版本的 `LeanCLR` 内容目录，否则运行时 Stage A 会拒绝补丁。
-
-### 3.2 归档基线
-
-为每个正式版本单独归档以下文件，禁止被后续开发构建覆盖：
-
-```text
-GameProject.dll
-GameProject.LeanClrMirror.dll
-GameProject.baseline.json
-```
-
-建议按版本号或构建号归档，例如：
-
-```text
-PatchBaselines/
-  1.2.3-1042/
-    GameProject.dll
-    GameProject.LeanClrMirror.dll
-    GameProject.baseline.json
-```
-
-制作补丁时必须使用目标客户端对应的 baseline。使用其他版本的 baseline 会因 MVID 或镜像哈希不一致而被拒绝。
-
----
-
-## 4. 制作一次热修
-
-### 步骤 1：确认问题能由方法体修改解决
-
-先确认：
-
-- 目标方法存在于目标版本的 `GameProject.baseline.json`。
-- 修复不要求新增字段、修改类型布局或改变方法签名。
-- 目标逻辑可以只使用镜像中已有的类型和成员实现。
-
-如果 baseline 中没有该方法，这次热修无法补入，只能发布新版本。
-
-### 步骤 2：在补丁工程中编写补丁类
-
-仓库已提供补丁工程：
-
-```text
-Module/GameProject.Patch/GameProject.Patch.csproj
-```
-
-该工程目标框架为 `netstandard2.0`，程序集名称固定为 `GameProject.Patch`，并引用：
-
-- `content/LeanCLR/GameProject.LeanClrMirror.dll`
-- `content/LeanCLR/Titan.LeanClr.EngineStub.dll`
-
-在 `Module/GameProject.Patch/` 下新建 `.cs` 文件。补丁类必须：
-
-1. 与宿主类型位于相同 namespace。
-2. 类名为宿主类名加 `__Patch` 后缀。
-3. 继承镜像中的宿主类型。
-4. 用 `public new` 声明与 baseline 完全相同的方法。
-
-示例：
-
-```csharp
-namespace NS_tutorials.helloword
-{
-    public class helloword__Patch : global::NS_tutorials.helloword
-    {
-        public new System.Boolean Foo(System.Int32 a)
-        {
-            // 修复后的逻辑
-            return a >= 0;
-        }
-    }
-}
-```
-
-不要复制或修改原宿主类；补丁程序集只包含 `__Patch` 类型。
-
-### 步骤 3：遵守方法限制
-
-当前补丁入口和镜像生成链路的主要限制如下：
-
-- 按实例方法使用；补丁方法不能是 `static`。
-- 参数最多 8 个。
-- 不支持嵌套宿主类、泛型宿主类和泛型方法。
-- 不支持 `ref`、`out`、`in`、`params` 参数和 ref 返回值。
-- 不支持 Macross async 方法、unsafe 方法和 RawBody/Host 方法。
-- 补丁类中不能声明同名重载；LeanCLR 当前按方法名解析补丁方法。
-- 参数和返回类型必须与 baseline/宿主方法完全一致。
-- 参与本次补丁的 `__Patch` 类中，每个声明的方法都必须被列入 `patch.json`；同一补丁类存在未登记方法时整包拒绝。
-
-可参考实际覆盖用例：
-
-```text
-Tests/Titan.Tests.LeanCLR.Patch/PatchableActorPatch.cs
-Tests/Titan.Tests.LeanCLR.HostGame/PatchableActor.cs
-```
-
-### 步骤 4：编译补丁工程
-
-例如编译 Release：
+在 Windows 仓库根目录执行以下命令。先按正常流程完成引擎与插件构建。
 
 ```powershell
-dotnet build Module/GameProject.Patch/GameProject.Patch.csproj -c Release
+.\BuildGame.bat
+dotnet publish App/SlateApp/AloneGame -c Release -r win-x64 --self-contained false -o intermediate/hotfix-publish
 ```
 
-必须先成功生成：
+- 编辑器编译与 GameBuilder 直接调用 Weaver。插件和引擎工程通过 [TitanHotfix.targets](../../BuildScript/msbuild/TitanHotfix.targets) 处理实现程序集。引用程序集没有插桩。
+- **每个发版都要保存已织入的宿主 DLL 和编译补丁所需的依赖 DLL**。后续编译可能覆盖本地产物。Weaver 直接从发版 DLL 读取方法、槽位和 MVID，不生成额外的热更清单。
+- AloneGame 的 Release + RID 发布启用 ReadyToRun，禁用 NativeAOT 和裁剪。默认插件清单匹配 Windows AloneGame 配置及其 Inventory 依赖。改游戏配置时同步调整项目内的 `TitanGameAssembly`。启动时仍需原生库、插件描述文件与游戏资源。
+- 发布版从应用目录按路径加载宿主，编辑器保留可回收的程序集上下文。发布包内只有宿主和依赖参与 Crossgen2，补丁单独编译和交付。
 
-```text
-Module/GameProject.Patch/bin/Release/netstandard2.0/GameProject.Patch.dll
-```
+## 标记可替换方法
 
-当前 `TtMacrossPatchBuilder` 不会代替用户执行 `dotnet build`，只会查找已编译 DLL。查找顺序是 `bin/Debug/*`，然后是 `bin/Release/*`；如果两处都有产物，要先清理旧的 Debug 产物，避免误打包旧 DLL。
-
-### 步骤 5：校验并打包
-
-在仓库根目录执行：
-
-```powershell
-binaries/net8.0/TitanCMD.exe `
-  ExeCmd=macross-patch `
-  PatchProject=Module/GameProject.Patch `
-  BaselinePath=content/LeanCLR/GameProject.baseline.json `
-  OutputDir=cache/macrosspatch
-```
-
-参数说明：
-
-| 参数 | 说明 |
-|---|---|
-| `PatchProject` | 补丁工程目录，工具从其 `bin/Debug/*` 或 `bin/Release/*` 查找 `GameProject.Patch.dll` |
-| `BaselinePath` | 目标发布版本的 `GameProject.baseline.json` |
-| `OutputDir` | 补丁包输出目录；本地运行时默认读取 `cache/macrosspatch/` |
-
-成功时会输出类似信息：
-
-```text
-[INFO] Patch package written to cache/macrosspatch (1 methods).
-```
-
-输出目录包含：
-
-```text
-cache/macrosspatch/
-  patch.json
-  GameProject.Patch.dll
-  GameProject.Patch.pdb       # 存在 PDB 时一并输出
-```
-
-构建器会验证每个补丁方法是否存在于 baseline，并重新计算 MethodId。新方法或签名变化会报 `requires a new release`。
-
-### 步骤 6：测试补丁包
-
-至少验证：
-
-1. 无补丁包时原版本行为不变。
-2. 放入补丁包并重启后，日志出现 `Macross patch activated`。
-3. 修复场景行为正确。
-4. 未补丁方法仍执行原逻辑。
-5. 删除补丁包并重启后能够回退到原逻辑。
-6. 非法包、旧 baseline 或文件被修改时，日志出现 `Macross patch rejected`，且游戏仍可执行原逻辑。
-
-端到端测试实现位于：
-
-```text
-Tests/Titan.Tests.LeanCLR/MacrossPatchProbe.cs
-```
-
-它覆盖文件哈希、镜像哈希、MVID、MethodId、签名、返回类型、未登记方法、重载、线程回退和异常熔断等场景。
-
-### 步骤 7：部署并重启
-
-把同一次构建产生的 `patch.json`、`GameProject.Patch.dll` 和清单列出的其他文件完整部署到目标游戏的：
-
-```text
-cache/macrosspatch/
-```
-
-补丁程序集必须在 LeanCLR VM 初始化前注册，因此替换补丁包后需要重启进程。不要在进程运行期间只替换其中一个文件。
-
----
-
-## 5. patch.json 内容
-
-`patch.json` 由工具生成，不应手工编辑。结构示意：
-
-```json
+```csharp
+[EngineNS.Hotfix.TtHotfixable]
+public void ClickItem(Inventory.TtInventory targetInventory, short index)
 {
-  "BaselineId": {
-    "GameMvid": "00000000-0000-0000-0000-000000000000",
-    "MirrorAssembly": "GameProject.LeanClrMirror",
-    "MirrorSha256": "..."
-  },
-  "PatchAssembly": "GameProject.Patch",
-  "Methods": [
-    {
-      "MethodId": "0x0000000000000000",
-      "Class": "NS_tutorials.helloword",
-      "Method": "Foo",
-      "Signature": "NS_tutorials.helloword::Foo(System.Int32)"
-    }
-  ],
-  "Files": [
-    {
-      "Name": "GameProject.Patch.dll",
-      "Sha256": "..."
-    }
-  ]
+    SwapItem = targetInventory.SwapItem(SwapItem, index);
 }
 ```
 
-运行时要求 `Files[].Name` 只能是文件名，不能包含路径，并会逐个验证 SHA256。
+示例见 [Survivor 的 GameMode](../../Plugins/Game/Survivor/GameMode.cs)。支持类的实例方法、虚方法、重写方法、静态方法、重载和 ref/out/in。泛型方法、泛型宿主、结构体实例方法、接口方法、异步状态机、迭代器和引用返回等不受支持，显式标记会导致编译失败。只有当前编译中带标记的方法可被替换。旧版生成的 Macross 脚本需要重新生成或将旧入口改为标记。
 
----
+## 编写和验证补丁
 
-## 6. 失败回退与异常熔断
+补丁是引用已发版程序集的独立 C# 静态方法。用 typeof 指定声明类型，用 nameof 指定目标方法。实例方法增加首参 self，静态方法不增加首参。其余参数和返回类型必须一致。不要调用 self 上同一个已打补丁的方法，否则会递归。不能直接访问私有字段、增加宿主字段或改变类型布局。
 
-### 6.1 整包拒绝
+工程自带 [LakeFix.cs](../../App/GameProject.Patch/LakeFix.cs)。完成宿主构建后，直接编译补丁工程即可。这个示例设置了 `AutoInstall = false`，整包安装后需要按下文的单函数开关手动启用。下次执行 lake 的初始化方法时，控制台会输出场景根节点的子节点数。
 
-Stage A 或 Stage B 任一校验失败时：
+```powershell
+$pub = (Resolve-Path intermediate/hotfix-publish).Path
+dotnet build App/GameProject.Patch -c Release "-p:TitanHotfixHostDir=$pub" -o intermediate/game-patch
+```
 
-- 整个补丁包不会激活。
-- `TtMacrossPatch.Active` 保持关闭。
-- GameProject 继续执行原始逻辑。
-- 失败原因写入日志，格式包含 `Macross patch rejected`。
+单独编译外部补丁可追加 `"-p:TitanHotfixSource=$src"`，其中 `$src` 为补丁源码的绝对路径。指定该参数会排除内置的 lake 示例。
 
-### 6.2 非 VM 线程调用
+Weaver 在编译后读取 TitanHotfixHostDir 下的发版 DLL，按声明类型、方法名、返回值和参数匹配唯一重载，核对插桩入口并写入方法 ID 和宿主 MVID。每个补丁包只能针对一个宿主。需要锁定版本时，可额外传入 `-p:TitanHotfixMvid=<预期 MVID>`。当指向新版本的发版目录时，应重新构建补丁。
 
-补丁方法只在 LeanCLR VM 所属逻辑线程执行。其他线程调用同一宿主方法时会跳过补丁、执行原始逻辑，并为该方法记录一次警告。
+例如，上面的补丁方法叫 `Initialize`，Weaver 使用的却是宿主签名 `instance System.Void NS_tutorials.water.lake::InitializeMacrossNodePropertyValues()`。宿主和补丁共用同一套计算规则，对签名的 UTF-8 字节计算 SHA-256，取前 16 字节转成大写十六进制。方法签名相同的不同发版仍由 MVID 区分。
 
-### 6.3 单方法异常熔断
+旧的手填 ID 补丁需要改成上述写法并重新编译。若编译报告匹配到 0 个方法，先检查发版 DLL 中的标记、实例首参、返回类型及 `ref/out/in`。若同时匹配到多个方法，构建会失败，需在宿主中消除歧义后重新发版。
 
-补丁方法执行失败时会抛出 `TtMacrossPatchException`，并将该 MethodId 标记为 Broken。当前进程内该方法的后续调用回退到原始逻辑，其他补丁方法不受影响。
+构建输出包含 HotfixDll 和 HotfixSha256。工程会引用发版目录下的 .All.dll 和当前平台插件。额外依赖需增加指向发版 DLL 的 Reference，设置 Private=false。
 
----
+## 调试补丁
 
-## 7. 回滚补丁
+开发时把上面的构建命令改为 `-c Debug`，将同一次构建输出的 `GameProject.Patch.dll` 和 `GameProject.Patch.pdb` 放在同一目录。把 Visual Studio 附加到游戏进程，在补丁源码上设置断点，安装补丁并启用目标方法后触发调用。
 
-回滚不需要重新发布 GameProject：
+安装时按同名 `.pdb`、`.tpdb` 的顺序查找匹配的 Portable PDB，符号读入内存后立即释放文件。缺失、损坏或版本不匹配的符号会被跳过，补丁仍可运行。补装符号后需要重新安装补丁包，单函数开关不会重新读盘。发布时可以省略符号文件。
 
-1. 停止目标进程。
-2. 移走或替换 `cache/macrosspatch/` 下的整个补丁包。
-3. 重新启动进程。
-4. 验证日志中没有旧补丁的激活记录，并确认原始逻辑恢复。
+### 在 MainEditor 单步测试 LakeFix
 
-不要只删除 DLL 而保留引用它的 `patch.json`；这会产生明确的整包拒绝日志，但不是干净的回滚状态。
+1. 在 Windows 上构建 GameProject 后，执行 `dotnet build App/GameProject.Patch -c Debug`。保留默认输出目录，不指定 `-o`。
+2. 在 [EditorMenu.cs 的 RunLakeHotfix](../../CSharpCode/Editor/EditorMenu.cs) 和 [LakeFix.Initialize](../../App/GameProject.Patch/LakeFix.cs) 设置断点，用 Debug 启动 MainEditor。
+3. 点击 **Test → Lake Hotfix** 直接执行。也可以点击 **Test → Lake Hotfix...**，在属性面板中设置补丁调用次数 `patchedCalls`（默认 1，可填 1 到 100）和可选的 `expectedSha256`，然后点 **Execute**。摘要留空时使用本地 Debug 补丁的摘要。
 
----
+这两个入口分别演示了用 `[TtEditorMenu]` 注册无参和带参的静态方法。测试在当前 GameProject 上安装补丁包，在同一实例上依次调用原方法、启用后的补丁、关闭后的原方法，最后卸载测试包。查看编辑器日志中的 `[LakeFix]`。测试只创建场景脚本实例，没有加载场景资源，因此 `Root` 为空是正常的。
 
-## 8. 安全注意事项
+菜单只用于手动测试受信任的本地 Debug 构建。也可以把构建输出的 `HotfixSha256` 值作为 `TestLakeHotfix=<SHA256>` 启动参数，编辑器初始化完成后会运行一次相同的测试。若 GameProject 已有补丁包，测试会跳过。重新编译 Macross 后需重新构建补丁，再点击菜单。
 
-- `patch.json` 中的 SHA256 用于完整性和版本一致性校验，不等同于发布者身份认证。
-- 加载器提供 `ITtMacrossPatchVerifier` 和可选 `patch.sig` 扩展点，但当前引擎默认使用 `TtMacrossPatchAcceptAllVerifier`，不会强制验证签名。
-- 正式发布系统应在分发链路中控制补丁目录写权限，并在接入可信签名验证后再把 `patch.sig` 当作安全凭据。
-- baseline、补丁 DLL 与 `patch.json` 必须来自同一次受控构建，不能混用。
+## 安装和撤销
 
----
+本地验证可在 AloneGame 启动参数中传入 `HotfixDll=<绝对路径> HotfixSha256=<可信摘要> HotfixHost=GameProject`。插件使用程序集简单名，例如 `HotfixHost=Survivor.All`。生产环境应从可信的签名发布信息中取得摘要，不能把补丁旁的摘要当作授权。DLL 可以执行任意进程内代码。引擎不会自动执行缓存目录中的文件。
 
-## 9. 常见问题
+运行中也可以由游戏在安全时点安装整包。默认启用所有补丁方法，返回值是本次启用的方法数。补丁可以把实验功能的初始状态设为关闭。
 
-### 找不到 `GameProject.LeanClrMirror.dll`
+```csharp
+[EngineNS.Hotfix.TtHotfix(typeof(lake), nameof(lake.InitializeMacrossNodePropertyValues), AutoInstall = false)]
+public static void Initialize(lake self) { /* 实验逻辑 */ }
+```
 
-先执行 `BuildGame.bat`，并检查 `content/LeanCLR/Titan.LeanClr.EngineStub.dll` 是否准备完成。普通编辑器编译不会生成正式镜像。
+```csharp
+var engine = EngineNS.TtEngine.Instance;
+var host = engine.MacrossModule.TryGetAssembly();
+var manager = engine.HotfixManager;
+int enabled = manager.Install(host, patchPath, trustedSha256);
+// 如果希望整包从全关开始，改用下面这一行
+// int enabled = manager.Install(host, patchPath, trustedSha256, autoInstall: false);
+```
 
-### `GameProject.Patch.dll not found`
+## 运行时单函数开关
 
-先执行 `dotnet build Module/GameProject.Patch/GameProject.Patch.csproj`。打包器不会自动编译补丁工程。
+宿主和补丁 DLL 中的代码都可以通过同一个管理器切换已加载的函数。下面的代码放在能引用宿主类型的代码中，例如补丁内的游戏逻辑。使用实际加载的宿主类型，编辑器重新编译后要重新获取类型。
 
-### `requires a new release`
+```csharp
+var manager = EngineNS.TtEngine.Instance.HotfixManager;
+var type = typeof(lake);
+const string method = nameof(lake.InitializeMacrossNodePropertyValues);
+manager.Install(type, method);
+bool enabled = manager.IsInstalled(type, method);
+manager.Uninstall(type, method);
+```
 
-补丁方法不在目标 baseline 中，或者方法签名已经变化。不能通过手工修改 `patch.json` 绕过，必须重新发版。
+- 单函数开关只影响当前进程和当前宿主。关闭最后一个函数仍会保留补丁 DLL、委托和静态状态，可直接重新启用。调用 `manager.Uninstall(host)` 才会撤销整包并请求卸载。
+- `Install` 和 `Uninstall` 找到函数并达到指定状态时返回 `true`，重复调用结果相同。未加载或未找到时返回 `false`。`IsInstalled` 仅在该函数已启用时返回 `true`。
+- 补丁包内同名重载有多个时，省略参数类型会抛出 `AmbiguousMatchException`。可用 `manager.Install(typeof(Actor), nameof(Actor.Hit), new[] { typeof(int) })` 选择 `Hit(int)`，用 `Type.EmptyTypes` 选择无参重载。只填写宿主参数，省略 `self`，引用参数使用 `typeof(int).MakeByRefType()`。
+- 开关按宿主程序集生效，对所有现有和新建实例生效。切换时发布新表，已在执行的调用可正常结束。业务状态不会随撤销回滚。线上需由游戏自己的授权逻辑决定何时调用这些 API。
 
-### `GameProject MVID ... does not match baseline`
+每个程序集独立安装。运行时对整包校验文件、纯 IL 格式、MVID、方法 ID 和委托签名，包括初始关闭的方法。安装失败保留原来的表和开关状态。替换成功后，所有开关按新包的初始设置重置，未列入新包的方法恢复原逻辑。即使传入 `autoInstall: false`，成功加载新包也会撤销旧包。卸载由 GC 在引用释放后完成。
 
-使用了错误版本的 baseline，或者目标客户端的 `GameProject.dll` 不是制作补丁时对应的版本。
+未安装时入口只读一次表并判空。命中后直接调用强类型委托。Windows 上纯 IL 通常由 JIT 执行。在禁止 JIT 的目标上，必须由带解释器的 CoreCLR 宿主支持动态加载及执行 IL，桌面发布无法验证该能力。MAUI iOS 尚未接入 Titan 引擎。
 
-### `mirror assembly ... does not match the patch baseline`
+## 回归测试
 
-客户端部署的镜像 DLL 与 baseline 不匹配，或文件已被修改。恢复目标版本原始镜像。
-
-### `is overloaded; patch methods are resolved by name`
-
-同一个 `__Patch` 类中存在同名方法。当前补丁方法按名称解析，必须消除重载；如果宿主 baseline 本身需要补其中一个重载，应通过完整发版调整可热修接口。
-
-### 补丁已部署但没有激活
-
-依次检查：
-
-1. 补丁是否位于运行实例实际使用的 `cache/macrosspatch/`。
-2. 进程是否在部署后重启。
-3. `content/LeanCLR/` 是否包含 EngineStub 和目标镜像，LeanCLR runtime 是否启动。
-4. 日志中是否存在 `Macross patch rejected` 及具体原因。
-5. GameProject、镜像、baseline 和补丁包是否属于同一发布版本。
+```powershell
+dotnet test Tests/Titan.Tests.Base --filter FullyQualifiedName~HotfixTests
+```

@@ -390,7 +390,7 @@ compute 里拿不到；改成 graphics pass 后路径已打开，这轮补上。
 - 旧节点数据里的散装贴图字段已删，旧场景的 Decal 节点需要重新指认 DecalMaterial。
 - §7.1 的法线图"边缘必须平 (128,128,255)"约定在材质图路径下依然成立。
 - 前向贴花（半透明物体上的贴花）仍未做。
-- 构建流程备忘：引擎属性集变化后需先重编 `Module/CSharpCodeTools` 再跑
+- 构建流程备忘：引擎属性集变化后需先重编 `App/CodeTools/CSharpCodeTools` 再跑
   `mode=DataCopyer`，否则旧 `Copyer.gen.cs` 引用已删属性会让 DataCopyer.All 工程编译失败，
   且它是 Engine.Window 的 AfterTargets 生成链，失败会卡住整体 build。
 

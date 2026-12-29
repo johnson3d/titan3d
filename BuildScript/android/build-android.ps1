@@ -39,8 +39,8 @@ $config = $Configuration.ToLowerInvariant()
 $nativeLibrary = Join-Path $root "binaries\android\$config\libCore.Android.so"
 # Native intermediates always land in intermediate/cpp/<Project>/<Config> (in-source builds are rejected by the CMakeLists guard).
 $nativeBuildDirectory = Join-Path $root "intermediate\cpp\Core.Android\$Configuration"
-$mauiDirectory = Join-Path $root 'Module\AloneGame.Maui'
-$engineProject = Join-Path $root 'Module\Engine.Android\Engine.Android.csproj'
+$mauiDirectory = Join-Path $root 'App\SlateApp\AloneGame.Maui'
+$engineProject = Join-Path $root 'App\Platform\Engine.Android\Engine.Android.csproj'
 $statePath = Join-Path $root 'codegen\Android\DataCopyer\.datacopyer.state.json'
 
 # The Apk stage needs dotnet and the Android SDK, so the toolchain is validated for the Managed stage (Native + Managed).
@@ -108,15 +108,17 @@ try {
         # Start-Process does not inherit Push-Location (the process CWD is unchanged), so the csproj must be an absolute path.
         # Under Debug the SDK defaults EmbedAssembliesIntoApk=False (FastDev mode) and the artifact cannot install standalone; embedding must be requested explicitly here.
         $mauiProject = Join-Path $mauiDirectory 'AloneGame.Maui.csproj'
+        $manifest = Get-Content -LiteralPath (Join-Path $root 'BuildScript\common\dependencies.json') -Raw | ConvertFrom-Json
+        $androidTfm = $manifest.dotnetSdk.targetFramework + '-android'
         Write-Host '[TITAN-STAGE] Apk'
         Invoke-AndroidCommand 'Apk' $tools.DotNet @(
-            'build', $mauiProject, '-f', 'net10.0-android', '-c', $Configuration,
+            'build', $mauiProject, '-f', $androidTfm, '-c', $Configuration,
             '-p:AndroidPackageFormats=apk', '-p:AndroidKeyStore=false', '-p:BuildProjectReferences=false',
             '-p:EmbedAssembliesIntoApk=true',
             "-p:AndroidSdkDirectory=$($tools.Sdk)", "-p:AndroidNdkDirectory=$($tools.Ndk)",
             "-p:JavaSdkDirectory=$($tools.JavaHome)")
 
-        $apkDirectory = Join-Path $mauiDirectory "bin\$Configuration\net10.0-android"
+        $apkDirectory = Join-Path $mauiDirectory "bin\$Configuration\$androidTfm"
         $signed = @()
         if (Test-Path -LiteralPath $apkDirectory) {
             $signed = @(Get-ChildItem -LiteralPath $apkDirectory -Filter '*-Signed.apk' -File -Recurse)

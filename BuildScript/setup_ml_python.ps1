@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     venv 落在 cache 下, 不进仓库 (cache 已被 .gitignore 忽略);
-    Module/MachineLearning 只保留 .py 源文件。
+    App/MachineLearning 只保留 .py 源文件。
 
     装好后引擎侧 (SrvViewer -> Generate NTC) 默认就用这里的解释器启动训练脚本。
 
@@ -192,4 +192,4 @@ Invoke-External -FilePath $venvPython -Arguments @('-c', $verifyScript)
 Write-Host ''
 Write-Host "venv:   $VenvDir"
 Write-Host "python: $venvPython"
-Write-Host '引擎侧 (SrvViewer -> Generate NTC) 默认就从这个解释器启动 Module\MachineLearning 下的训练脚本。'
+Write-Host '引擎侧 (SrvViewer -> Generate NTC) 默认就从这个解释器启动 App\MachineLearning 下的训练脚本。'

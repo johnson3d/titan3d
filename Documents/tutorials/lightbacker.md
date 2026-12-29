@@ -19,14 +19,14 @@
 TitanCMD.exe CookCfg=content\config\engineconfig_windows_cook.jscfg ExeCmd=BakeSceneGen
 ```
 
-（在仓库 `binaries/` 目录下运行，可执行文件位于 `binaries/net10.0/TitanCMD.exe`。）
+（在仓库 `binaries/` 目录下运行，可执行文件位于 `binaries/net11.0/TitanCMD.exe`。）
 
 ## 2. 一键烘焙 lightmap
 
 在 `binaries/` 目录下运行：
 
 ```powershell
-.\net10.0\TitanCMD.exe CookCfg=..\content\config\engineconfig_windows_cook.jscfg `
+.\net11.0\TitanCMD.exe CookCfg=..\content\config\engineconfig_windows_cook.jscfg `
   ExeCmd=Bake SceneAsset=tutorials/lightbacker/lightbacker.scene `
   Lightmap=..\cache\bake\lightbacker
 ```

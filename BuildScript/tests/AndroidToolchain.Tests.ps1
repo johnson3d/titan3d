@@ -167,7 +167,7 @@ function Write-Config {
     $config['requirements'] = [ordered]@{
         ndkMajor            = 27
         minimumCMakeVersion = '3.24'
-        dotnetSdkMajor      = 10
+        dotnetSdkMajor      = 11
     }
 
     New-Item -ItemType Directory -Force -Path (Split-Path $Path -Parent) | Out-Null
@@ -207,7 +207,7 @@ try {
     $cmakeGood = New-StubCommand (Join-Path $fixture 'tools\cmake-new.cmd') 'cmake version 4.4.0'
     $cmakeOld = New-StubCommand (Join-Path $fixture 'tools\cmake-old.cmd') 'cmake version 3.23.0'
     $ninja = New-StubCommand (Join-Path $fixture 'tools\ninja.cmd') '1.11.1'
-    $dotnet10 = New-StubCommand (Join-Path $fixture 'tools\dotnet10.cmd') '10.0.403 [C:\Program Files\dotnet\sdk]'
+    $dotnet11 = New-StubCommand (Join-Path $fixture 'tools\dotnet11.cmd') '11.0.101 [C:\Program Files\dotnet\sdk]'
     $dotnet8 = New-StubCommand (Join-Path $fixture 'tools\dotnet8.cmd') '8.0.300 [C:\Program Files\dotnet\sdk]'
 
     $nativeValues = @{
@@ -270,10 +270,10 @@ try {
 
     # 7. Only the managed stage requires dotnet/SDK/JDK; an insufficient SDK major version must also be rejected.
     $managedValues = $nativeValues.Clone()
-    $managedValues['dotnet'] = $dotnet10
+    $managedValues['dotnet'] = $dotnet11
     $managedFull = Write-Config (Join-Path $tempRoot 'managed.json') $managedValues
     $managed = Find-AndroidTools $repoRoot -Stage Managed -ConfigPath $managedFull
-    Assert-True ($managed.DotNet -eq $dotnet10) "Managed stage must return the configured dotnet, got '$($managed.DotNet)'"
+    Assert-True ($managed.DotNet -eq $dotnet11) "Managed stage must return the configured dotnet, got '$($managed.DotNet)'"
     Assert-True ($managed.Sdk -eq $androidSdk) "Managed stage must return the configured Android SDK, got '$($managed.Sdk)'"
     Assert-True ($managed.JavaHome -eq $javaHome) "Managed stage must return the configured JDK, got '$($managed.JavaHome)'"
 
@@ -299,7 +299,7 @@ try {
     $dotnetTooOld = Write-Config (Join-Path $tempRoot 'dotnet8.json') $oldDotnetValues
     Assert-ThrowsLike {
         Find-AndroidTools $repoRoot -Stage Managed -ConfigPath $dotnetTooOld
-    } @('(?i)dotnet', '(?i)sdk', '10') 'A dotnet without SDK 10 must be rejected'
+    } @('(?i)dotnet', '(?i)sdk', '11') 'A dotnet without SDK 11 must be rejected'
 
     # 8. Only the device stage requires adb.
     $device = Find-AndroidTools $repoRoot -Stage Device -ConfigPath $managedFull
@@ -380,7 +380,7 @@ try {
     $deviceConfig = Write-Config (Join-Path $tempRoot 'device-full.json') $deviceFull
     $deviceResult = Find-AndroidTools $repoRoot -Stage Device -ConfigPath $deviceConfig
     Assert-True ($deviceResult.Adb -eq $deviceFull['adb']) "Device stage must return adb, got '$($deviceResult.Adb)'"
-    Assert-True ($deviceResult.DotNet -eq $dotnet10) 'Device stage must keep the Managed tools it builds on'
+    Assert-True ($deviceResult.DotNet -eq $dotnet11) 'Device stage must keep the Managed tools it builds on'
 
     # 15. ninja must actually run; checking file existence alone is not enough.
     $badNinja = New-StubCommand (Join-Path $fixture 'tools\ninja-broken.cmd') 'ninja: broken' 1

@@ -22,7 +22,7 @@ using (new Profiler.TimeScopeHelper(ScopeChildren))
 - 图形入口：BrickManager 工具栏 `Create Plugin...`，填写后点 `Create`，脚本日志显示在弹窗下方。
 - 命令行入口（仓库根目录执行）：
 ```powershell
-# 平台缺省 All；-Platforms 'Windows,Android' 生成分平台工程；-NoLoadOnInit / -LeanClr / -Build 可选
+# 平台缺省 All；-Platforms 'Windows,Android' 生成分平台工程；-NoLoadOnInit / -Build 可选
 .\BuildScript\New-TitanPlugin.ps1 -Name MyPlugin -Category Game -Dependencies Inventory
 # Category 可多级；-Folder 指定插件目录名（缺省同插件名），下例生成 Plugins\GameServer\Lobby\LobbyServer.plugin（同 Gate/GateServer 的结构）
 .\BuildScript\New-TitanPlugin.ps1 -Name LobbyServer -Category GameServer -Folder Lobby -Platforms Windows
@@ -816,109 +816,37 @@ public float ColorWeight { get; set; }
 (`content/config/engineconfig_windows_localization.jscfg` 启动): 只更新目录用 Scan → Save Catalog; 同时改源码用
 Scan → Preview Rewrite → Apply Rewrite (Apply 会先自动保存 catalog)。
 
-## 15.让游戏插件支持 LeanCLR 热更
+## 15.让游戏插件支持方法级热更
 
-> 强制约束与背后原因见 `CodingGuidelines.md` §11 (产物分工 / 暴露规则 / targets 职责 /
-> 构建顺序引用 / 部署与自动注册)。下面只给可直接照抄的写法, 以 `<Game>` 代指插件名。
-
-接入后的产物:
-
-```text
-binaries\Plugins\...\<Game>.All.dll                  ← 真实实现 + intrinsic 代理
-content\LeanCLR\<Game>\<Game>.All.LeanClrStub.dll   ← VM 用的同名空壳, 引擎启动自动注册
-```
-
-### 15.1 标注要暴露的类与方法
+宿主在发版前给方法加 `[EngineNS.Hotfix.TtHotfixable]`，例如 [Survivor 的 ClickItem](../../Plugins/Game/Survivor/GameMode.cs)。
+在独立补丁工程中声明目标，使用真实宿主类型和原有状态。
 
 ```csharp
-namespace Game
+using EngineNS.Hotfix;
+using Survivor;
+
+public static class InventoryFix
 {
-    // 类级白名单: 不被子类继承, 派生类要进 VM 也得单独标
-    [EngineNS.LeanCLR.TtLeanClr]
-    public class TtMonster
+    [TtHotfix(typeof(TtGameMode), nameof(TtGameMode.ClickItem))]
+    public static void FixClick(TtGameMode self, Inventory.TtInventory inventory, short index)
     {
-        // 方法级: 必须标 [Rtti.Meta], 且不带 NoMacrossUseable
-        [EngineNS.Rtti.Meta]
-        public int Hit(int damage) { ... }
-
-        // 其它 [TtLeanClr] 宿主类型可以作参数/返回值
-        [EngineNS.Rtti.Meta]
-        public void Attack(TtMonster target, float scale) { ... }
-
-        // string 按值拷贝, null 透传
-        [EngineNS.Rtti.Meta]
-        public string Say(string text) { ... }
-
-        // 不暴露给 VM
-        [EngineNS.Rtti.Meta(Flags = EngineNS.Rtti.MetaAttribute.EMetaFlags.NoMacrossUseable)]
-        public void InternalTick() { ... }
+        if (inventory?.Items == null || index < 0 || index >= inventory.Items.Count)
+            return;
+        self.SwapItem = inventory.SwapItem(self.SwapItem, index);
     }
 }
 ```
 
-❗ 枚举 / 数组 (含 `string[]`) / `TtTask` / 委托 / 泛型 / `ref`·`out`·`in` / `params` 参数的方法会被跳过并报
-`TTLC001`; 嵌套类、泛型类报 `TTLC002`。
+使用 [GameProject.Patch](../../App/GameProject.Patch/GameProject.Patch.csproj) 编译，按 [热更指南](../editor/GameProjectHotPatch.md) 指定发版目录。不要在补丁里调用同一对象的同一入口，否则会递归。
 
-### 15.2 用脚本接入宿主与桩工程
+单函数开关可由宿主或补丁调用。实验方法在标记上加 `AutoInstall = false` 后，整包安装时先保持关闭。
 
-宿主工程必须位于 `Plugins\` 下、面向 `net8.0`，并设置
-`<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`。从仓库根目录执行：
-
-```powershell
-.\BuildScript\New-LeanClrStub.ps1 `
-    -HostProject Plugins\Game\<Game>\<Game>.All\<Game>.All.csproj
+```csharp
+var hotfix = EngineNS.TtEngine.Instance.HotfixManager;
+hotfix.Install(typeof(TtGameMode), nameof(TtGameMode.ClickItem));
+bool enabled = hotfix.IsInstalled(typeof(TtGameMode), nameof(TtGameMode.ClickItem));
+hotfix.Uninstall(typeof(TtGameMode), nameof(TtGameMode.ClickItem));
 ```
-
-脚本根据宿主上层唯一的 `.plugin` 文件确定 `<Game>`，并自动完成：
-
-- 给宿主补充 `LeanClrPlugin.targets` Import（已有时不重复添加）。
-- 生成同级 `<Game>.LeanClrStub\<Game>.LeanClrStub.csproj`。
-- 把桩工程加入 `EngineAll.sln`，并放进宿主所在的 solution folder。
-
-默认重跑是幂等的：已有桩工程不会被覆盖。只有确认要恢复标准模板时才使用 `-Force`：
-
-```powershell
-.\BuildScript\New-LeanClrStub.ps1 `
-    -HostProject Plugins\Game\<Game>\<Game>.All\<Game>.All.csproj `
-    -Force
-```
-
-生成结果可在 VS “依赖项 → 分析器 → Titan.LeanClrGenerator” 下实时查看；
-`obj\LeanClrGenerated\` 下是供桩工程收集的落盘副本，不要手改。
-
-### 15.3 桩工程职责与特殊用法
-
-生成的桩工程不写源码；目标框架、程序集名 (`<Game>.All.LeanClrStub`)、EngineStub 引用、
-对宿主的构建顺序引用和部署都由 `LeanClrStub.targets` 提供。
-
-- 测试/探针用桩不进正式扫描目录时加 `<LeanClrDeployToContent>false</LeanClrDeployToContent>`
-  （参考 `Tests/Titan.Tests.LeanCLR.HostGame.Stub`）。
-- 非插件桩的 VM 程序集只需部署时，直接导入 `LeanClrDeploy.targets`
-  （参考 `Module/LeanClrEngineStub`）：
-
-```xml
-<Import Project="..\..\BuildScript\LeanClrDeploy.targets" />
-```
-
-### 15.4 构建与验证
-
-首次接入时可让脚本生成后立即构建 Debug 桩工程：
-
-```powershell
-.\BuildScript\New-LeanClrStub.ps1 `
-    -HostProject Plugins\Game\<Game>\<Game>.All\<Game>.All.csproj `
-    -Build
-# 期望输出: LeanCLR: <Game>.All.LeanClrStub -> ...\content\LeanCLR\<Game>\
-```
-
-也可以直接构建已生成的桩工程：
-
-```powershell
-dotnet build Plugins\Game\<Game>\<Game>.LeanClrStub\<Game>.LeanClrStub.csproj -c Debug -p:SolutionDir=e:\GitHub\titanengine\
-```
-
-不需要修改 `TtEngineConfig.LeanClrAssemblies`：引擎启动时会递归扫描 `content\LeanCLR` 自动注册。
-部署产物已被 `.gitignore` 忽略，不要提交。
 
 ## 16.给资产增加 Cook (进度上报 + 协作式取消)
 

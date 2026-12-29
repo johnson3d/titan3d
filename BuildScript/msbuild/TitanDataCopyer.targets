@@ -6,9 +6,9 @@
   再用父构建的精确 TargetPath 与匹配配置的原生库生成 codegen/<Platform>/DataCopyer。
 
   子构建显式关闭源码生成和反射阶段，宿主以普通程序集引用消费已构建的引擎，不重建父引擎。
-  Windows 手动执行：dotnet msbuild Module/Engine.Window/Engine.Window.csproj -t:TitanRunDataCopyerStage -p:Configuration=Debug
-  Mac 在 CMake 源码/native 与 Engine.Mac 构建成功后执行：dotnet msbuild Module/Engine.Mac/Engine.Mac.csproj -t:TitanRunDataCopyerStage -p:TitanPlatform=Mac -p:Configuration=Debug -p:SkipTitanCodeGen=true
-  Android 在 Windows 主机上以 Core.Window.dll 承载导入执行：dotnet msbuild Module/Engine.Android/Engine.Android.csproj -t:TitanRunDataCopyerStage -p:TitanPlatform=Android -p:Configuration=Debug -p:SkipTitanCodeGen=true
+  Windows 手动执行：dotnet msbuild App/Platform/Engine.Window/Engine.Window.csproj -t:TitanRunDataCopyerStage -p:Configuration=Debug
+  Mac 在 CMake 源码/native 与 Engine.Mac 构建成功后执行：dotnet msbuild App/Platform/Engine.Mac/Engine.Mac.csproj -t:TitanRunDataCopyerStage -p:TitanPlatform=Mac -p:Configuration=Debug -p:SkipTitanCodeGen=true
+  Android 在 Windows 主机上以 Core.Window.dll 承载导入执行：dotnet msbuild App/Platform/Engine.Android/Engine.Android.csproj -t:TitanRunDataCopyerStage -p:TitanPlatform=Android -p:Configuration=Debug -p:SkipTitanCodeGen=true
   自定义产物目录通过 TitanReflectionNativeDirectory / TitanReflectionPluginDirectory 显式传入。
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -27,13 +27,13 @@
     <PropertyGroup>
       <_TitanDataCopyerRoot Condition="'$(TitanRoot)' != ''">$([MSBuild]::NormalizeDirectory('$(TitanRoot)'))</_TitanDataCopyerRoot>
       <_TitanDataCopyerRoot Condition="'$(_TitanDataCopyerRoot)' == ''">$(TitanRepositoryRoot)</_TitanDataCopyerRoot>
-      <TitanReflectionNativeDirectory Condition="'$(TitanReflectionNativeDirectory)' == '' AND '$(TitanDataCopyerSourcesOnly)' == 'true' AND '$(TitanPlatform)' == 'Windows'">$([MSBuild]::NormalizePath('$(_TitanDataCopyerRoot)', 'binaries', '$(TitanNativeOutputDirName)'))</TitanReflectionNativeDirectory>
+      <TitanReflectionNativeDirectory Condition="'$(TitanReflectionNativeDirectory)' == '' AND '$(TitanPlatform)' == 'Windows' AND '$(TitanNativeOutputDirName)' != ''">$([MSBuild]::NormalizePath('$(_TitanDataCopyerRoot)', 'binaries', '$(TitanNativeOutputDirName)'))</TitanReflectionNativeDirectory>
       <TitanReflectionNativeDirectory Condition="'$(TitanReflectionNativeDirectory)' == ''">$([MSBuild]::NormalizePath('$(_TitanDataCopyerRoot)', 'binaries', $([System.String]::Copy('$(Configuration)').ToLowerInvariant())))</TitanReflectionNativeDirectory>
       <_TitanDataCopyerMode Condition="'$(TitanDataCopyerSourcesOnly)' == 'true'">SourcesOnly=true</_TitanDataCopyerMode>
       <!-- Android 默认插件目录必须先于桌面默认值求值；否则会命中 binaries/Plugins 而混用桌面产物。 -->
       <TitanReflectionPluginDirectory Condition="'$(TitanReflectionPluginDirectory)' == '' AND '$(TitanPlatform)' == 'Android'">$([MSBuild]::NormalizePath('$(_TitanDataCopyerRoot)', 'binaries', 'android', 'Plugins'))</TitanReflectionPluginDirectory>
       <TitanReflectionPluginDirectory Condition="'$(TitanReflectionPluginDirectory)' == ''">$([MSBuild]::NormalizePath('$(_TitanDataCopyerRoot)', 'binaries', 'Plugins'))</TitanReflectionPluginDirectory>
-      <_TitanReflectionProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', '..', 'Module', 'CSharpReflectionTools', 'CSharpReflectionTools.csproj'))</_TitanReflectionProject>
+      <_TitanReflectionProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', '..', 'App', 'CodeTools', 'CSharpReflectionTools', 'CSharpReflectionTools.csproj'))</_TitanReflectionProject>
       <_TitanReflectionHost>$([MSBuild]::NormalizePath('$(_TitanDataCopyerRoot)', 'binaries', 'Tools', 'Reflection', '$(TitanPlatform)', '$(Configuration)', '$(_TitanTargetFramework)', 'CSharpReflectionTools.dll'))</_TitanReflectionHost>
     </PropertyGroup>
     <Error Condition="'$(TitanPlatform)' != 'Windows' AND '$(TitanPlatform)' != 'Mac' AND '$(TitanPlatform)' != 'Android'" Text="反射阶段只支持 TitanPlatform=Windows|Mac|Android，当前为 '$(TitanPlatform)'。" />

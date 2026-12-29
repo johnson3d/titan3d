@@ -8,4 +8,4 @@ set "TEMP=%TITAN_BUILD_TEMP%"
 set "TMP=%TITAN_BUILD_TEMP%"
 
 cd %~dp0\binaries
-%~dp0\binaries\net10.0\GameBuilder.exe %~dp0\ %~dp0\Module\GameProject\GameProject.csproj %~dp0\content net10.0 %~dp0\content\config\engineconfig_windows_alonegame.jscfg
+%~dp0\binaries\net11.0\GameBuilder.exe %~dp0\ %~dp0\App\GameProject\GameProject.csproj %~dp0\content net11.0 %~dp0\content\config\engineconfig_windows_alonegame.jscfg

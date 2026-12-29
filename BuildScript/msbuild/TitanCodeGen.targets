@@ -7,7 +7,7 @@
 
   Usage:
     Core.Window.vcxproj  → <Import Project="..\BuildScript\msbuild\TitanCodeGen.targets" />
-    Engine.Window.csproj → <Import Project="..\..\BuildScript\msbuild\TitanCodeGen.targets" />
+    Engine.Window.csproj → <Import Project="..\..\..\BuildScript\msbuild\TitanCodeGen.targets" />
 
   Incremental behaviour:
     Native bindings compare input timestamps against codegen/<Platform>/NativeBinder/.codegen.stamp.
@@ -85,11 +85,11 @@
     <_CodeGenCppProject>$(TitanNativeBinderDirectory)\CodeGen.vcxitems</_CodeGenCppProject>
     <_CodeGenCSharpProject>$(TitanNativeBinderDirectory)\CodeGenCSharp.projitems</_CodeGenCSharpProject>
     <_TitanSourceProject Condition="'$(TitanEnginePlatform)' != ''">$(MSBuildProjectFullPath)</_TitanSourceProject>
-    <_TitanSourceProject Condition="'$(_TitanSourceProject)' == '' AND '$(TitanPlatform)' == 'Mac'">$([MSBuild]::NormalizePath('$(_TitanRoot)', 'Module', 'Engine.Mac', 'Engine.Mac.csproj'))</_TitanSourceProject>
-    <_TitanSourceProject Condition="'$(_TitanSourceProject)' == '' AND '$(TitanPlatform)' == 'Android'">$([MSBuild]::NormalizePath('$(_TitanRoot)', 'Module', 'Engine.Android', 'Engine.Android.csproj'))</_TitanSourceProject>
-    <_TitanSourceProject Condition="'$(_TitanSourceProject)' == ''">$([MSBuild]::NormalizePath('$(_TitanRoot)', 'Module', 'Engine.Window', 'Engine.Window.csproj'))</_TitanSourceProject>
-    <_CppWeavingProject>$([MSBuild]::NormalizePath('$(_TitanRoot)', 'Module', 'CppWeavingTools', 'CppWeavingTools.csproj'))</_CppWeavingProject>
-    <_CSharpCodeToolsProject>$([MSBuild]::NormalizePath('$(_TitanRoot)', 'Module', 'CSharpCodeTools', 'CSharpCodeTools.csproj'))</_CSharpCodeToolsProject>
+    <_TitanSourceProject Condition="'$(_TitanSourceProject)' == '' AND '$(TitanPlatform)' == 'Mac'">$([MSBuild]::NormalizePath('$(_TitanRoot)', 'App', 'Platform', 'Engine.Mac', 'Engine.Mac.csproj'))</_TitanSourceProject>
+    <_TitanSourceProject Condition="'$(_TitanSourceProject)' == '' AND '$(TitanPlatform)' == 'Android'">$([MSBuild]::NormalizePath('$(_TitanRoot)', 'App', 'Platform', 'Engine.Android', 'Engine.Android.csproj'))</_TitanSourceProject>
+    <_TitanSourceProject Condition="'$(_TitanSourceProject)' == ''">$([MSBuild]::NormalizePath('$(_TitanRoot)', 'App', 'Platform', 'Engine.Window', 'Engine.Window.csproj'))</_TitanSourceProject>
+    <_CppWeavingProject>$([MSBuild]::NormalizePath('$(_TitanRoot)', 'App', 'CodeTools', 'CppWeavingTools', 'CppWeavingTools.csproj'))</_CppWeavingProject>
+    <_CSharpCodeToolsProject>$([MSBuild]::NormalizePath('$(_TitanRoot)', 'App', 'CodeTools', 'CSharpCodeTools', 'CSharpCodeTools.csproj'))</_CSharpCodeToolsProject>
     <_TitanCodeGenWeavingExtraArgs Condition="'$(TitanCodeGenAllowParseErrors)' == 'true'">AllowParseErrors=1</_TitanCodeGenWeavingExtraArgs>
   </PropertyGroup>
 
@@ -105,9 +105,9 @@
     <_CppProjectInputs Include="$(_TitanRoot)Core.Window\Core.Window.vcxproj;$(_TitanRoot)NativeCode\**\*.vcxitems;$(_TitanRoot)3rd\native\**\*.vcxitems" />
     <_TitanToolchainInputs Include="$(_TitanRoot)Directory.Packages.props" Condition="Exists('$(_TitanRoot)Directory.Packages.props')" />
     <_TitanToolchainInputs Include="$(_TitanRoot)global.json" Condition="Exists('$(_TitanRoot)global.json')" />
-    <_CppWeavingBuildInputs Include="$(_CppWeavingProject);$(_TitanRoot)Module\CppWeavingTools\**\*.cs;@(_TitanToolchainInputs)"
-                            Exclude="$(_TitanRoot)Module\CppWeavingTools\bin\**;$(_TitanRoot)Module\CppWeavingTools\obj\**" />
-    <_CSharpCodeToolsBuildInputs Include="$(_CSharpCodeToolsProject);$(_TitanRoot)BuildScript\msbuild\TitanPlatform.props;$(_TitanRoot)Module\CSharpCodeTools\**\*.cs;@(_TitanToolchainInputs)"
+    <_CppWeavingBuildInputs Include="$(_CppWeavingProject);$(_TitanRoot)App\CodeTools\CppWeavingTools\**\*.cs;@(_TitanToolchainInputs)"
+                            Exclude="$(_TitanRoot)App\CodeTools\CppWeavingTools\bin\**;$(_TitanRoot)App\CodeTools\CppWeavingTools\obj\**" />
+    <_CSharpCodeToolsBuildInputs Include="$(_CSharpCodeToolsProject);$(_TitanRoot)BuildScript\msbuild\TitanPlatform.props;$(_TitanRoot)App\CodeTools\CSharpCodeTools\**\*.cs;@(_TitanToolchainInputs)"
                                  Exclude="$(_TitanRoot)**\bin\**;$(_TitanRoot)**\obj\**" />
     <_CppWeavingTemplates Include="$(TitanCodeGenTemplatesDirectory)\Empty_CodeGen.vcxitems;$(TitanCodeGenTemplatesDirectory)\Empty_CodeGenCSharp.projitems" />
   </ItemGroup>
@@ -202,7 +202,7 @@
 
   <Target Name="TitanGenerateGlueCode" BeforeTargets="Build;ClCompile;CoreCompile"
           DependsOnTargets="TitanGenerateNativeBindings;TitanGenerateManagedSources"
-          Condition="'$(DesignTimeBuild)' != 'true' AND '$(SkipTitanCodeGen)' != 'true' AND '$(TitanConsumeSourceOutputs)' != 'true' AND '$(LeanClrHostProject)' == ''" />
+          Condition="'$(DesignTimeBuild)' != 'true' AND '$(SkipTitanCodeGen)' != 'true' AND '$(TitanConsumeSourceOutputs)' != 'true'" />
 
   <Target Name="TitanGenerateNativeBindings"
           DependsOnTargets="_EnsureCodeGenToolsBuilt;_InvalidateMissingCodeGenOutputs"

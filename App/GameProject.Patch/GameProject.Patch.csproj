@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../BuildScript/msbuild/TitanManagedProject.props" />
+  <PropertyGroup>
+    <TargetFramework>$(_TitanTargetFramework)</TargetFramework>
+    <PublishAot>false</PublishAot>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <TitanHotfixHostDir Condition="'$(TitanHotfixHostDir)' == ''">$(TtTitanRoot)binaries/$(TargetFramework)</TitanHotfixHostDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 只引用已发版的真实类型。补丁目录不得带另一份宿主程序集。 -->
+    <Reference Include="$(TitanHotfixHostDir)/GameProject.dll" Private="false" Condition="Exists('$(TitanHotfixHostDir)/GameProject.dll')" />
+    <Reference Include="$(TitanHotfixHostDir)/$(TitanEngineAssemblyName).dll" Private="false" Condition="Exists('$(TitanHotfixHostDir)/$(TitanEngineAssemblyName).dll')" />
+    <Reference Include="$(TitanHotfixHostDir)/*.All.dll;$(TitanHotfixHostDir)/*.$(TitanPluginPlatformSuffix).dll"
+               Exclude="$(TitanHotfixHostDir)/$(TitanEngineAssemblyName).dll" Private="false" />
+    <ProjectReference Include="../HotfixWeaver/HotfixWeaver.csproj" ReferenceOutputAssembly="false"
+                      OutputItemType="_TitanHotfixTool" Private="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishReadyToRun;PublishAot;OutDir;OutputPath;PublishDir" />
+    <!-- 首次构建尚无宿主，或单独编译外部补丁时，不带入 lake 示例。 -->
+    <Compile Remove="LakeFix.cs" Condition="'$(TitanHotfixSource)' != '' or !Exists('$(TitanHotfixHostDir)/GameProject.dll') or !Exists('$(TitanHotfixHostDir)/$(TitanEngineAssemblyName).dll')" />
+    <Compile Include="$(TitanHotfixSource)" Condition="'$(TitanHotfixSource)' != ''" />
+    <_TitanPatchFiles Include="@(Compile)" />
+  </ItemGroup>
+  <Target Name="BindHotfix" AfterTargets="CoreCompile" Condition="'@(_TitanPatchFiles)' != '' and '$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'">
+    <Exec Command="dotnet &quot;@(_TitanHotfixTool)&quot; bind &quot;@(IntermediateAssembly)&quot; &quot;$(TitanHotfixHostDir)/.&quot; &quot;$(TitanHotfixMvid)&quot;" />
+  </Target>
+  <Target Name="ReportHotfix" AfterTargets="Build" Condition="'@(_TitanPatchFiles)' != ''">
+    <GetFileHash Files="$(TargetPath)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_TitanHotfixHash" />
+    </GetFileHash>
+    <Message Importance="high" Text="HotfixDll=$(TargetPath) HotfixSha256=$(_TitanHotfixHash)" />
+  </Target>
+</Project>

@@ -5,7 +5,7 @@
 
 - 资产与运行时：`CSharpCode/Bricks/Audio/`（`TtSoundWave.cs`、`TtSoundCue.cs`、`TtSoundAttenuation.cs`、`TtAudioManager.cs`、`TtAudioMixer.cs`、`TtPcmData.cs`）
 - 编辑器：`CSharpCode/Editor/Forms/SoundWaveEditor.cs`、`SoundCueEditor.cs`、`SoundAttenuationEditor.cs`
-- 批量导入命令：`Module/TitanCMD/Command/TtAudioAssets.cs`
+- 批量导入命令：`App/TitanCMD/Command/TtAudioAssets.cs`
 
 ## 1. 三类资产的关系
 
@@ -467,7 +467,7 @@ if (wave != null)
 }
 ```
 
-程序化创建并保存资产的标准流程（参考 `Module/TitanCMD/Command/TtAudioAssets.cs`）：先准备/复用 `.ameta` 并 `AssetMetaManager.RegAsset`，设置 `TypeStr`、`AssetName`，再 `asset.SaveAssetTo(rname)`；需要让已运行的运行时立刻用上新内容时，再调用 `SoundWaveManager.ReloadSoundWave` / `SoundCueManager.ReloadSoundCue` / `AttenuationManager.ReloadSoundAttenuation`：
+程序化创建并保存资产的标准流程（参考 `App/TitanCMD/Command/TtAudioAssets.cs`）：先准备/复用 `.ameta` 并 `AssetMetaManager.RegAsset`，设置 `TypeStr`、`AssetName`，再 `asset.SaveAssetTo(rname)`；需要让已运行的运行时立刻用上新内容时，再调用 `SoundWaveManager.ReloadSoundWave` / `SoundCueManager.ReloadSoundCue` / `AttenuationManager.ReloadSoundAttenuation`：
 
 ```csharp
 var name = RName.GetRName("tutorials/audio/attenuation/my_att.soundattenuation");

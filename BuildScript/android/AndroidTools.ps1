@@ -214,6 +214,11 @@ function Invoke-AndroidProcess {
     foreach ($argument in $Arguments) {
         $line += (ConvertTo-AndroidBatchArgument $argument) + ' '
     }
+    # A batch tool must return to run.cmd so it records ERRORLEVEL in the wrapper directory,
+    # even when dotnet is launched from the repository root for global.json resolution.
+    if ($File -match '\.(cmd|bat)$') {
+        $line = 'call ' + $line
+    }
     # Parentheses are mandatory: in PowerShell comma binds tighter than '+', so the line would split into two array elements.
     $lines = @(
         '@echo off',
@@ -560,7 +565,7 @@ function Find-AndroidTools {
 
     $ndkMajor = 27
     $minimumCMake = '3.24'
-    $dotnetMajor = 10
+    $dotnetMajor = 11
     if ($null -ne $requirements) {
         $ndkMajor = Get-AndroidRequiredInt -Requirements $requirements -Name 'ndkMajor' -Default $ndkMajor `
             -ConfigPath $resolvedConfig -InstallHint "Use NDK r$ndkMajor unless you have a specific reason to switch."

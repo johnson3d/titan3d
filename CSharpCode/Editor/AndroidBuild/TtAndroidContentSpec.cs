@@ -5,7 +5,7 @@ using System.Text;
 
 namespace EngineNS.Editor.AndroidBuild
 {
-    // 只负责 Module/AloneGame.Maui/TitanContent.txt：解析、校验、增删与 ASCII CRLF 写回。
+    // 只负责 App/SlateApp/AloneGame.Maui/TitanContent.txt：解析、校验、增删与 ASCII CRLF 写回。
     // 暂存脚本（Stage-AndroidContent.ps1）是它的唯一消费者，格式约束由脚本决定。
     public sealed class TtAndroidContentSpec
     {

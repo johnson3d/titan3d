@@ -22,23 +22,20 @@ public class TtMacrossModuleMsbuildEvalTests
     {
         _root = Path.Combine(TestContext.CurrentContext.WorkDirectory,
             $"TitanEvalFixture-{Guid.NewGuid():N}");
-        var projDir = Path.Combine(_root, "Module", "GameProj");
+        var projDir = Path.Combine(_root, "App", "GameProj");
         Directory.CreateDirectory(projDir);
         Directory.CreateDirectory(Path.Combine(_root, "BuildScript", "msbuild"));
         Directory.CreateDirectory(Path.Combine(_root, "BuildScript", "common"));
         Directory.CreateDirectory(Path.Combine(projDir, "src"));
+        var repo = EngineNS.Editor.TtTitanBuildOutput.FindRepositoryRoot(TestContext.CurrentContext.TestDirectory);
 
-        File.Copy(Path.Combine(TestContext.CurrentContext.TestDirectory,
-            "..", "..", "..", "..", "..", "BuildScript", "msbuild", "TitanPlatform.props"),
+        File.Copy(Path.Combine(repo, "BuildScript", "msbuild", "TitanPlatform.props"),
             Path.Combine(_root, "BuildScript", "msbuild", "TitanPlatform.props"));
-        File.Copy(Path.Combine(TestContext.CurrentContext.TestDirectory,
-            "..", "..", "..", "..", "..", "BuildScript", "msbuild", "TitanFramework.props"),
+        File.Copy(Path.Combine(repo, "BuildScript", "msbuild", "TitanFramework.props"),
             Path.Combine(_root, "BuildScript", "msbuild", "TitanFramework.props"));
-        File.Copy(Path.Combine(TestContext.CurrentContext.TestDirectory,
-            "..", "..", "..", "..", "..", "BuildScript", "msbuild", "TitanManagedProject.props"),
+        File.Copy(Path.Combine(repo, "BuildScript", "msbuild", "TitanManagedProject.props"),
             Path.Combine(_root, "BuildScript", "msbuild", "TitanManagedProject.props"));
-        File.Copy(Path.Combine(TestContext.CurrentContext.TestDirectory,
-            "..", "..", "..", "..", "..", "BuildScript", "common", "dependencies.json"),
+        File.Copy(Path.Combine(repo, "BuildScript", "common", "dependencies.json"),
             Path.Combine(_root, "BuildScript", "common", "dependencies.json"));
         File.WriteAllText(Path.Combine(_root, "Directory.Build.props"),
             "<Project>\n  <Import Project=\"$(MSBuildThisFileDirectory)BuildScript\\msbuild\\TitanFramework.props\" />\n</Project>");

@@ -18,7 +18,7 @@
   <Import Project="..\LoginServer\LoginServer.projitems" Label="Shared" />
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\Module\Engine.Window\Engine.Window.csproj" />
+    <ProjectReference Include="..\..\..\..\App\Platform\Engine.Window\Engine.Window.csproj" />
     <ProjectReference Include="..\..\GameServer.Window\GameServer.Window.csproj" />
   </ItemGroup>
 

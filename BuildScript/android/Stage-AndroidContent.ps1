@@ -58,7 +58,7 @@ if ($out -ine $expectedOut) {
     throw "Staging is only allowed into intermediate\android\content\$Configuration, got '$out'"
 }
 
-$contentList = Join-Path $root 'Module\AloneGame.Maui\TitanContent.txt'
+$contentList = Join-Path $root 'App\SlateApp\AloneGame.Maui\TitanContent.txt'
 if (-not (Test-Path -LiteralPath $contentList -PathType Leaf)) { throw "Missing content manifest: $contentList" }
 
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }

@@ -53,7 +53,7 @@ namespace EngineNS.Graphics.Pipeline.Common.Post
     {
         public const string AssetExt = ".ntc";
 
-        // ---- 与 Module/MachineLearning/NTC/ntc_format.py 逐字节一致的常量 ----
+        // ---- 与 App/MachineLearning/NTC/ntc_format.py 逐字节一致的常量 ----
         public const int HeaderBytes = 128;
         public const int LevelEntryBytes = 16;
         public const int LatentAlign = 128;

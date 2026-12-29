@@ -47,25 +47,25 @@ $nativeConfig = $native.Configuration
 $nativeBuilt = $false
 
 # The two generator tools compile their own sources independently; generation per configuration only starts after bootstrap succeeds.
-$cppWeavingProject = 'Module\CppWeavingTools\CppWeavingTools.csproj'
-$csharpCodeToolsProject = 'Module\CSharpCodeTools\CSharpCodeTools.csproj'
+$cppWeavingProject = 'App\CodeTools\CppWeavingTools\CppWeavingTools.csproj'
+$csharpCodeToolsProject = 'App\CodeTools\CSharpCodeTools\CSharpCodeTools.csproj'
 
 $analyzerProjects = @(
-    'Module\CompilingGenerator\CompilingGenerator.csproj',
-    'Module\TtEngineLints\TtEngineLints.csproj'
+    'App\CodeTools\CompilingGenerator\CompilingGenerator.csproj',
+    'App\CodeTools\TtEngineLints\TtEngineLints.csproj'
 )
 
 $additionalToolProjects = @(
-    'Module\CSharpCompiler\CSharpCompiler.csproj',
-    'Module\GameBuilder\GameBuilder.csproj',
-    'Module\TitanBaker\TitanBaker.csproj',
-    'Module\TitanCMD\TitanCMD.csproj',
-    'Module\SlateApp\LocalizationTool\LocalizationTool.csproj'
+    'App\CodeTools\CSharpCompiler\CSharpCompiler.csproj',
+    'App\GameBuilder\GameBuilder.csproj',
+    'App\CodeTools\TitanBaker\TitanBaker.csproj',
+    'App\TitanCMD\TitanCMD.csproj',
+    'App\SlateApp\LocalizationTool\LocalizationTool.csproj'
 )
 
 $managedProjects = @(
-    'Module\Engine.Window\Engine.Window.csproj',
-    'Module\MainEditor\MainEditor.csproj'
+    'App\Platform\Engine.Window\Engine.Window.csproj',
+    'App\MainEditor\MainEditor.csproj'
 )
 
 $pluginProjects = @()
@@ -120,6 +120,7 @@ function Invoke-DotNetBuild {
         ('/p:SolutionDir=' + $repoRoot + '\'),
         ('/p:TitanRoot=' + $repoRoot + '\'),
         '/p:TitanPlatform=Windows',
+        ('/p:TitanNativeDll=' + $native.NativeDll),
         '/p:SkipTitanCodeGen=true',
         '--no-restore'
     ) + $ExtraProperties
@@ -165,7 +166,7 @@ function Invoke-CSharpCodeTools {
         ('TitanRoot=' + $repoRoot),
         'Platform=Windows',
         ('Configuration=' + $BuildConfiguration),
-        ('csproj=' + (Test-RepoFile 'Module\Engine.Window\Engine.Window.csproj'))
+        ('csproj=' + (Test-RepoFile 'App\Platform\Engine.Window\Engine.Window.csproj'))
     ) $repoRoot
 }
 
@@ -321,9 +322,6 @@ foreach ($config in $configs) {
     # native 只有一份配置（由 jscfg 决定），-Configuration All 时也只编一次。
     if (-not $SkipNative -and -not $nativeBuilt) {
         Write-Host ''
-        Write-Host "== Build LeanCLR Windows x64 static libraries ($nativeConfig) =="
-        & "$PSScriptRoot\leanclr\build-leanclr.ps1" -Configuration $nativeConfig
-
         Write-Host "== Build Core.Window x64 ($nativeConfig, NativeDll=$($native.NativeDll)) =="
         Invoke-External $msbuild @(
             (Test-RepoFile 'Core.Window\Core.Window.vcxproj'),
@@ -378,10 +376,11 @@ foreach ($config in $configs) {
             Write-Host "== Generate DataCopyer from built Engine.Window ($config) =="
             Invoke-External $dotnet @(
                 'msbuild',
-                (Test-RepoFile 'Module\Engine.Window\Engine.Window.csproj'),
+                (Test-RepoFile 'App\Platform\Engine.Window\Engine.Window.csproj'),
                 '-nologo',
                 '-t:TitanRunDataCopyerStage',
                 ('-p:Configuration=' + $config),
+                ('-p:TitanNativeDll=' + $native.NativeDll),
                 ('/p:SolutionDir=' + $repoRoot + '\'),
                 ('/p:TitanRoot=' + $repoRoot + '\'),
                 '/p:TitanPlatform=Windows'

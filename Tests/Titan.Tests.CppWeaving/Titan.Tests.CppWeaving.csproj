@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Module\CppWeavingTools\CppWeavingTools.csproj" />
-    <ProjectReference Include="..\..\Module\TitanProjectEval\TitanProjectEval.csproj" />
+    <ProjectReference Include="..\..\App\CodeTools\CppWeavingTools\CppWeavingTools.csproj" />
+    <ProjectReference Include="..\..\App\CodeTools\TitanProjectEval\TitanProjectEval.csproj" />
   </ItemGroup>
 </Project>

@@ -5,12 +5,11 @@
       "name": "MainEditor: Debug (native C++, lldb)",
       "type": "lldb",
       "request": "launch",
-      "program": "${workspaceFolder}/binaries/net10.0/MainEditor",
+      "program": "${workspaceFolder}/binaries/net11.0/MainEditor",
       "args": [
-        "NativeDLL=debug",
         "config=${workspaceFolder}/content/config/engineconfig_mac_vk.jscfg"
       ],
-      "cwd": "${workspaceFolder}/binaries/net10.0",
+      "cwd": "${workspaceFolder}/binaries/net11.0",
       "terminal": "integrated",
       "preLaunchTask": "Titan: MainEditor Build All (Debug)"
     },
@@ -18,12 +17,11 @@
       "name": "MainEditor: Debug (managed C#, coreclr)",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/binaries/net10.0/MainEditor",
+      "program": "${workspaceFolder}/binaries/net11.0/MainEditor",
       "args": [
-        "NativeDLL=debug",
         "config=${workspaceFolder}/content/config/engineconfig_mac_vk.jscfg"
       ],
-      "cwd": "${workspaceFolder}/binaries/net10.0",
+      "cwd": "${workspaceFolder}/binaries/net11.0",
       "console": "integratedTerminal",
       "preLaunchTask": "Titan: MainEditor Build All (Debug)"
     },
@@ -31,7 +29,7 @@
       "name": "MainEditor: Attach (native C++, lldb)",
       "type": "lldb",
       "request": "attach",
-      "program": "${workspaceFolder}/binaries/net10.0/MainEditor",
+      "program": "${workspaceFolder}/binaries/net11.0/MainEditor",
       "pid": "${command:pickProcess}"
     },
     {
@@ -52,10 +50,9 @@
       "request": "launch",
       "program": "${workspaceFolder}/Core.Mac/dotnet.sh",
       "args": [
-        "net10.0/TitanCMD.dll",
+        "net11.0/TitanCMD.dll",
         "ExeCmd=MakeSln",
-        "CookCfg=${workspaceFolder}/content/config/engineconfig_mac_cmd.jscfg",
-        "NativeDLL=debug"
+        "CookCfg=${workspaceFolder}/content/config/engineconfig_mac_cmd.jscfg"
       ],
       "cwd": "${workspaceFolder}/binaries",
       "terminal": "integrated",

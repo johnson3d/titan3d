@@ -3,9 +3,9 @@
   <Import Condition="Exists('$(MSBuildThisFileDirectory)TitanFramework.props') and '$(_TitanTargetFramework)' == ''" Project="$(MSBuildThisFileDirectory)TitanFramework.props" />
   <Import Project="$(MSBuildThisFileDirectory)TitanPlatform.props" />
   <PropertyGroup>
-    <TitanEngineProject Condition="'$(TitanPlatform)' == 'Windows'">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '../../Module/Engine.Window/Engine.Window.csproj'))</TitanEngineProject>
-    <TitanEngineProject Condition="'$(TitanPlatform)' == 'Mac'">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '../../Module/Engine.Mac/Engine.Mac.csproj'))</TitanEngineProject>
-    <TitanEngineProject Condition="'$(TitanPlatform)' == 'Android'">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '../../Module/Engine.Android/Engine.Android.csproj'))</TitanEngineProject>
+    <TitanEngineProject Condition="'$(TitanPlatform)' == 'Windows'">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '../../App/Platform/Engine.Window/Engine.Window.csproj'))</TitanEngineProject>
+    <TitanEngineProject Condition="'$(TitanPlatform)' == 'Mac'">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '../../App/Platform/Engine.Mac/Engine.Mac.csproj'))</TitanEngineProject>
+    <TitanEngineProject Condition="'$(TitanPlatform)' == 'Android'">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '../../App/Platform/Engine.Android/Engine.Android.csproj'))</TitanEngineProject>
     <TitanEngineAssemblyName Condition="'$(TitanPlatform)' == 'Windows'">Engine.Window</TitanEngineAssemblyName>
     <TitanEngineAssemblyName Condition="'$(TitanPlatform)' == 'Mac'">Engine.Mac</TitanEngineAssemblyName>
     <TitanEngineAssemblyName Condition="'$(TitanPlatform)' == 'Android'">Engine.Android</TitanEngineAssemblyName>

@@ -7,7 +7,7 @@ namespace EngineNS.Editor.AndroidBuild
     {
         public const string BuildScriptRelativePath = "BuildScript/android/build-android.ps1";
         public const string ToolchainConfigRelativePath = "cache/config/android-toolchain.json";
-        public const string ContentSpecRelativePath = "Module/AloneGame.Maui/TitanContent.txt";
+        public const string ContentSpecRelativePath = "App/SlateApp/AloneGame.Maui/TitanContent.txt";
         public const string BuildUiStateRelativePath = "cache/config/android-build.json";
 
         // 从任意工作目录向上找 BuildScript/android/build-android.ps1，避免把仓库根写死。

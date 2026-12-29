@@ -1,5 +1,5 @@
 {
-  "GameProject": "Module/GameProject/GameProject.csproj",
+  "GameProject": "App/GameProject/GameProject.csproj",
   "GameModuleName": "GameProject.dll",
   "PhyMaterialIconName": "icons/phymaterialicon.uvanim:Engine",
   "FontIconName": "icons/font.uvanim:Engine",

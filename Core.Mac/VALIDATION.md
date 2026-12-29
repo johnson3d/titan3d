@@ -6,7 +6,7 @@
 
 - `Core.Mac/Core.Mac.vcxproj` 是唯一模块引用来源。它为 VS 的 Makefile 展示工程，含 Debug/Release ARM64；解决方案没有 Mac `Build.0`。Windows 手动构建明确提示使用 Mac CMake 并返回 1，不会生成假 Mac 库。
 - 在此工程维护普通 Shared Import，然后执行 `cmake -P Core.Mac/RefreshSources.cmake`。四种入库产物（源清单、模块头、能力 props/C#）同步更新；`TITAN_CHECK=ON` 校验内容与 LF/CRLF 稳定指纹。`MacModules.cmake` 只维护带原因的源码排除，不维护模块列表。
-- 纳入 Base、Math、NextRHI/NullDevice、ImGui、Mesh/Pipeline、Animation/Terrain/Particle/Canvas/MathLib、TextConverter/TcpClient/ImageDecoder/Localization/TTStrip、NxMath/NxPhysics、Recast/Detour 系列，以及 Image.Shared/FreeType/MeshOptimizer/EtcLib/zstd/zlib/xatlas/SpirvCross/LeanCLR。LeanCLR runtime 由独立 PIC 静态 target 构建，不能再次直接加入主库。
+- 纳入 Base、Math、NextRHI/NullDevice、ImGui、Mesh/Pipeline、Animation/Terrain/Particle/Canvas/MathLib、TextConverter/TcpClient/ImageDecoder/Localization/TTStrip、NxMath/NxPhysics、Recast/Detour 系列，以及 Image.Shared/FreeType/MeshOptimizer/EtcLib/zstd/zlib/xatlas/SpirvCross。
 - 禁用 Windows、Dx11/Dx12/Vulkan、FBX、PythonRuntime、RenderDoc/GpuDump、CrossShaderCompiler、TcpServer、MeshSimplify、TextureCompress、Quark、Collision 和 Windows iconv。阻断 SDK 分别为 Vulkan/MoltenVK、FBX、Python、ShaderConductor、HPSocket、CGAL/GMP、Crunch、Embree；本轮已按用户决策为 PhysicsCore/NvPhysX5 自建 mac arm64 静态库并解除禁用（见下），其余 SDK 不获取，不使用仓库 `.lib` 充当 Mac 依赖。Mac 使用系统 Iconv/pthread。
 - NxPhysics 是独立自研模块，不是 PhysX 的替代实现。首版 NullDevice 不提供窗口/GPU 渲染；ImGui 的引用不代表 Mac 窗口已可用。
 - 原生绑定和托管生成源码均使用对等目录：`codegen/Windows` / `codegen/Mac`，各含 `NativeBinder`、`Rpc/Engine`、`Property/Engine`、`Macross/Engine`、`DataCopyer`；插件输出各自在 `Rpc|Property|Macross/Plugins/<AssemblyName>`。共用模板入库于 `codegen/Templates`，两个平台的生成输出及清单整体 ignored，旧生成共享工程已退出解决方案与版本控制。
@@ -64,9 +64,9 @@
 
 使用原生 Apple Silicon 终端（不经 Rosetta）。缺 Xcode CLT 时运行 `xcode-select --install`，完成安装后再继续；若没有 Homebrew，先按 https://brew.sh 的官方说明安装，再执行 `brew install cmake ninja`。
 
-`./setup.sh` 的依赖校验会自行准备 .NET SDK（版本取自 global.json）：优先复用 PATH 上满足「global.json 主版本 SDK + `osx-arm64` RID」的 `dotnet`；缺失或不合格时，用官方 `dotnet-install.sh` 把 `global.json` 锁定的版本（当前 10.0.100）安装到仓库内 `3rd/tools/dotnet-sdk`（无需 sudo、不改 shell 配置，首次约 200MB），并在本次 setup 的后续步骤中注入 `DOTNET_ROOT`/`PATH`。`--check-only` 保持只读，只校验不下载；单独校验或补装入口为 `Core.Mac/ensure_dotnet.sh [--check|--force]`。使用仓库内 SDK 时，手工执行 `dotnet` 命令（含下面的版本门禁）前先 `export DOTNET_ROOT="$PWD/3rd/tools/dotnet-sdk" && export PATH="$DOTNET_ROOT:$PATH"`。VS Code 任务与 `Core.Mac/smoke_titancmd.sh` 已统一通过 `Core.Mac/dotnet.sh` 走同一套解析（不再依赖 `/usr/local/bin/dotnet`）；手动命令也可用 `Core.Mac/dotnet.sh` 代替 `dotnet`。
+`./setup.sh` 的依赖校验会自行准备 .NET SDK（版本取自 global.json）：优先复用 PATH 上满足「global.json 主版本 SDK + `osx-arm64` RID」的 `dotnet`；缺失或不合格时，用官方 `dotnet-install.sh` 把 `global.json` 锁定的版本（当前 11.0.100）安装到仓库内 `3rd/tools/dotnet-sdk`（无需 sudo、不改 shell 配置，首次约 200MB），并在本次 setup 的后续步骤中注入 `DOTNET_ROOT`/`PATH`。`--check-only` 保持只读，只校验不下载；单独校验或补装入口为 `Core.Mac/ensure_dotnet.sh [--check|--force]`。使用仓库内 SDK 时，手工执行 `dotnet` 命令（含下面的版本门禁）前先 `export DOTNET_ROOT="$PWD/3rd/tools/dotnet-sdk" && export PATH="$DOTNET_ROOT:$PATH"`。VS Code 任务与 `Core.Mac/smoke_titancmd.sh` 已统一通过 `Core.Mac/dotnet.sh` 走同一套解析（不再依赖 `/usr/local/bin/dotnet`）；手动命令也可用 `Core.Mac/dotnet.sh` 代替 `dotnet`。
 
-也可从 https://dotnet.microsoft.com/download/dotnet/10.0 手动安装最新 .NET 10 SDK 的 macOS Arm64 安装包（SDK ≥ 10.0.100，包含 .NET 10 runtime）。只有最新 major SDK 不保证有 8.0 runtime；当前托管 TFM 仍为 net8.0，已有其他 major SDK 时须另装 .NET 8 runtime（Task 4 迁移到 net10.0 后改为 10.0 runtime），并确保同一个 `dotnet` 能列出它。不得用跨 major 的 RollForward 绕过要求。
+也可手动安装 [macOS Arm64 .NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)（11.0.100 或更高的 11.0 版本，含 .NET 11 运行时）。
 
 在仓库根进入 `/bin/bash`，依次执行以下独立代码块；每块的子 shell 失败后先处理错误，不能直接跳到下一块。版本门禁：
 
@@ -81,9 +81,8 @@
     command -v "$tool" >/dev/null || { echo "[TitanMac] 缺少工具: $tool"; exit 1; }
   done
   cmake --version | awk 'NR==1 { split($3,v,"."); if (v[1]<3 || (v[1]==3 && v[2]<24)) exit 1 }'
-  dotnet --version | awk -F. '{ if ($1!=10 || $2!=0 || $3<100) exit 1 }'   # 构建 SDK 门禁：10.0.100+（latestFeature 内前滚）
-  # 当前托管 TFM 仍为 net8.0（Task4 迁移到 net10.0 后把下行改为 10.）：
-  dotnet --list-runtimes | grep -Eq '^Microsoft\.NETCore\.App 8\.' || { echo '[TitanMac] 缺少 .NET 8 runtime（运行 net8.0 apphost 用）'; exit 1; }
+  dotnet --version | awk -F. '{ if ($1!=11 || $2!=0 || $3<100) exit 1 }'   # 构建 SDK 门禁：11.0.100+（latestFeature 内前滚）
+  dotnet --list-runtimes | grep -Eq '^Microsoft\.NETCore\.App 11\.' || { echo '[TitanMac] 缺少 .NET 11 runtime'; exit 1; }
   dotnet --info | grep -Eq 'RID:[[:space:]]+osx-arm64' || { echo '[TitanMac] dotnet 必须使用 osx-arm64'; exit 1; }
   clang --version
   cmake --version
@@ -107,15 +106,15 @@
 ./setup.sh --skip-codegen        # 跳过胶水生成（stamp 缺失时仍会强制执行）
 ```
 
-依赖校验覆盖：Xcode CLT、cmake ≥3.24、ninja、.NET SDK（global.json 锁定 10.0.100）、静态 libc++（`3rd/native/llvm-project/install-mac`，缺失时自动 sparse clone `llvmorg-22.1.8` 并源码构建），并按 `Core.Mac/generated/TitanSources.cmake` 的模块清单条件校验 PhysX5 / Vulkan(MoltenVK) 静态库与 dylib（metis 为可选链接，缺失仅警告）。llvm-project 是 partial clone，sparse 检出会按需拉 blob：GitHub 断流（`curl 18` / `invalid index-pack` / early EOF）时 setup 会清理半成品克隆、改用 HTTP/1.1 并退避重试（默认 5 次，`TITAN_GIT_NET_RETRIES` 可调），仍失败时重跑 `./setup.sh` 可续传；静态 libc++ 构建另外需要 `python3`（打补丁 + 生成安装用的 `libcxx.imp`）。构建目录 `intermediate/cpp/Core.Mac/<Cfg>` 缺 `build.ninja` 时自动补 configure，根治「直接构建 native 报目录不存在」。
+依赖校验覆盖：Xcode CLT、cmake ≥3.24、ninja、.NET SDK（global.json 锁定 11.0.100）、静态 libc++（`3rd/native/llvm-project/install-mac`，缺失时自动 sparse clone `llvmorg-22.1.8` 并源码构建），并按 `Core.Mac/generated/TitanSources.cmake` 的模块清单条件校验 PhysX5 / Vulkan(MoltenVK) 静态库与 dylib（metis 为可选链接，缺失仅警告）。llvm-project 是 partial clone，sparse 检出会按需拉 blob：GitHub 断流（`curl 18` / `invalid index-pack` / early EOF）时 setup 会清理半成品克隆、改用 HTTP/1.1 并退避重试（默认 5 次，`TITAN_GIT_NET_RETRIES` 可调），仍失败时重跑 `./setup.sh` 可续传；静态 libc++ 构建另外需要 `python3`（打补丁 + 生成安装用的 `libcxx.imp`）。构建目录 `intermediate/cpp/Core.Mac/<Cfg>` 缺 `build.ninja` 时自动补 configure，根治「直接构建 native 报目录不存在」。
 
 托管工程（`Engine.Mac` / `TitanCMD` / `MainEditor`）用 `dotnet build` 构建时会隐式 restore：NuGet 缓存齐全时是秒级 no-op（输出“所有项目均为最新的”），只有首次或缓存失效才真下载（例如 `assimpnetter` 约 25MB）。经 `Core.Mac/dotnet.sh` 运行的任务在 restore/build 期间每 10 秒输出 `[TitanProgress]` 心跳，检测到 NuGet 实际下载时改为输出 `[NuGetProgress] 下载 <包名>: X MB` 与最近 10 秒增量/速度。网络慢导致还原卡住时，可一次性把用户级源切到镜像：`dotnet nuget add source https://repo.huaweicloud.com/repository/nuget/v3/index.json -n huawei && dotnet nuget disable source nuget.org`；回滚用 `dotnet nuget enable source nuget.org`。设置 `RestoreSources` 环境变量则只影响当次进程。
 
-VS Code 的 C# / C# Dev Kit 扩展不经过仓库脚本找 dotnet：它按扩展宿主的 PATH（或 `.NET Install Tool` 的已有路径设置）执行 `dotnet --info`，而本机只有仓库内 SDK。修法二选一（或都做）：`ln -sfn "$PWD/3rd/tools/dotnet-sdk/dotnet" /opt/homebrew/bin/dotnet`（Homebrew 目录本身在登录 shell PATH 里，无需 sudo），或在用户设置里配 `"dotnetAcquisitionExtension.sharedExistingDotnetPath": "<repo>/3rd/tools/dotnet-sdk/dotnet"`；改完 `Developer: Reload Window`（必要时完全退出重开 VS Code）。`/opt/homebrew/bin/dotnet --version` 应输出 `10.0.100` 或更高的 10.x feature band。
+VS Code 的 C# / C# Dev Kit 扩展不经过仓库脚本找 dotnet：它按扩展宿主的 PATH（或 `.NET Install Tool` 的已有路径设置）执行 `dotnet --info`，而本机只有仓库内 SDK。修法二选一（或都做）：`ln -sfn "$PWD/3rd/tools/dotnet-sdk/dotnet" /opt/homebrew/bin/dotnet`（Homebrew 目录本身在登录 shell PATH 里，无需 sudo），或在用户设置里配 `"dotnetAcquisitionExtension.sharedExistingDotnetPath": "<repo>/3rd/tools/dotnet-sdk/dotnet"`；改完 `Developer: Reload Window`（必要时完全退出重开 VS Code）。`/opt/homebrew/bin/dotnet --version` 应输出 `11.0.100` 或更高的 11.x feature band。
 
 注意 `sharedExistingDotnetPath` 只决定**扩展内部组件**用哪个 dotnet，不影响项目构建：它的优先级高于 PATH（per-extension 的 `dotnetAcquisitionExtension.existingDotnetPath` 又高于 shared），所以本机后来装了系统 SDK 也仍会走这里；若该路径失效或不满足扩展版本要求，扩展会警告并忽略设置，回退 PATH/自动安装。装了系统 SDK 并希望扩展改用它时，删掉该设置和 `/opt/homebrew/bin/dotnet` 软链即可。项目 SDK 版本由仓库 `global.json` 决定，与这个设置无关。
 
-`MainEditor` / `TitanCMD` 是 **apphost**（可执行宿主）：启动时只按 `DOTNET_ROOT` → 全局安装位置（macOS `/usr/local/share/dotnet`，由官方安装包注册 `/etc/dotnet/install_location`）找运行时，**不看 PATH**。仓库内 SDK 不注册全局位置，所以直接运行 `binaries/net8.0/MainEditor` 会报 `You must install .NET to run this application`（`dotnet net8.0/TitanCMD.dll` 不受影响）。临时办法：在 GUI 环境执行 `launchctl setenv DOTNET_ROOT "<repo>/3rd/tools/dotnet-sdk"` 后**完全退出重开 VS Code**（撤销用 `launchctl unsetenv DOTNET_ROOT`）。构建须装官方 .NET 10 SDK（global.json 主版本）：`curl -L -o /tmp/dotnet-sdk.pkg https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-osx-arm64.pkg && sudo installer -pkg /tmp/dotnet-sdk.pkg -target /`；当前托管 TFM 仍为 net8.0，直接运行 apphost 另需 8.0 runtime（TFM 迁移到 net10.0 后此要求消失），可再装一次 .NET 8 SDK 补齐运行时：`curl -L -o /tmp/dotnet8.pkg https://builds.dotnet.microsoft.com/dotnet/Sdk/8.0.427/dotnet-sdk-8.0.427-osx-arm64.pkg && sudo installer -pkg /tmp/dotnet8.pkg -target /`，装完 `dotnet --list-runtimes` 含 `Microsoft.NETCore.App 8.x`（迁移后为 10.x）；此后 `Core.Mac/dotnet.sh`、VS Code 任务与扩展都会自动优先系统 dotnet，仓库内 SDK 只作为无系统 SDK 时的 fallback。
+`MainEditor` / `TitanCMD` 是 **apphost**（可执行宿主）：启动时只按 `DOTNET_ROOT` → 全局安装位置（macOS `/usr/local/share/dotnet`，由官方安装包注册 `/etc/dotnet/install_location`）找运行时，**不看 PATH**。仓库内 SDK 不注册全局位置，所以直接运行 `binaries/net11.0/MainEditor` 会报 `You must install .NET to run this application`（`dotnet net11.0/TitanCMD.dll` 不受影响）。临时办法：在 GUI 环境执行 `launchctl setenv DOTNET_ROOT "<repo>/3rd/tools/dotnet-sdk"` 后**完全退出重开 VS Code**（撤销用 `launchctl unsetenv DOTNET_ROOT`）。安装官方 .NET 11 SDK 后，确认 `dotnet --list-runtimes` 含 `Microsoft.NETCore.App 11.0.x`。
 
 codegen 阶段现在会打印 `1/4 ~ 4/4` 阶段（刷新源码清单 → NuGet 还原并编译两个胶水工具 → 生成 C++ 绑定 → 生成托管源码），还原/编译/工具执行期间每 10 秒输出一行 `[TitanProgress] … 已运行 Ns` 心跳，检测到 NuGet 正在下载时改为 `[NuGetProgress] 下载 <包名>: X MB`（含最近 10 秒增量与速度），不会再出现“有开头没后文”的假死观感。首次 NuGet 还原约 150MB，网络慢时可先 `export RestoreSources=<镜像源 v3 index>`（例：`https://repo.huaweicloud.com/repository/nuget/v3/index.json`）再重跑。
 
@@ -199,14 +198,14 @@ cmake -DTITAN_CHECK=ON -P Core.Mac/RefreshSources.cmake
   cmake --build intermediate/cpp/Core.Mac/Debug
   file binaries/debug/Core.Mac.dylib | grep -Eq 'Mach-O 64-bit.*arm64'
   otool -D binaries/debug/Core.Mac.dylib | tail -n 1 | grep -Fx '@rpath/Core.Mac.dylib'
-  dotnet build Module/Engine.Mac/Engine.Mac.csproj -c Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_engine_build.log
-  dotnet build Module/TitanCMD/TitanCMD.csproj -c Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_dotnet_build.log
+  dotnet build App/Platform/Engine.Mac/Engine.Mac.csproj -c Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_engine_build.log
+  dotnet build App/TitanCMD/TitanCMD.csproj -c Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_dotnet_build.log
   # 在此先构建需要的 Mac 兼容插件（PLTF_ALL 或 PLTF_Mac），不得复用 Windows 的 .All.dll。
-  dotnet msbuild Module/Engine.Mac/Engine.Mac.csproj -nologo -t:TitanRunDataCopyerStage -p:Configuration=Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_plugin_build.log
+  dotnet msbuild App/Platform/Engine.Mac/Engine.Mac.csproj -nologo -t:TitanRunDataCopyerStage -p:Configuration=Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_plugin_build.log
   test -f codegen/Mac/DataCopyer/Copyer.gen.cs
-  dotnet msbuild Module/Engine.Mac/Engine.Mac.csproj -nologo -t:TitanRunDataCopyerStage -p:Configuration=Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_datacopyer_repeat.log
+  dotnet msbuild App/Platform/Engine.Mac/Engine.Mac.csproj -nologo -t:TitanRunDataCopyerStage -p:Configuration=Debug -p:TitanPlatform=Mac -p:SkipTitanCodeGen=true "-p:TitanRoot=$PWD/" 2>&1 | tee cache/mac_datacopyer_repeat.log
   grep -F 'DataCopyer: Build skipped' cache/mac_datacopyer_repeat.log
-  ls binaries/net8.0/TitanCMD.dll binaries/Plugins/DataCopyer.plugin binaries/Plugins/DataCopyer/DataCopyer.All.dll
+  ls binaries/net11.0/TitanCMD.dll binaries/Plugins/DataCopyer.plugin binaries/Plugins/DataCopyer/DataCopyer.All.dll
   time Core.Mac/smoke_titancmd.sh
   grep -F 'PreInitEngine OK' cache/mac_titancmd_smoke.log
   cp cache/mac_titancmd_smoke.log cache/mac_titancmd_smoke_1.log
@@ -221,7 +220,7 @@ cmake -DTITAN_CHECK=ON -P Core.Mac/RefreshSources.cmake
 ## 已知验证风险
 
 - 仓库级 `OutputPath` 与插件属性仍含 Windows 分隔符；确认 TitanCMD、Core.Window 与 DataCopyer 实际落点，且仓库内没有名称含反斜杠的目录。
-- TitanCMD 目标是 `net8.0`；环境门禁必须通过，且 `Microsoft.VisualStudio.SlnGen` 可还原。
+- TitanCMD 目标是 `net11.0`；环境门禁必须通过，且 `Microsoft.VisualStudio.SlnGen` 可还原。
 - 若托管构建报 `MemoryInterop.ILPatcher` / `MSB4062`，用同一构建命令加 `-v:n` 核对 `TaskAssembly` 实际路径（NuGet targets 含反斜杠）；先定位路径/可执行名问题。若任务确实无法在 Mac 执行，单独评估 PMac 下跳过 Patch 对互操作 ABI 的影响，不得静默关闭。
 - `#if PWindow` 也改变了 Engine.Android 的编译分支：DWM 暗色窗口调用与 CoreCLR profiler 初始化不再进入 Android 产物。DWM 是 Windows 专属 API；Android profiler 行为本轮未验证，作为后续 Android 回归项，本次不宣称 Android 兼容性。
 - Mac 必须使用 `Engine.Mac` 并传 `-p:SkipTitanCodeGen=true`：Mac 源码由 A 阶段 CMake 生成，正常托管编译仍校验和动态消费生成输出。该开关也关闭自动 DataCopyer 阶段，须在 native/引擎完成后显式执行 C 中的 `TitanRunDataCopyerStage`；该独立 target 不受前置 Windows 生成入口限制。
@@ -279,8 +278,8 @@ cmake -DTITAN_CHECK=ON -P Core.Mac/RefreshSources.cmake
 | 17 | C 冒烟 | exit 134：`ArgumentNullException: key`（`TtDataCopyer.FindCopyer(TypeStr(typeof(TtEngineConfig)))`，TypeStr 返回 null） | `InitTypes` 硬编码注册 `"Engine.Window"`；Mac 引擎程序集名为 `Engine.Mac`，`FindAssemblyInCurrentDomain` 静默 no-op，引擎程序集的 TtAssemblyDesc 未注册 | 改为 `InitAssembly(this, typeof(TtEngine).Assembly.GetName().Name)`（Windows 名称不变） | CSharpCode/Base/Engine.cs | 待提交 |
 | 18 | C 冒烟 | exit 134：原生 `ASSERT(false)`（`FShaderCompiler::CompileShader` 的 SL_DXIL 分支，Mac 未编 Dx12） | Mac 仅编 NullDevice，无任何 shader 后端；`RHI_VirtualDevice` 冒烟仍需创建 dummy effect，断言使进程中止 | 无后端 `#else` 分支按“虚拟编译”返回 true+空产物（`NullShader` 本就不消费字节码；真实 RHI 平台必编入后端不会走到），托管层 hash/缓存/回退路径对空产物正常 | NativeCode/NextRHI/NxShader.cpp | 待提交 |
 | 19 | C 退出 | exit 139：`exit()` 时内存泄漏报告在 `vsnprintf→strlen` 处 SIGSEGV（崩溃栈经 `.ips` 确认） | 泄漏 cookie 的 `file/debuginfo` 指针在 FinalCleanup 后失效；`SafeTraceStr` 的指针可读性探测仅 `PLATFORM_WIN` 实现，Mac 直接返回原指针 | 补 `PLATFORM_MAC` 分支：`vm_region_64`（VM_REGION_BASIC_INFO_64）同构探测保护+`memchr` 限长 | NativeCode/Base/debug/vfxmemory.cpp | 待提交 |
-| 20 | C 托管 | Engine.Mac 编译错误：FBX/Embree/Dx12/ClrProfiler/RenderDoc/HPSocket/GpuDump/TextureCompress/MeshSimplify 闭包（CS0246/CS1061/CS0234 等） | Mac 原生未编入对应模块或 SDK（CGAL+gmp/Embree/FBX SDK/HPSocket 等） | `Engine.Mac.csproj` 执行期 `Compile Remove`（PrtProbeVolume/Embree/ClrProfiler/PointCloud+4 内容哈希守卫）+ 共享源 14 处 `#if PWindow` 守卫调用点；公开类型未删除，StartDS 命令在 Mac 打印不支持提示 | Module/Engine.Mac/Engine.Mac.csproj、CSharpCode/Base/Engine.cs、CSharpCode/NxRHI/CmdQueue.cs 等（见“本次实际验证与阻断”） | 待提交 |
-| 21 | C 后续 | 用户决策：Mac 原生产物沿用 `Core.Window.dll` 名称区分不明显 | 平台工程拆分时 Mac 侧直接复用了 Windows 产物名与托管常量 | `CoreSDK.CoreModule` 按 `PMac`/`PWindow` 分支（`Core.Mac.dylib` / `Core.Window.dll`），生成绑定经该常量自动跟随；CMake `OUTPUT_NAME Core.Mac` + `SUFFIX .dylib`；反射宿主按 Platform 选库名（`NativeLibraryNameFor`）；smoke 预检、NMakeOutput、VALIDATION 同步；改名后 DataCopyer regen+skip、stderr 探针、冒烟全链路复验（Windows 各工具与 launchSettings 仍为 `Core.Window.dll`，不受影响） | CSharpCode/Base/TCoreSDK.cs、Core.Mac/CMakeLists.txt、Core.Mac/Core.Mac.vcxproj、Core.Mac/smoke_titancmd.sh、Module/CSharpReflectionTools/ReflectionHostOptions.cs、Module/CSharpReflectionTools/Program.cs | 待提交 |
+| 20 | C 托管 | Engine.Mac 编译错误：FBX/Embree/Dx12/ClrProfiler/RenderDoc/HPSocket/GpuDump/TextureCompress/MeshSimplify 闭包（CS0246/CS1061/CS0234 等） | Mac 原生未编入对应模块或 SDK（CGAL+gmp/Embree/FBX SDK/HPSocket 等） | `Engine.Mac.csproj` 执行期 `Compile Remove`（PrtProbeVolume/Embree/ClrProfiler/PointCloud+4 内容哈希守卫）+ 共享源 14 处 `#if PWindow` 守卫调用点；公开类型未删除，StartDS 命令在 Mac 打印不支持提示 | App/Platform/Engine.Mac/Engine.Mac.csproj、CSharpCode/Base/Engine.cs、CSharpCode/NxRHI/CmdQueue.cs 等（见“本次实际验证与阻断”） | 待提交 |
+| 21 | C 后续 | 用户决策：Mac 原生产物沿用 `Core.Window.dll` 名称区分不明显 | 平台工程拆分时 Mac 侧直接复用了 Windows 产物名与托管常量 | `CoreSDK.CoreModule` 按 `PMac`/`PWindow` 分支（`Core.Mac.dylib` / `Core.Window.dll`），生成绑定经该常量自动跟随；CMake `OUTPUT_NAME Core.Mac` + `SUFFIX .dylib`；反射宿主按 Platform 选库名（`NativeLibraryNameFor`）；smoke 预检、NMakeOutput、VALIDATION 同步；改名后 DataCopyer regen+skip、stderr 探针、冒烟全链路复验（Windows 各工具与 launchSettings 仍为 `Core.Window.dll`，不受影响） | CSharpCode/Base/TCoreSDK.cs、Core.Mac/CMakeLists.txt、Core.Mac/Core.Mac.vcxproj、Core.Mac/smoke_titancmd.sh、App/CodeTools/CSharpReflectionTools/ReflectionHostOptions.cs、App/CodeTools/CSharpReflectionTools/Program.cs | 待提交 |
 | 22 | C 退出 | 偶发 exit 139（约 1/7 轮）：泄漏报告在 `SafeTraceStr → _platform_memchr` SIGSEGV（.ips：`EXC_BAD_ACCESS / KERN_INVALID_ADDRESS at 0x16b5198e0`，栈经 `dump_memory` 进入） | `vm_region_64` 返回“该地址或其后”第一个区域；cookie 指针落在已释放且被内核去提交的空洞时，返回的是下一区域的保护位，空洞检查通过后 `memchr` 直接读进未映射页（台账 19 的漏检分支；是否触发取决于分配器是否已归还页面，故偶发） | 查询结果 `regionBase > str` 即判定地址在空洞中，返回 def 不打印 | NativeCode/Base/debug/vfxmemory.cpp | 待提交 |
 | 23 | VK 冒烟 | `vk_headless_test` 枚举 0 个物理设备（VK_LOADER_DEBUG=all：`Found no drivers! ... must set VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR ... and enable VK_KHR_portability_enumeration`） | MoltenVK 是 portability subset 驱动，显隐式层枚举默认关闭 | `InitGpuSystem` 加 `PLATFORM_MAC` 分支：启用 `VK_KHR_portability_enumeration` 扩展 + instance flags 置 `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR` | NativeCode/NextRHI/Vulkan/VKGpuDevice.cpp | 待提交 |
 | 24 | VK 冒烟 | `vk_headless_test --device` SIGSEGV：lldb 栈 `MVKPhysicalDevice::getSurfaceFormats` 解引用 null surface（VKGpuDevice.cpp 的 `InitDevice` 无条件 `vkGetPhysicalDeviceSurfaceFormatsKHR(mSurface)`） | headless（WindowHandle=null）下 CreateDevice 强依赖 surface，属窗口/swapchain 范畴 | 不修；surface 创建归 MainEditor 计划阶段 3（SDL3 Cocoa 窗口 + `VK_EXT_metal_surface`） | （记录，无代码改动） | — |
@@ -322,7 +321,7 @@ cmake -DTITAN_CHECK=ON -P Core.Mac/RefreshSources.cmake
   printf 'invalid Mach-O probe' > binaries/debug/Core.Mac.dylib
   : > cache/mac_stderr_probe.log
   : > cache/mac_stdout_probe.log
-  (cd binaries && dotnet net8.0/TitanCMD.dll ExeCmd=MakeSln "CookCfg=$PWD/../content/config/engineconfig_mac_cmd.jscfg" NativeDLL=debug >../cache/mac_stdout_probe.log 2>../cache/mac_stderr_probe.log) || true
+  (cd binaries && dotnet net11.0/TitanCMD.dll ExeCmd=MakeSln "CookCfg=$PWD/../content/config/engineconfig_mac_cmd.jscfg" NativeDLL=debug >../cache/mac_stdout_probe.log 2>../cache/mac_stderr_probe.log) || true
   grep -F '[TitanMac] failed to load' cache/mac_stderr_probe.log
 )
 ```
@@ -381,8 +380,8 @@ sed 's#"library_path" : "libVkLayer_khronos_validation.dylib"#'\
 
 - 目标：Mac 不再要求 `brew install vulkan-loader molten-vk`，Vulkan loader/MoltenVK/ICD 随仓库携带；dxc 不再依赖 `TITAN_DXC_LIB` 环境变量。
 - 布局：`3rd/native/Vulkan/Mac/`（`libvulkan.1.dylib` 1.4.363.0、`libMoltenVK.dylib` 1.4.2、`icd.d/MoltenVK_icd.json`、两份 Apache-2.0 许可，来源见该目录 README.md）。两份 dylib 的 LC_ID 已改为 `@rpath/...` 并 ad-hoc 重签。
-- 构建：`Core.Mac/CMakeLists.txt` 链接自带 loader；`LC_RPATH=@loader_path/../net8.0/vulkan`（Core.Mac 在 `binaries/<config>/`），`SKIP_BUILD_RPATH` 去掉 CMake 自动写入的仓库绝对 rpath；`titan_vulkan_runtime`（ALL target）每次构建把三件套同步到 `binaries/net8.0/vulkan/`。
+- 构建：`Core.Mac/CMakeLists.txt` 链接自带 loader；`LC_RPATH=@loader_path/../net11.0/vulkan`（Core.Mac 在 `binaries/<config>/`），`SKIP_BUILD_RPATH` 去掉 CMake 自动写入的仓库绝对 rpath；`titan_vulkan_runtime`（ALL target）每次构建把三件套同步到 `binaries/net11.0/vulkan/`。
 - 运行：`VKGpuDevice::InitGpuSystem` 在 Mac 上若 `<exe目录>/vulkan/icd.d/MoltenVK_icd.json` 存在、且用户未显式设置 `VK_DRIVER_FILES`/`VK_ICD_FILENAMES`，则把 `VK_DRIVER_FILES` 指向该清单。否则 loader 仍会扫描 `/opt/homebrew/etc/vulkan/icd.d`，两份 MoltenVK 同时加载会报 `objc: Class MVKBlockObserver is implemented in both`（vendor02 实测）。
-- 验证（vendor01–03，均未设置 `TITAN_DXC_LIB` 与任何 VK 环境变量）：`otool -L Core.Mac.dylib` 只剩 `@rpath/libvulkan.1.dylib` + 系统库，`LC_RPATH` 仅 `@loader_path/../net8.0/vulkan`；`lsof` 显示 loader/MoltenVK 均来自 `binaries/net8.0/vulkan/`、无 Homebrew 副本；`VK_LOADER_DEBUG=driver` 显示首个 ICD 搜索路径即 exe 同级 `vulkan/icd.d`；窗口 0% 品红、UI 正常。
+- 验证（vendor01–03，均未设置 `TITAN_DXC_LIB` 与任何 VK 环境变量）：`otool -L Core.Mac.dylib` 只剩 `@rpath/libvulkan.1.dylib` + 系统库，`LC_RPATH` 仅 `@loader_path/../net8.0/vulkan`；`lsof` 显示 loader/MoltenVK 均来自 `binaries/net11.0/vulkan/`、无 Homebrew 副本；`VK_LOADER_DEBUG=driver` 显示首个 ICD 搜索路径即 exe 同级 `vulkan/icd.d`；窗口 0% 品红、UI 正常。
 - dxc 候选顺序：`TITAN_DXC_LIB` → `<exe>/../../3rd/native/Dxc/Mac/libdxcompiler.dylib` → `libdxcompiler.dylib` → cwd 相对 `3rd/native/Dxc/Mac/`。移开 `cache/shaders` 强制冷编译启动，`lsof` 实测 dlopen 到仓库内 `3rd/native/Dxc/Mac/libdxcompiler.dylib`（vendor03），日志仅剩 AS/MS 入口缺失的既有非阻塞报错（同 static55）。
 

@@ -15,7 +15,7 @@
 // 而 BC4 的存在又多叠了一层"先解块再插值"。
 // 三者的顺序是硬约束: 解 BC4 块 -> 双线性 -> MLP。反过来任何一步 GPU 都无法复现训练时的数值。
 //
-// 格式定义见 Module/MachineLearning/NTC/ntc_format.py, 下面是它的 shader 侧镜像。
+// 格式定义见 App/MachineLearning/NTC/ntc_format.py, 下面是它的 shader 侧镜像。
 //
 // 形状宏由 C# 侧按 .ntc 头注入(见 NtcProbeShading.EnvShadingDefines), 默认值等于
 // train_ntc.py 的默认配置。**资产形状与宏不一致时解码结果是错的, 而且不会报错** ——

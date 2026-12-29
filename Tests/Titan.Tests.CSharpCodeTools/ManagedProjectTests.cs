@@ -38,7 +38,7 @@ public class ManagedProjectTests
         {
             // 只用于求值，避免缺失生成 import 抢先掩盖工程平台校验。
             File.WriteAllText(Path.Combine(dir, "CodeGenCSharp.projitems"), "<Project />");
-            var result = Run("msbuild", Path.Combine(Root(), "Module", name, name + ".csproj"), "-nologo", "-t:TitanValidatePlatform", "-p:TitanPlatform=" + platform, "-p:TitanNativeBinderDirectory=" + dir);
+            var result = Run("msbuild", Path.Combine(Root(), "App", "Platform", name, name + ".csproj"), "-nologo", "-t:TitanValidatePlatform", "-p:TitanPlatform=" + platform, "-p:TitanNativeBinderDirectory=" + dir);
             Assert.That(result.Code, Is.Not.Zero, "工程不能接受另一平台");
             Assert.That(result.Log, Does.Contain(name));
         }
@@ -48,7 +48,7 @@ public class ManagedProjectTests
     [Test]
     public void MacProject_EvaluatesPortableSourceClosureWithoutBuildingEngine()
     {
-        var project = Path.Combine(Root(), "Module/Engine.Mac/Engine.Mac.csproj");
+        var project = Path.Combine(Root(), "App/Platform/Engine.Mac/Engine.Mac.csproj");
         Assert.That(File.Exists(project), Is.True, "缺少 Engine.Mac 工程");
         var result = Run("msbuild", project, "-nologo", "-getProperty:TitanPlatform,AssemblyName,DefineConstants", "-getItem:Compile");
         Assert.That(result.Code, Is.Zero, result.Log);
@@ -104,8 +104,8 @@ public class ManagedProjectTests
     // _Titan* 私有属性无条件从清单解析，调用方无法用 -p: 劫持。
     [TestCase("Tests/Titan.Tests.CSharpCodeTools/Titan.Tests.CSharpCodeTools.csproj")]
     [TestCase("Plugins/DataCopyer/DataCopyer.All/DataCopyer.All.csproj")]
-    [TestCase("Module/Engine.Window/Engine.Window.csproj")]
-    [TestCase("Module/AloneGame.Maui/AloneGame.Maui.csproj")]
+    [TestCase("App/Platform/Engine.Window/Engine.Window.csproj")]
+    [TestCase("App/SlateApp/AloneGame.Maui/AloneGame.Maui.csproj")]
     public void TitanTargetFramework_SingleSourceInDependenciesJson(string relativeProject)
     {
         var depsPath = Path.Combine(Root(), "BuildScript", "common", "dependencies.json");
@@ -220,7 +220,34 @@ public class ManagedProjectTests
         var project = "Tests/Titan.Tests.CSharpCodeTools/Titan.Tests.CSharpCodeTools.csproj";
         Assert.That(manifest.RootElement.GetProperty("suites").EnumerateArray().Any(s => s.GetProperty("level").GetString() == "L1" && s.GetProperty("projects").EnumerateArray().Any(p => p.GetString() == project)), Is.True);
         var solution = File.ReadAllText(Path.Combine(Root(), "EngineAll.sln"));
-        Assert.That(solution.Replace('\\', '/'), Does.Contain(project).And.Contain("Module/Engine.Mac/Engine.Mac.csproj"));
+        Assert.That(solution.Replace('\\', '/'), Does.Contain(project).And.Contain("App/Platform/Engine.Mac/Engine.Mac.csproj"));
+    }
+
+    [Test]
+    public void AppProjectPathsMatchSolutionFolders()
+    {
+        var root = Root();
+        var lines = File.ReadAllLines(Path.Combine(root, "EngineAll.sln"));
+        var projects = lines.Where(l => l.StartsWith("Project(", StringComparison.Ordinal))
+            .Select(l => l.Split('"')).ToDictionary(p => p[7], p => (Name: p[3], Path: p[5].Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
+        var parents = lines.SkipWhile(l => !l.Contains("GlobalSection(NestedProjects)")).Skip(1)
+            .TakeWhile(l => !l.Contains("EndGlobalSection"))
+            .Select(l => l.Trim().Split(" = ")).ToDictionary(p => p[0], p => p[1], StringComparer.OrdinalIgnoreCase);
+        var app = projects.Single(p => p.Value.Name == "App" && !parents.ContainsKey(p.Key)).Key;
+        foreach (var (id, project) in projects.Where(p => p.Value.Path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
+        {
+            var folder = id;
+            var expected = $"{project.Name}/{project.Name}.csproj";
+            while (parents.TryGetValue(folder, out var parent))
+            {
+                expected = $"{projects[parent].Name}/{expected}";
+                folder = parent;
+            }
+            if (folder != app && !project.Path.StartsWith("App/", StringComparison.OrdinalIgnoreCase))
+                continue;
+            Assert.That(project.Path, Is.EqualTo(expected), project.Name);
+            Assert.That(File.Exists(Path.Combine(root, expected)), Is.True, expected);
+        }
     }
 
     [Test]
@@ -269,7 +296,7 @@ public class ManagedProjectTests
         var lines = File.ReadAllLines(Path.Combine(Root(), "EngineAll.sln"));
         // 轻量工具与反射宿主都只编译自身源码，解决方案不能再登记引擎共享源码关联。
         Assert.That(lines.Where(l => l.Contains("*{9536c797-8d72-4b0d-be38-bd1ea4a2fc97}*SharedItemsImports", StringComparison.OrdinalIgnoreCase)), Is.Empty);
-        var host = lines.SingleOrDefault(l => l.Replace('\\', '/').Contains("\"Module/CSharpReflectionTools/CSharpReflectionTools.csproj\""));
+        var host = lines.SingleOrDefault(l => l.Replace('\\', '/').Contains("\"App/CodeTools/CSharpReflectionTools/CSharpReflectionTools.csproj\""));
         Assert.That(host, Is.Not.Null);
         var guid = host!.Split('"')[^2];
         Assert.That(lines.Where(l => l.Contains("*" + guid + "*SharedItemsImports", StringComparison.OrdinalIgnoreCase)), Is.Empty);
@@ -317,7 +344,7 @@ public class ManagedProjectTests
             Assert.That(json.RootElement.GetProperty("Properties").GetProperty("TitanEngineAssemblyName").GetString(), Is.EqualTo(engine));
             Assert.That(json.RootElement.GetProperty("Properties").GetProperty("TtTitanRoot").GetString(), Is.EqualTo(Path.TrimEndingDirectorySeparator(dir) + Path.DirectorySeparatorChar));
             var references = json.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray().Select(i => i.GetProperty("FullPath").GetString()!.Replace('\\', '/')).ToArray();
-            Assert.That(references, Has.Some.EndsWith("/Module/" + engine + "/" + engine + ".csproj"));
+            Assert.That(references, Has.Some.EndsWith("/App/Platform/" + engine + "/" + engine + ".csproj"));
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -326,7 +353,7 @@ public class ManagedProjectTests
     [TestCase("Windows", "Engine.Window")]
     public void TitanCmd_ReferencesSelectedPlatformEngine(string platform, string expected)
     {
-        var result = Run("msbuild", Path.Combine(Root(), "Module/TitanCMD/TitanCMD.csproj"), "-nologo", "-p:TitanPlatform=" + platform, "-getItem:ProjectReference");
+        var result = Run("msbuild", Path.Combine(Root(), "App/TitanCMD/TitanCMD.csproj"), "-nologo", "-p:TitanPlatform=" + platform, "-getItem:ProjectReference");
         Assert.That(result.Code, Is.Zero, result.Log);
         using var json = JsonDocument.Parse(result.Log);
         var refs = json.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray().Select(i => i.GetProperty("FullPath").GetString()!.Replace('\\', '/')).ToArray();
@@ -337,7 +364,7 @@ public class ManagedProjectTests
     [Test]
     public void MainEditor_DefaultsToHostPlatform()
     {
-        var result = Run("msbuild", Path.Combine(Root(), "Module/MainEditor/MainEditor.csproj"), "-nologo", "-getProperty:TitanPlatform,TitanPlatformPropsImported", "-getItem:ProjectReference");
+        var result = Run("msbuild", Path.Combine(Root(), "App/MainEditor/MainEditor.csproj"), "-nologo", "-getProperty:TitanPlatform,TitanPlatformPropsImported", "-getItem:ProjectReference");
         Assert.That(result.Code, Is.Zero, result.Log);
         using var json = JsonDocument.Parse(result.Log);
         var props = json.RootElement.GetProperty("Properties");
@@ -354,7 +381,7 @@ public class ManagedProjectTests
     [TestCase("Windows", "Engine.Window", "PWindow", "PMac")]
     public void MainEditor_UsesSelectedPlatformEngineAndSymbols(string platform, string expected, string symbol, string banned)
     {
-        var result = Run("msbuild", Path.Combine(Root(), "Module/MainEditor/MainEditor.csproj"), "-nologo", "-p:TitanPlatform=" + platform, "-getProperty:DefineConstants,PlatformTarget", "-getItem:ProjectReference");
+        var result = Run("msbuild", Path.Combine(Root(), "App/MainEditor/MainEditor.csproj"), "-nologo", "-p:TitanPlatform=" + platform, "-getProperty:DefineConstants,PlatformTarget", "-getItem:ProjectReference");
         Assert.That(result.Code, Is.Zero, result.Log);
         using var json = JsonDocument.Parse(result.Log);
         var props = json.RootElement.GetProperty("Properties");
@@ -372,7 +399,7 @@ public class ManagedProjectTests
     [TestCase("Windows", "Engine.Window")]
     public void AloneGame_ReferencesSelectedPlatformEngine(string platform, string expected)
     {
-        var result = Run("msbuild", Path.Combine(Root(), "Module/SlateApp/AloneGame/AloneGame.csproj"), "-nologo", "-p:TitanPlatform=" + platform, "-getItem:ProjectReference");
+        var result = Run("msbuild", Path.Combine(Root(), "App/SlateApp/AloneGame/AloneGame.csproj"), "-nologo", "-p:TitanPlatform=" + platform, "-getItem:ProjectReference");
         Assert.That(result.Code, Is.Zero, result.Log);
         using var json = JsonDocument.Parse(result.Log);
         var refs = json.RootElement.GetProperty("Items").GetProperty("ProjectReference").EnumerateArray().Select(i => i.GetProperty("FullPath").GetString()!.Replace('\\', '/')).ToArray();
@@ -392,7 +419,7 @@ public class ManagedProjectTests
     {
         var tfm = ExpectedTfm();
         // 桌面引擎路径来自 OutputPath=binaries/ + TFM 追加，用 TargetPath 验证；TitanEngineAssemblyPath 只由 TitanManagedProject.props（插件宿主）定义。
-        var desktop = Run("msbuild", Path.Combine(Root(), "Module/Engine.Window/Engine.Window.csproj"),
+        var desktop = Run("msbuild", Path.Combine(Root(), "App/Platform/Engine.Window/Engine.Window.csproj"),
             "-nologo", "-getProperty:TargetPath,_TitanToolsDir");
         Assert.That(desktop.Code, Is.Zero, desktop.Log);
         using (var json = JsonDocument.Parse(desktop.Log))
@@ -404,7 +431,7 @@ public class ManagedProjectTests
                 Does.EndWith("binaries/Tools/" + tfm + "/"), "工具目录未跟随 dependencies.json TFM");
         }
         // -getProperty 单属性输出裸文本（非 JSON）；Engine.Android 与桌面同用 TargetPath（TitanManagedEngine.props 不定义 TitanEngineAssemblyPath）。
-        var android = Run("msbuild", Path.Combine(Root(), "Module/Engine.Android/Engine.Android.csproj"),
+        var android = Run("msbuild", Path.Combine(Root(), "App/Platform/Engine.Android/Engine.Android.csproj"),
             "-nologo", "-p:TitanPlatform=Android", "-p:SkipTitanCodeGen=true", "-getProperty:TargetPath");
         Assert.That(android.Code, Is.Zero, android.Log);
         Assert.That(android.Log.Trim().Replace('\\', '/'),
@@ -414,7 +441,7 @@ public class ManagedProjectTests
     [Test]
     public void AndroidEngine_EvaluatesExplicitPlatformAndIsolatedOutput()
     {
-        var project = Path.Combine(Root(), "Module/Engine.Android/Engine.Android.csproj");
+        var project = Path.Combine(Root(), "App/Platform/Engine.Android/Engine.Android.csproj");
         var result = Run("msbuild", project, "-nologo", "-p:TitanPlatform=Android", "-p:SkipTitanCodeGen=true",
             "-getProperty:TitanPlatform,TargetFramework,TitanPlatformDefine,TitanCodeGenRoot,OutputPath,AssemblyName");
         Assert.That(result.Code, Is.Zero, result.Log);
@@ -434,7 +461,7 @@ public class ManagedProjectTests
     {
         // 能力清单只能由 Core.Android 的 CMake 刷新入口生成；缺失时不得静默继续编译。
         var missing = Path.Combine(Path.GetTempPath(), "TitanAndroidCapabilities-" + Guid.NewGuid().ToString("N") + ".props");
-        var result = Run("msbuild", Path.Combine(Root(), "Module/Engine.Android/Engine.Android.csproj"), "-nologo",
+        var result = Run("msbuild", Path.Combine(Root(), "App/Platform/Engine.Android/Engine.Android.csproj"), "-nologo",
             "-t:TitanValidateAndroidCapabilities", "-p:TitanPlatform=Android", "-p:SkipTitanCodeGen=true",
             "-p:TitanAndroidCapabilitiesFile=" + missing);
         Assert.That(result.Code, Is.Not.Zero, "缺少能力清单时不能继续编译");
@@ -444,7 +471,7 @@ public class ManagedProjectTests
     [Test]
     public void AndroidEngine_CompileClosureUsesSharedFileManagerAndAndroidWindow()
     {
-        var project = Path.Combine(Root(), "Module/Engine.Android/Engine.Android.csproj");
+        var project = Path.Combine(Root(), "App/Platform/Engine.Android/Engine.Android.csproj");
         var result = Run("msbuild", project, "-nologo", "-p:TitanPlatform=Android", "-p:SkipTitanCodeGen=true",
             "-getItem:Compile");
         Assert.That(result.Code, Is.Zero, result.Log);

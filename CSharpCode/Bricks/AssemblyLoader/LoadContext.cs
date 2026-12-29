@@ -14,6 +14,10 @@ namespace EngineNS.Bricks.AssemblyLoader
 {
     public class TtLoadContext : AssemblyLoadContext
     {
+        internal static bool PublishedGame => AppContext.TryGetSwitch("Titan.PublishedGame", out var enabled) && enabled;
+        internal static string HostPath(string path) => PublishedGame
+            ? Path.Combine(AppContext.BaseDirectory, Path.GetFileName(path)) : path;
+
         //https://docs.microsoft.com/en-us/dotnet/standard/assembly/unloadability
         // Resolver of the locations of the assemblies that are dependencies of the
         // main plugin assembly.
@@ -25,7 +29,7 @@ namespace EngineNS.Bricks.AssemblyLoader
 #if PAndroid
             isCollectible: false
 #else
-            isCollectible: true
+            isCollectible: !PublishedGame
 #endif
         )
         {
@@ -81,6 +85,9 @@ namespace EngineNS.Bricks.AssemblyLoader
         }
         public Assembly LoadOnMemory(string assemblyPath)
         {
+            if (PublishedGame)
+                return LoadFromAssemblyPath(Path.GetFullPath(assemblyPath));
+
             string pdbPath = assemblyPath.Replace(".dll", ".pdb");
             string tdbPath = assemblyPath.Replace(".dll", ".tpdb");
             using (FileStream sr = new FileStream(assemblyPath, FileMode.OpenOrCreate, FileAccess.Read))
@@ -231,6 +238,15 @@ namespace EngineNS.Bricks.AssemblyLoader
     {
         public void Dispose()
         {
+            // 发布版上下文常驻，但关机时仍要执行插件的清理逻辑。
+            if (mLoader?.Target is TtLoadContext context && !context.IsCollectible)
+            {
+                UnloadImpl(true);
+                ModuleAssembly = null;
+                mLoader = null;
+                ModuleSate = EPluginModuleState.Unloaded;
+                return;
+            }
             UnloadPlugin(true);
         }
         public TtPluginModuleManager Manager;
@@ -366,10 +382,9 @@ namespace EngineNS.Bricks.AssemblyLoader
             var context = new TtLoadContext(AssemblyPath);// Manager.CoreBinDirectory);
             //var assembly = context.LoadFromAssemblyPath(AssemblyPath);
             var assembly = context.LoadOnMemory(AssemblyPath);
+            TtEngine.Instance?.HotfixManager.OnHostLoaded(assembly);
             Rtti.TtAssemblyDesc.UpdateRtti(this.Name, assembly, UnsafeGetAssembly());
             ModuleAssembly = new WeakReference<Assembly>(assembly);
-            // [TtLeanClr] 代理必须在插件初始化（可能加载热更脚本）之前注册
-            TtEngine.Instance?.LeanClrIntrinsicDispatcher?.RegisterAssembly(assembly);
             if (GetPluginObjectImpl() == false)
                 return false;
 
@@ -417,7 +432,7 @@ namespace EngineNS.Bricks.AssemblyLoader
         }
         private void UnloadImpl(bool bUnregAssembly)
         {
-            TtEngine.Instance?.LeanClrIntrinsicDispatcher?.UnregisterAssembly(this.UnsafeGetAssembly());
+            TtEngine.Instance?.HotfixManager.Uninstall(UnsafeGetAssembly());
             if (bUnregAssembly)
             {
                 Rtti.TtTypeDescManager.Instance.UnregAssembly(this.UnsafeGetAssembly());
@@ -436,7 +451,7 @@ namespace EngineNS.Bricks.AssemblyLoader
             PluginObject = null;
 
             TtLoadContext context = mLoader.Target as TtLoadContext;
-            if (context != null)
+            if (context != null && context.IsCollectible)
             {
                 context.Unload();
             }
@@ -532,7 +547,7 @@ namespace EngineNS.Bricks.AssemblyLoader
             //mWatcher.Created += (sender, e) => OnPluginChanged(e.FullPath);
             //mWatcher.Deleted += (sender, e) => OnPluginChanged(e.FullPath);
             //mWatcher.Renamed += (sender, e) => { OnPluginChanged(e.FullPath); OnPluginChanged(e.OldFullPath); };
-            mWatcher.EnableRaisingEvents = true;
+            mWatcher.EnableRaisingEvents = !TtLoadContext.PublishedGame;
 
             var files = IO.TtFileManager.GetFiles(path, "*.plugin", false);
 #if PWindow
@@ -605,7 +620,7 @@ namespace EngineNS.Bricks.AssemblyLoader
                 module.Manager = this;
                 module.Name = name;
                 var dir = IO.TtFileManager.GetBaseDirectory(descriptor.FilePath);
-                module.AssemblyPath = dir + name + "/" + name + (bUsePlatformSuffix ? PlatformSuffix : ".All.dll");
+                module.AssemblyPath = TtLoadContext.HostPath(dir + name + "/" + name + (bUsePlatformSuffix ? PlatformSuffix : ".All.dll"));
                 PluginModules.Add(name, module);
             }
 
@@ -673,6 +688,8 @@ namespace EngineNS.Macross
 
             Loader = new Bricks.AssemblyLoader.TtLoadContext(assemblyPath);
             Loader.IncludeAssemblies = IncludeAssemblies;
+            if (Bricks.AssemblyLoader.TtLoadContext.PublishedGame)
+                return Loader.LoadFromAssemblyPath(Path.GetFullPath(assemblyPath));
 
             using (FileStream sr = new FileStream(assemblyPath, FileMode.OpenOrCreate, FileAccess.Read))
             {
@@ -708,7 +725,8 @@ namespace EngineNS.Macross
             IncludeAssemblies.Clear();
             if (Loader != null)
             {
-                Loader.Unload();
+                if (Loader.IsCollectible)
+                    Loader.Unload();
                 Loader = null;
             }
         }

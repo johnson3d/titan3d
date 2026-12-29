@@ -35,7 +35,7 @@ NTC 的形状选择正好覆盖 Wave matmul 的全部约束：`16x16x16` F16、�
 | # | 条件 | 本引擎的落点 |
 |---|---|---|
 | 1 | **Windows 开发者模式打开** | 未开时 preview core 直接拒绝加载 |
-| 2 | **Agility SDK preview core（版本 ≥ 请求的 SDKVersion）放在 exe 旁边** | 默认 `binaries/net10.0/3rd/native/dx12sdk/D3D12Core.dll`，要求 **722** |
+| 2 | **Agility SDK preview core（版本 ≥ 请求的 SDKVersion）放在 exe 旁边** | 默认 `binaries/net11.0/3rd/native/dx12sdk/D3D12Core.dll`，要求 **722** |
 | 3 | **进程绑定到该 core**（`ID3D12SDKConfiguration::SetSDKVersion`） | [DX12LinAlg.cpp](../../NativeCode/NextRHI/Dx12/DX12LinAlg.cpp) 的 `NxApplyDx12SdkRedirect` |
 | 4 | **开启 experimental shader models**（`D3D12EnableExperimentalFeatures(D3D12ExperimentalShaderModels)`） | 同上，顺序固定 devmode → precheck → SetSDKVersion → EnableExperimentalFeatures |
 

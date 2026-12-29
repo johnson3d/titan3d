@@ -1,8 +1,8 @@
 {
   "dotnetSdk": {
-    "version": "10.0.100",
+    "version": "11.0.100",
     "rollForward": "latestFeature",
-    "targetFramework": "net10.0"
+    "targetFramework": "net11.0"
   },
   "visualStudio": {
     "version": "2026",
@@ -36,7 +36,7 @@
     "abi": "arm64-v8a",
     "apiLevel": 28,
     "stl": "c++_static",
-    "dotnetSdkMajor": 10,
+    "dotnetSdkMajor": 11,
     "workload": "maui-android"
   },
   "nativeNuGetPackages": [
@@ -57,7 +57,7 @@
       "id": "ppy.SDL3-CS",
       "version": "2025.703.0",
       "restoreProjects": [
-        "Module/Engine.Window/Engine.Window.csproj"
+        "App/Platform/Engine.Window/Engine.Window.csproj"
       ],
       "requiredPaths": [
         "lib/net8.0/SDL3-CS.dll",
@@ -68,7 +68,7 @@
       "id": "NLayer",
       "version": "3.1.1",
       "restoreProjects": [
-        "Module/Engine.Window/Engine.Window.csproj"
+        "App/Platform/Engine.Window/Engine.Window.csproj"
       ],
       "requiredPaths": [
         "lib/net8.0/NLayer.dll"
@@ -78,7 +78,7 @@
       "id": "NVorbis",
       "version": "0.10.5",
       "restoreProjects": [
-        "Module/Engine.Window/Engine.Window.csproj"
+        "App/Platform/Engine.Window/Engine.Window.csproj"
       ],
       "requiredPaths": [
         "lib/netstandard2.0/NVorbis.dll"
@@ -88,7 +88,7 @@
       "id": "PureFlac",
       "version": "1.0.0",
       "restoreProjects": [
-        "Module/Engine.Window/Engine.Window.csproj"
+        "App/Platform/Engine.Window/Engine.Window.csproj"
       ],
       "requiredPaths": [
         "lib/net8.0/PureFlac.dll"
@@ -96,11 +96,10 @@
     },
     {
       "id": "Microsoft.CodeAnalysis.CSharp",
-      "version": "5.9.0",
+      "version": "5.12.0",
       "restoreProjects": [
-        "Module/CSharpCodeTools/CSharpCodeTools.csproj",
-        "Module/Engine.Window/Engine.Window.csproj",
-        "Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"
+        "App/CodeTools/CSharpCodeTools/CSharpCodeTools.csproj",
+        "App/Platform/Engine.Window/Engine.Window.csproj"
       ],
       "requiredPaths": [
         "lib/netstandard2.0/Microsoft.CodeAnalysis.CSharp.dll"
@@ -110,7 +109,7 @@
       "id": "ClangSharp",
       "version": "20.1.2.1",
       "restoreProjects": [
-        "Module/CppWeavingTools/CppWeavingTools.csproj"
+        "App/CodeTools/CppWeavingTools/CppWeavingTools.csproj"
       ],
       "requiredPaths": [
         "lib/net8.0/ClangSharp.dll"
@@ -120,47 +119,42 @@
       "id": "libclang.runtime.win-x64",
       "version": "20.1.2",
       "restoreProjects": [
-        "Module/CppWeavingTools/CppWeavingTools.csproj"
+        "App/CodeTools/CppWeavingTools/CppWeavingTools.csproj"
       ]
     },
     {
       "id": "NUnit",
       "version": "4.2.2",
       "restoreProjects": [
-        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj",
-        "Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"
+        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj"
       ]
     },
     {
       "id": "NUnit3TestAdapter",
       "version": "4.6.0",
       "restoreProjects": [
-        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj",
-        "Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"
+        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj"
       ]
     },
     {
       "id": "Microsoft.NET.Test.Sdk",
       "version": "17.11.1",
       "restoreProjects": [
-        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj",
-        "Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"
+        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj"
       ]
     },
     {
       "id": "NUnit.Analyzers",
       "version": "4.3.0",
       "restoreProjects": [
-        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj",
-        "Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"
+        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj"
       ]
     },
     {
       "id": "JunitXml.TestLogger",
       "version": "3.1.12",
       "restoreProjects": [
-        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj",
-        "Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"
+        "Tests/Titan.Tests.Base/Titan.Tests.Base.csproj"
       ]
     }
   ],
@@ -423,23 +417,6 @@
         "3rd/native/Vulkan/Lib/SPIRV-Tools.lib",
         "3rd/native/Vulkan/Lib/SPIRV-Tools-opt.lib"
       ]
-    },
-    {
-      "id": "LeanCLR coreclr runtime",
-      "version": "489cb5fc2e2d0e71d994506f469c5539f0b007a2",
-      "references": [
-        "Core.Window/Core.Window.vcxproj",
-        "NativeCode/Bricks/LeanCLR"
-      ],
-      "requiredTools": [
-        "cmake"
-      ],
-      "requiredPaths": [
-        "3rd/native/LeanCLR/LICENSE",
-        "3rd/native/LeanCLR/UPSTREAM.md",
-        "3rd/native/LeanCLR/runtime/CMakeLists.txt",
-        "3rd/native/LeanCLR/runtime/public/leanclr.h"
-      ]
     }
   ],
   "vendoredNativePaths": [
@@ -455,8 +432,7 @@
     "3rd/native/EtcLib/Etc.h",
     "3rd/native/Image.Shared/Image.Shared.vcxitems",
     "3rd/native/iconv/iconv.h",
-    "3rd/native/atlmfc/lib/x64/atls.lib",
-    "3rd/native/LeanCLR/LeanCLR.vcxitems"
+    "3rd/native/atlmfc/lib/x64/atls.lib"
   ],
   "vendoredCSharpPaths": [
     "3rd/csharp/System.Windows.Forms.dll",

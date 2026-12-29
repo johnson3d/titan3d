@@ -99,7 +99,7 @@ if (TitanManaged::TryGet())
 
 ## 可重复验证
 
-在 x64 Visual Studio Developer PowerShell 中从仓库根目录运行下列命令。完整引擎烟雾测试使用已配套编译的 `binaries/release/Core.Window.dll` 和 `binaries/net10.0/Engine.Window.dll`。
+在 x64 Visual Studio Developer PowerShell 中从仓库根目录运行下列命令。完整引擎烟雾测试使用已配套编译的 `binaries/release/Core.Window.dll` 和 `binaries/net11.0/Engine.Window.dll`。
 
 ```powershell
 dotnet test Tests/Titan.Tests.CppWeaving/Titan.Tests.CppWeaving.csproj -c Release

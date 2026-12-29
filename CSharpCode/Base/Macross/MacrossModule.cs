@@ -195,7 +195,9 @@ namespace EngineNS.Macross
             {
                 if (mAssemblyDesc == null)
                 {
-                    var assemblyFile = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource) + TtEngine.Instance.EditorInstance.Config.GameAssembly;
+                    var assemblyFile = Bricks.AssemblyLoader.TtLoadContext.PublishedGame
+                        ? Bricks.AssemblyLoader.TtLoadContext.HostPath("GameProject.dll")
+                        : TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource) + TtEngine.Instance.EditorInstance.Config.GameAssembly;
                     this.ReloadAssembly(assemblyFile);
                 }
                 return mAssemblyDesc;
@@ -220,6 +222,12 @@ namespace EngineNS.Macross
         partial void TryCompileCode(string assemblyFile, ref bool success, EPlatformType platformType);
         public void ReloadAssembly(string assemblyPath, bool bUnloadDLL = true)
         {
+            if (Bricks.AssemblyLoader.TtLoadContext.PublishedGame)
+            {
+                if (TryGetAssembly() != null)
+                    return;
+                assemblyPath = Bricks.AssemblyLoader.TtLoadContext.HostPath(assemblyPath);
+            }
             try
             {
                 if (!IO.TtFileManager.FileExists(assemblyPath))
@@ -255,9 +263,9 @@ namespace EngineNS.Macross
                     Profiler.Log.WriteLine<Profiler.TtMacrossCategory>(Profiler.ELogTag.Info, "MacrossModule Assembly unload successed");
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-
+                Profiler.Log.WriteException(ex);
             }
         }
         private bool CheckAssembly(System.Reflection.Assembly assembly)
@@ -296,12 +304,9 @@ namespace EngineNS.Macross
                 Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Error, $"{assemblyPath} contain static fields");
             }
 
-            // 救命热更：GameProject 加载后、Rtti 更新前激活补丁（无补丁或未启用 LeanCLR 时无操作）
-            var leanClr = TtEngine.Instance.LeanClrIntrinsicDispatcher;
-            if (leanClr.IsRuntimeReady)
-                leanClr.MacrossPatch?.StageB(leanClr, newAssembly, () => TtEngine.Instance.IsThread(Thread.Async.EAsyncTarget.Logic));
-
             var oldAssembly = mAssembly?.Target as System.Reflection.Assembly;
+            TtEngine.Instance.HotfixManager.Uninstall(oldAssembly);
+            TtEngine.Instance.HotfixManager.OnHostLoaded(newAssembly);
             var desc = EngineNS.Rtti.TtAssemblyDesc.UpdateRtti("GameProject", newAssembly, oldAssembly);
             mAssembly = new WeakReference(newAssembly);
             mAssemblyDesc = desc;

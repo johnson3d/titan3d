@@ -17,8 +17,8 @@ TitanEngine 的 Android 交付物是一个 arm64-v8a 的 APK，打包链路只�
 
 | 组件 | 仓库声明的位置（唯一事实源） | 本机如何挑 | 说明 |
 | --- | --- | --- | --- |
-| .NET SDK | `global.json` → `sdk.version = 10.0.100`、`rollForward = latestFeature` | 10.0.x 版本带里最高的已装版本（本机现为 10.0.404） | 不能降到 10.0.1xx：该带自带 Roslyn 5.0.0，低于仓库钉的 `Microsoft.CodeAnalysis.CSharp` 5.9.0，编译会静默不出 bind 代码 |
-| 托管 TFM（产物目录） | `BuildScript/common/dependencies.json` → `dotnetSdk.targetFramework = net10.0` | 直接读清单 | 全库唯一来源：`binaries/<TFM>/TitanCMD.exe` 等路径由此推出，编辑器代码里不再写死 `net8.0` / `net10.0` |
+| .NET SDK | `global.json` → `sdk.version = 11.0.100`、`rollForward = latestFeature` | 11.0.x 版本带里最高的已装版本 | 代码生成工具与 SDK 使用 Roslyn 5.12，支持 C# 15 |
+| 托管 TFM（产物目录） | `BuildScript/common/dependencies.json` → `dotnetSdk.targetFramework = net11.0` | 直接读清单 | 全库唯一来源：`binaries/<TFM>/TitanCMD.exe` 等路径由此推出，编辑器代码里不再写死 `net8.0` / `net11.0` |
 | NDK | `android-toolchain.json` → `requirements.ndkMajor = 27` | `<androidSdk>\ndk\` 下按 `source.properties` 的 `Pkg.Revision` 取 **r27.x 里最高** | 不钉 `27.2.12479018`；r21 之类的旧主版本会被脚本明确拒绝并给出安装命令 |
 | CMake | `requirements.minimumCMakeVersion = 3.24` | 先 `<androidSdk>\cmake\<版本>` 取最高，再 `Program Files\CMake`，再 VS 捆绑 | 只要 ≥ 3.24，具体 3.22/4.x 由本机决定 |
 | Ninja | 无版本下限 | 同上顺序（SDK cmake 目录 → VS 捆绑 → `Program Files\CMake`） | |
@@ -69,7 +69,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File BuildScript\check\check-andr
 只装一次，必须装到 **`global.json` 锁定的版本带**上，否则构建时报 `NETSDK1147`：
 
 ```powershell
-dotnet workload install maui-android --sdk-version <10.0.x 版本带里最高的已装版本>
+dotnet workload install maui-android --sdk-version <11.0.x 版本带里最高的已装版本>
 ```
 
 `--sdk-version` 不能省：本机若同时有 rc 预览版，不带参数会装到"最新的那个 SDK"名下，项目用的却是 `global.json` 解析出来的那个。面板上的 **Copy Workload Install Command** 就是按本机情况生成好的完整命令（版本号是算出来的，不是写死的），复制到 PowerShell 直接跑即可。
@@ -116,7 +116,7 @@ dotnet workload install maui-android --sdk-version <10.0.x 版本带里最高的
 
 ### 3.3 打包内容（TitanContent.txt）
 
-直接编辑 `Module\AloneGame.Maui\TitanContent.txt`（面板的增删只改内存，点 **保存配置** 或 **开始构建** 才落盘）。默认内容：
+直接编辑 `App\SlateApp\AloneGame.Maui\TitanContent.txt`（面板的增删只改内存，点 **保存配置** 或 **开始构建** 才落盘）。默认内容：
 
 ```
 content/config/engineconfig_android_smoke.jscfg
@@ -145,7 +145,7 @@ binaries/Plugins/DataCopyer.plugin
 
 | 按钮 | 行为 |
 | --- | --- |
-| **保存配置** | 写回 `cache\config\android-toolchain.json` 与 `Module\AloneGame.Maui\TitanContent.txt` |
+| **保存配置** | 写回 `cache\config\android-toolchain.json` 与 `App\SlateApp\AloneGame.Maui\TitanContent.txt` |
 | **检查工具链** | 只跑 `check-android-toolchain.ps1 -Stage Managed`（NDK/CMake/Ninja + dotnet/SDK/JDK 全查），不开编译 |
 | **开始构建** | 先 `Validate()`（仓库根、配置名、cook 配置与 TitanCMD），再进入阶段机 |
 | **取消构建** | 结束当前子进程，状态置为失败 |
@@ -164,9 +164,9 @@ binaries/Plugins/DataCopyer.plugin
 
 ### 3.8 面板的边界（重要）
 
-- 面板跑的 `-Stage Apk` **依赖已有的 native 与托管产物**：`binaries\android\<配置>\libCore.Android.so`、`binaries\android\net10.0\Engine.Android.dll`、`codegen\Android\DataCopyer` 与 `.datacopyer.state.json`。第一次打包、或改了 native/托管代码之后，**必须先跑脚本的 `Native` / `Managed`**，否则 Apk 阶段会硬校验失败（即使绕过也只会得到空壳 APK）。
+- 面板跑的 `-Stage Apk` **依赖已有的 native 与托管产物**：`binaries\android\<配置>\libCore.Android.so`、`binaries\android\net11.0\Engine.Android.dll`、`codegen\Android\DataCopyer` 与 `.datacopyer.state.json`。第一次打包、或改了 native/托管代码之后，**必须先跑脚本的 `Native` / `Managed`**，否则 Apk 阶段会硬校验失败（即使绕过也只会得到空壳 APK）。
 - 面板不做 `dotnet restore`、不编 native、不改签名：脚本固定 `AndroidKeyStore=false`，产出的是 debug 签名的 `*-Signed.apk`（仅用于安装调试，不能上架）。
-- 也不要在 Visual Studio 里直接构建 `Module\AloneGame.Maui`：缺 native、内容和反射状态时它会"成功"，结果是空壳 APK。
+- 也不要在 Visual Studio 里直接构建 `App\SlateApp\AloneGame.Maui`：缺 native、内容和反射状态时它会"成功"，结果是空壳 APK。
 
 ---
 
@@ -185,8 +185,8 @@ BuildScript\android\build-android.ps1 -Configuration Debug -Stage Apk
 | 阶段 | 做什么 | 产物 |
 | --- | --- | --- |
 | `Native` | `RefreshSources.cmake -DTITAN_CHECK=ON`（只做源码指纹比对）→ `GenerateCodegen.cmake`（胶水进 `codegen\Android`，并注入 NDK）→ CMake configure（NDK toolchain、`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`、`build-android.ps1` 填 `abi/apiLevel/stl/generator`）→ build → 产物校验 | `binaries\android\<debug\|release>\libCore.Android.so` |
-| `Managed` | `Engine.Android`（`-p:TitanPlatform=Android -p:SkipTitanCodeGen=true`）→ `TitanRunDataCopyerStage` 生成反射拷贝器 | `binaries\android\net10.0\Engine.Android.dll`、`codegen\Android\DataCopyer\*.gen.cs`、`.datacopyer.state.json` |
-| `Apk` | 校验 state 的平台/配置 → `Stage-AndroidContent.ps1` 铺内容 → `dotnet build Module\AloneGame.Maui -f net10.0-android -p:AndroidPackageFormats=apk -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true` → 要求恰好一个 `*-Signed.apk` | `Module\AloneGame.Maui\bin\<配置>\net10.0-android\*-Signed.apk`；路径写入 `cache\android_build\<小写配置>.apk-path.txt`，同时打印 `APK=<绝对路径>` |
+| `Managed` | `Engine.Android`（`-p:TitanPlatform=Android -p:SkipTitanCodeGen=true`）→ `TitanRunDataCopyerStage` 生成反射拷贝器 | `binaries\android\net11.0\Engine.Android.dll`、`codegen\Android\DataCopyer\*.gen.cs`、`.datacopyer.state.json` |
+| `Apk` | 校验 state 的平台/配置 → `Stage-AndroidContent.ps1` 铺内容 → `dotnet build App\SlateApp\AloneGame.Maui -f net11.0-android -p:AndroidPackageFormats=apk -p:AndroidKeyStore=false -p:EmbedAssembliesIntoApk=true` → 要求恰好一个 `*-Signed.apk` | `App\SlateApp\AloneGame.Maui\bin\<配置>\net11.0-android\*-Signed.apk`；路径写入 `cache\android_build\<小写配置>.apk-path.txt`，同时打印 `APK=<绝对路径>` |
 
 Native 阶段的产物校验（不通过直接失败）：必须是 AArch64 的 ELF；LOAD 段按 16KB 页对齐；`DT_NEEDED` 只落在系统库白名单里；不得导出全局 `operator new/delete`（否则和静态 libc++ 冲突）。
 
@@ -206,7 +206,7 @@ Native 阶段的产物校验（不通过直接失败）：必须是 AArch64 的 
 | `Missing binaries\android\Plugins\DataCopyer\DataCopyer.All.dll` | 没跑 `-Stage Managed` | 先跑 Managed，再 Apk |
 | Apk 阶段报 state 平台/配置不匹配 | 拿另一套 Platform 或 Debug/Release 的反射产物来打包 | 用同配置重跑 Managed |
 | APK 能装但一启动就崩、内容缺失 | 直接构建 AloneGame.Maui，或跳过 native/managed | 走完整三阶段 |
-| 打包成功但没有 `APK=` 行 | 产物里出现了多个或零个 `*-Signed.apk` | 清 `Module\AloneGame.Maui\bin` 后重跑 Apk 阶段 |
+| 打包成功但没有 `APK=` 行 | 产物里出现了多个或零个 `*-Signed.apk` | 清 `App\SlateApp\AloneGame.Maui\bin` 后重跑 Apk 阶段 |
 | 面板 cook 报找不到 TitanCMD.exe | 托管未构建，或 `dependencies.json` 的 TFM 与产物目录不一致 | 先构建 `TitanCMD`；错误信息里会打印期望的完整路径 |
 | `Deploy:` 显示 adb 缺失 | 没装 `platform-tools` | SDK Manager 勾选 `platform-tools`，或手填 `adb` 字段 |
 
@@ -216,7 +216,7 @@ Native 阶段的产物校验（不通过直接失败）：必须是 AArch64 的 
 
 - 脚本：`BuildScript\android\build-android.ps1`、`BuildScript\android\AndroidTools.ps1`、`BuildScript\android\Stage-AndroidContent.ps1`、`BuildScript\check\check-android-toolchain.ps1`
 - 配置样板：`BuildScript\android\AndroidToolchain.example.json`（→ `cache\config\android-toolchain.json`）
-- 内容清单：`Module\AloneGame.Maui\TitanContent.txt`
+- 内容清单：`App\SlateApp\AloneGame.Maui\TitanContent.txt`
 - 版本下限：`global.json`、`BuildScript\common\dependencies.json`
 - 面板与逻辑：`CSharpCode\Editor\Forms\TtAndroidBuildPanel.cs`、`CSharpCode\Editor\AndroidBuild\*`（`TtAndroidToolchainLocator` 探测、`TtAndroidBuildRequest` 校验、`TtAndroidBuildCommandLine` 拼命令行、`TtAndroidBuildSession` 阶段机）、`CSharpCode\Editor\TtTitanBuildOutput.cs`（TFM → `binaries/<TFM>` 解析）
 - 原生工程：`Core.Android\CMakeLists.txt`、`Core.Android\AndroidModules.cmake`

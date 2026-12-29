@@ -126,10 +126,9 @@ namespace EngineNS
             ThreadLogic.StopThread(null);
             ThreadAsync.StopThread(null);
             ThreadPhysics.StopThread(null);
-            if (PlayMode != EPlayMode.Game)
-            {
-                ThreadAsyncEditor.StopThread(null);
-            }
+            // AloneGame 在初始化完成后才切换到 Game。按实际线程状态停止，
+            // 避免漏掉启动阶段创建的 AsyncEditor 前台线程。未启动时 StopThread 直接返回。
+            ThreadAsyncEditor.StopThread(null);
         }
         private void PauseSystemThreads()
         {

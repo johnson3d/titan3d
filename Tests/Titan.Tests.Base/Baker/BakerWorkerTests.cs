@@ -415,7 +415,7 @@ public class BakerWorkerTests
     [Test]
     public void WorkerExecutable_SelfTestViaProcess_ExitsZero()
     {
-        var exe = Path.Combine(FindRepoRoot(), "binaries", "net10.0", "TitanBaker.exe");
+        var exe = Path.Combine(FindRepoRoot(), "binaries", EngineNS.Editor.TtTitanBuildOutput.GetAssemblyTargetFramework(), "TitanBaker.exe");
         Assert.That(File.Exists(exe), Is.True, $"TitanBaker.exe not found at {exe}");
 
         var psi = new System.Diagnostics.ProcessStartInfo

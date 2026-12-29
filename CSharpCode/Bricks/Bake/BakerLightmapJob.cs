@@ -96,7 +96,7 @@ namespace EngineNS.Bricks.Bake
     /// </summary>
     public static class BakerLightmapJob
     {
-        /// <summary>定位 TitanBaker worker：显式路径优先；否则在调用方同目录及仓库 binaries/net10.0 下查找。</summary>
+        /// <summary>定位 TitanBaker worker：显式路径优先；否则在调用方同目录及仓库托管产物目录下查找。</summary>
         public static string ResolveWorkerPath(string explicitPath)
         {
             if (!string.IsNullOrEmpty(explicitPath))
@@ -107,13 +107,15 @@ namespace EngineNS.Bricks.Bake
             }
 
             var candidates = new List<string>();
+            var tfm = EngineNS.Editor.TtTitanBuildOutput.GetAssemblyTargetFramework();
             void AddCandidates(string dir)
             {
                 if (string.IsNullOrEmpty(dir))
                     return;
                 candidates.Add(Path.Combine(dir, "TitanBaker.exe"));
                 candidates.Add(Path.Combine(dir, "TitanBaker"));
-                candidates.Add(Path.Combine(dir, "binaries", "net10.0", "TitanBaker.exe"));
+                if (!string.IsNullOrEmpty(tfm))
+                    candidates.Add(Path.Combine(dir, "binaries", tfm, "TitanBaker.exe"));
             }
             AddCandidates(AppContext.BaseDirectory);
             foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
@@ -127,7 +129,7 @@ namespace EngineNS.Bricks.Bake
                 if (File.Exists(candidate))
                     return Path.GetFullPath(candidate);
             }
-            throw new FileNotFoundException("TitanBaker.exe not found; build Module/TitanBaker or pass Worker=<path>");
+            throw new FileNotFoundException("TitanBaker.exe not found; build App/CodeTools/TitanBaker or pass Worker=<path>");
         }
 
         /// <summary>执行一个已有 scene/request 文件的烘焙作业，结果写到 resultDir/result.baker。</summary>

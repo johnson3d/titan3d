@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\Module\Engine.Window\Engine.Window.csproj" />
+    <ProjectReference Include="..\..\..\..\App\Platform\Engine.Window\Engine.Window.csproj" />
     <ProjectReference Include="..\..\..\RpcCaller\RpcCaller.Window\RpcCaller.Window.csproj" />
   </ItemGroup>
 

@@ -68,7 +68,7 @@
   - `Initialize` 中判断 `host.GfxDevice.SlateApplication is TtMainEditorApplication` 才启用，否则整体休眠。cook 配置 `RHIType=RHI_VirtualDevice` 时 `TtGfxDevice.Initialize` 提前返回、根本不创建 `SlateApplication`，因此 TitanCMD 里该模块存在但不拉起 worker。
 - **`TtCookManagerPanel : IRootForm`** —— 纯 UI，`OnDraw` 只读 `TtCookManager` 的状态并发送指令，**不调用任何 Poll**。这一点是刻意区别于现有 `TtAndroidBuildPanel` 的：该面板把 `mSession.Poll()` 写在 `OnDraw` 里，而 `TtRootFormManager.DrawRootForms()` 对 `Visible == false` 的表单直接跳过 `OnDraw`，所以面板一关、构建状态机就停摆。cook 是长任务，不能有这个行为。
 - **`TtCookWorker`** —— 一条 worker 会话（本机=一个进程，远端=一条连接）。抽象 `ITtCookTransport` + `ITtCookProcessLauncher`/`ITtCookProcessHost`，沿用 `Editor\AndroidBuild\` 里为可单测而做的接口分离，测试注入 fake。
-- **`TtCookDriver`（引擎侧，新增）** —— 从 `Module\TitanCMD\Command\CookAsset.cs` 原样下沉的通用驱动：类型枚举（反射 `IAssetMeta` 子类）、Game/Engine 双 root 目录扫描、黑名单过滤、`Asset=` 单资产定位、`GetAssetMeta → CreateAsset(world) → CookAsset(asset)` 三段执行。TitanCMD 的 `Cook` 与 `CookServer` 都调它。
+- **`TtCookDriver`（引擎侧，新增）** —— 从 `App\TitanCMD\Command\CookAsset.cs` 原样下沉的通用驱动：类型枚举（反射 `IAssetMeta` 子类）、Game/Engine 双 root 目录扫描、黑名单过滤、`Asset=` 单资产定位、`GetAssetMeta → CreateAsset(world) → CookAsset(asset)` 三段执行。TitanCMD 的 `Cook` 与 `CookServer` 都调它。
 - **`TtCookContext`（引擎侧，新增）** —— 单次 job 的执行上下文，经 `CookAsset(asset, args)` 的 `args` 传入（该签名本就带 `params object[]`，向后兼容）。成员：`IsCancellationRequested`/`RequestCancel()`、`ReportStage(string)`、`ReportProgress(float)`、`ReportArtifact(string)`、`GetArtifacts()`（返回相对仓库根的产物路径快照）。`TtNode.CookAsset()` 无参数，故 Driver 在调用 meta 前把 context 放进 **进程级 static ambient**（`TtCookContext.Current` + `PushAmbient` 的 `using` 作用域），供节点级实现上报。
   > 实现期修正：原计划用 `AsyncLocal`，但引擎 `TtTask` 的自定义 builder（`Thread\Async\Task.cs` 的 `AwaitOnCompleted`）是直接把 `stateMachine.MoveNext` 交给 awaiter、**不捕获 ExecutionContext**，续体在完成方线程上跑，`AsyncLocal` 会跨 await 静默丢失。改用与 `TtPgcGraph.ExecutionContext` 同形态的进程级字段（`Volatile.Read/Write`），并在替换非空 ambient 时打 Warning —— 前提"同进程同时只有一个在飞 job"正是本设计"单 worker 内严格串行"的决策。默认 sink 只写 `Profiler.Log`（`TtCookGategory`）；worker 装入协议 sink 输出 JSON 行。
 
@@ -85,7 +85,7 @@
 | `CrashRestartLimit` | —（编辑器侧设置） | 2 | 进程异常退出后自动重启次数上限；超限则该 worker 标 `Disabled` 并在面板报错 |
 | `JobRetryLimit` | —（编辑器侧设置） | 1 | 单 job 因 worker 崩溃失败时的重新入队次数 |
 
-worker 侧接入方式已核实可行：`TtCommandExecutionPolicy.IsServiceCommand` 增加 `"CookServer"` 后，`Module\TitanCMD\Program.cs` 的主循环不会走 one-shot 的 `PostQuitMessage`；`ExecuteCommand` 返回的长跑 async `TtTask<int>` 的续体照常由 `TtEngine.Tick()` 推进 —— 恰好满足"cook 期间必须持续 Tick 引擎（地形 bake 投递在 TPools，续体走 AsyncEvents 队列）"。
+worker 侧接入方式已核实可行：`TtCommandExecutionPolicy.IsServiceCommand` 增加 `"CookServer"` 后，`App\TitanCMD\Program.cs` 的主循环不会走 one-shot 的 `PostQuitMessage`；`ExecuteCommand` 返回的长跑 async `TtTask<int>` 的续体照常由 `TtEngine.Tick()` 推进 —— 恰好满足"cook 期间必须持续 Tick 引擎（地形 bake 投递在 TPools，续体走 AsyncEvents 队列）"。
 
 > 实现期修正：`IsServiceCommand == true` 的另一面是**命令返回后主循环也不会退出**（`Program.Run` 只在非 service 时 `PostQuitMessage`）。worker 是自己决定何时收摊的（idle/restart/manual/pipe/fatal），所以 `TtCookServer.ExecuteCommand` 在写完 `quit` 行后**必须自己调 `TtEngine.Instance.PostQuitMessage()`**，否则进程会空转到天荒地老。`Tests\Titan.Tests.Base\TitanCMD\CommandExecutionPolicyTests.cs` 已加 `[TestCase("CookServer", true)]` 与 `[TestCase("Cook", false)]` 锁住这条语义。
 
@@ -241,13 +241,13 @@ v1 实现 `TtProcTransport`（`Process` + `RedirectStandardInput/Output/Error` +
 | `CSharpCode\Editor\MainEditorApplication.cs` | `Tools ▸ Cook Textures / Cook Scenes / Cook All` 手动提交入口（按类型枚举后交给 `SubmitBatch`；菜单文案是 Textures，但提交的类型名取 `IAssetMeta.GetAssetTypeName()`，即 `SrView`）+ `Tools ▸ Cook Manager / Cook Progress` 菜单 + 两窗体 RegRootForm + `Cleanup` 收 worker；提交阶段停在原地（无资产/已在批次/异常）时由 `TtCookProgressForm.SetIdleHint` 把原因显示在浮窗上 | M1/M2 已交付 |
 | `CSharpCode\Base\IO\CookDriver.cs` 的 `CollectAssetPaths` | 按类型枚举 Game/Engine 两个 root 的资产相对路径（已去黑名单），与 `CookAssetTypeAsync` 共用扫描规则，供菜单提交批次 | 已交付 |
 | `Tests\Titan.Tests.Cook\` | 状态机纯逻辑测试（假通道，21 用例）；`run.ps1` 一键编译运行。刻意不进 `EngineAll.sln`（无 ProjectReference，干净构建会先于 Engine.Window） | M1 已交付 |
-| `Module\TitanCMD\Command\CookAsset.cs` | 改薄壳，调 `TtCookDriver` | M0 |
-| `Module\TitanCMD\Command\CookServer.cs` | `TtCookServer : TtCookCommand`，常驻 worker 主循环 | M0 |
-| `Module\TitanCMD\Program.cs` | `case "CookServer"` | M0 |
-| `Module\TitanCMD\UCookSettings.cs` | `IsServiceCommand` 补 `"CookServer"`；`Param_` 常量 + `FindIntArgument` | M0 |
+| `App\TitanCMD\Command\CookAsset.cs` | 改薄壳，调 `TtCookDriver` | M0 |
+| `App\TitanCMD\Command\CookServer.cs` | `TtCookServer : TtCookCommand`，常驻 worker 主循环 | M0 |
+| `App\TitanCMD\Program.cs` | `case "CookServer"` | M0 |
+| `App\TitanCMD\UCookSettings.cs` | `IsServiceCommand` 补 `"CookServer"`；`Param_` 常量 + `FindIntArgument` | M0 |
 | `CSharpCode\NxRHI\TextureCookManager.cs` | `TtTextureCookManager`：`RawSource` 读写、按平台 cook 到 `cache/cookedassets/texture`、`SourceTimestamp`+`CookFingerprint` 失效判定、Desc 语义归一化 | 已交付 |
 | `CSharpCode\NxRHI\Texture.cs` | `TtSrView.ConvertSrvToRawSource`（legacy `.srv` → `RawSource` 迁移）、`TtSrViewAMeta.CookAsset` 重写（接入 `TtCookDriver`） | 已交付 |
-| `Module\TitanCMD\Command\TextureToRawSource.cs` | `ExeCmd=TextureToRawSource` 的参数解析与目录扫描（迁移逻辑全在引擎侧） | 已交付 |
+| `App\TitanCMD\Command\TextureToRawSource.cs` | `ExeCmd=TextureToRawSource` 的参数解析与目录扫描（迁移逻辑全在引擎侧） | 已交付 |
 | `Tests\Titan.Tests.Base\Cook\*` | 协议编解码、上下文行为（已交付）；队列状态机（fake transport）、去重/取消/超时判定、原子写规则（待 M1/M2） | M0+ |
 | `Documents\editor\CookManager.md`（本文）/ `TitanCMD.md` | 后者补 `CookServer` 命令条目 | M0 |
 

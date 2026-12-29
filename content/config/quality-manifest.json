@@ -31,21 +31,6 @@
       "owner": "Animation"
     },
     {
-      "name": "L1.LeanClrGenerator",
-      "level": "L1",
-      "projects": [
-        "Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"
-      ],
-      "capabilities": [],
-      "timeoutMinutes": 5,
-      "frequency": [
-        "pr",
-        "nightly"
-      ],
-      "status": "stable",
-      "owner": "Core"
-    },
-    {
       "name": "L1.CppWeaving",
       "level": "L1",
       "projects": [
@@ -79,7 +64,7 @@
       "name": "L2.Engine",
       "level": "L2",
       "projects": [
-        "Module/TitanCMD/TitanCMD.csproj",
+        "App/TitanCMD/TitanCMD.csproj",
         "Plugins/DataCopyer/DataCopyer.All/DataCopyer.All.csproj"
       ],
       "capabilities": [

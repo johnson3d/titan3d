@@ -10,7 +10,7 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).ProviderPath
 $buildScriptRoot = Join-Path $repoRoot 'BuildScript'
 
 $rootScriptAllowList = @('build.ps1', 'test.ps1')
-$rootDirAllowList = @('android', 'check', 'cmake', 'common', 'EngineConfig', 'leanclr', 'mcp', 'msbuild', 'scaffold', 'tests')
+$rootDirAllowList = @('android', 'check', 'cmake', 'common', 'EngineConfig', 'mcp', 'msbuild', 'scaffold', 'tests')
 
 # file name -> owning subdirectory (relative to BuildScript)
 $grouped = [ordered]@{
@@ -24,16 +24,12 @@ $grouped = [ordered]@{
     'AndroidToolchain.example.json' = 'android'
     'build-android.ps1'          = 'android'
     'Stage-AndroidContent.ps1'   = 'android'
-    'build-leanclr.ps1'          = 'leanclr'
-    'LeanClrDeploy.targets'      = 'leanclr'
-    'LeanClrPlugin.targets'      = 'leanclr'
-    'LeanClrStub.targets'        = 'leanclr'
     'Setup-MCPServers.ps1'       = 'mcp'
-    'New-LeanClrStub.ps1'        = 'scaffold'
     'New-TitanPlugin.ps1'        = 'scaffold'
     'TitanPlatform.props'        = 'msbuild'
     'TitanManagedEngine.props'   = 'msbuild'
     'TitanManagedProject.props'  = 'msbuild'
+    'TitanHotfix.targets'       = 'msbuild'
     'TitanCodeGen.targets'       = 'msbuild'
     'TitanDataCopyer.targets'    = 'msbuild'
     'TitanSourceInputs.targets'  = 'msbuild'
@@ -108,15 +104,15 @@ if (-not $dotnet) {
 else {
     $rootPath = $repoRoot + '\'
     $probes = @(
-        @{ Project = 'Module\Engine.Window\Engine.Window.csproj'; Platform = ''
+        @{ Project = 'App\Platform\Engine.Window\Engine.Window.csproj'; Platform = ''
            Properties = @('TitanRepositoryRoot', 'TitanManagedRoot', 'TitanPlatform')
            Expected = @{ TitanRepositoryRoot = $rootPath; TitanManagedRoot = $rootPath } },
-        @{ Project = 'Module\Engine.Android\Engine.Android.csproj'; Platform = 'Android'
+        @{ Project = 'App\Platform\Engine.Android\Engine.Android.csproj'; Platform = 'Android'
            Properties = @('TitanRepositoryRoot', 'TitanPlatform')
            Expected = @{ TitanRepositoryRoot = $rootPath } },
         @{ Project = 'Plugins\Game\Survivor\Survivor.All\Survivor.All.csproj'; Platform = ''
            Properties = @('TtTitanRoot', '_TitanRoot', 'TitanEngineProject')
-           Expected = @{ TtTitanRoot = $rootPath; _TitanRoot = $rootPath; TitanEngineProject = (Join-Path $repoRoot 'Module\Engine.Window\Engine.Window.csproj') } }
+           Expected = @{ TtTitanRoot = $rootPath; _TitanRoot = $rootPath; TitanEngineProject = (Join-Path $repoRoot 'App\Platform\Engine.Window\Engine.Window.csproj') } }
     )
     foreach ($probe in $probes) {
         $arguments = @('msbuild', (Join-Path $repoRoot $probe.Project), '-nologo')
@@ -142,32 +138,21 @@ else {
     }
 }
 
-# 5. relocated targets must still reach the repository-level siblings they reference
-#    (BuildScript\leanclr sits one level deeper than the old flat location)
+# 5. The gameplay plugin must resolve the same Weaver as the engine.
 if ($dotnet) {
-    $leanClrProbe = @{
-        Project = 'Plugins\Game\Survivor\Survivor.LeanClrStub\Survivor.LeanClrStub.csproj'
-        ExpectedContentDir = (Join-Path $repoRoot 'content\LeanCLR\Survivor') + '\'
-    }
-    $arguments = @('msbuild', (Join-Path $repoRoot $leanClrProbe.Project), '-nologo', '-getProperty:LeanClrContentDir', '-getItem:ProjectReference')
-    $output = (& $dotnet.Source @arguments | Out-String)
+    $plugin = Join-Path $repoRoot 'Plugins\Game\Survivor\Survivor.All\Survivor.All.csproj'
+    $output = (& $dotnet.Source msbuild $plugin -nologo -getItem:ProjectReference | Out-String)
     if ($LASTEXITCODE -ne 0) {
-        $problems += "msbuild cannot evaluate $($leanClrProbe.Project) with the relocated BuildScript\leanclr targets"
+        $problems += "msbuild cannot evaluate $plugin"
     }
     else {
-        $evaluated = ($output | ConvertFrom-Json)
-        $contentDir = [string]$evaluated.Properties.LeanClrContentDir
-        if ($contentDir -ine $leanClrProbe.ExpectedContentDir) {
-            $problems += "BuildScript\leanclr\LeanClrDeploy.targets: LeanClrContentDir resolved to '$contentDir' instead of '$($leanClrProbe.ExpectedContentDir)'"
-        }
-        $references = @($evaluated.Items.ProjectReference | ForEach-Object { [string]$_.FullPath })
-        foreach ($expected in @('Module\LeanClrEngineStub\LeanClrEngineStub.csproj', 'Plugins\Game\Survivor\Survivor.All\Survivor.All.csproj')) {
-            $full = Join-Path $repoRoot $expected
-            if ($references -notcontains $full) { $problems += "BuildScript\leanclr\LeanClrStub.targets: referenced project $expected was not resolved (stale '..' depth after relocation)" }
+        $references = ($output | ConvertFrom-Json).Items.ProjectReference
+        $tools = @($references | Where-Object { $_.FullPath -eq (Join-Path $repoRoot 'App\HotfixWeaver\HotfixWeaver.csproj') })
+        if ($tools.Count -ne 1 -or $tools[0].ReferenceOutputAssembly -ne 'false') {
+            $problems += 'Expected a build-only HotfixWeaver reference in Survivor.All.'
         }
     }
 }
-
 # 6. EngineAll.sln must mirror the BuildScript directory tree as nested solution folders,
 #    otherwise Solution Explorer keeps showing every relocated file flat under "BuildScript".
 $solutionPath = Join-Path $repoRoot 'EngineAll.sln'

@@ -21,7 +21,7 @@ function(titan_codegen_source_args out_var titan_root)
     "TitanRoot=${titan_root}"
     "Platform=${TITAN_PLATFORM}"
     "Configuration=${TITAN_CONFIGURATION}"
-    "csproj=${titan_root}/Module/${TITAN_PLATFORM_ENGINE}/${TITAN_PLATFORM_ENGINE}.csproj")
+    "csproj=${titan_root}/App/Platform/${TITAN_PLATFORM_ENGINE}/${TITAN_PLATFORM_ENGINE}.csproj")
   set(${out_var} "${_args}" PARENT_SCOPE)
 endfunction()
 
@@ -107,8 +107,8 @@ function(titan_run_platform_codegen sysroot resource_dir)
     message(FATAL_ERROR "无法从 dependencies.json 解析 dotnetSdk.targetFramework")
   endif()
   set(_tools "${TITAN_ROOT}/binaries/Tools/${TITAN_MANAGED_TFM}")
-  set(_weaving_project "${TITAN_ROOT}/Module/CppWeavingTools/CppWeavingTools.csproj")
-  set(_cs_tools_project "${TITAN_ROOT}/Module/CSharpCodeTools/CSharpCodeTools.csproj")
+  set(_weaving_project "${TITAN_ROOT}/App/CodeTools/CppWeavingTools/CppWeavingTools.csproj")
+  set(_cs_tools_project "${TITAN_ROOT}/App/CodeTools/CSharpCodeTools/CSharpCodeTools.csproj")
   # 首次还原约 150MB；NuGet 下载阶段本身不打印进度，靠心跳行证明仍在运行。
   # 网络慢可 export RestoreSources=<镜像源 v3 index> 后重跑，例如华为云 NuGet 镜像。
   message(STATUS "[TitanCodeGen] 2/4 还原 NuGet 依赖并编译两个胶水工具（首次约 150MB，慢时可 export RestoreSources=<镜像源>）...")

@@ -150,8 +150,8 @@ public class TtAndroidToolchainLocatorTests
     [Test]
     public void FindHighestInstalledSdk_PicksHighestInBand_AndIgnoresOtherBands()
     {
-        Assert.That(TtAndroidToolchainLocator.FindHighestInstalledSdk("10.0"),
-            Is.EqualTo("10.0.403"), "本机已装 10.0.403 与 11.0.100-rc.3，只能取 10.0 带");
+        const string sdks = "10.0.405 [sdk]\n11.0.101 [sdk]\n11.0.100 [sdk]\n11.0.200-rc.1 [sdk]\n12.0.100 [sdk]";
+        Assert.That(TtAndroidToolchainLocator.SelectHighestSdk("11.0", sdks), Is.EqualTo("11.0.101"));
         Assert.That(TtAndroidToolchainLocator.FindHighestInstalledSdk("99.0"), Is.Null);
         Assert.That(TtAndroidToolchainLocator.FindHighestInstalledSdk(""), Is.Null);
     }
@@ -159,9 +159,10 @@ public class TtAndroidToolchainLocatorTests
     [Test]
     public void GetWorkloadInstallCommand_AppendsSdkVersion_WhenBandResolvable()
     {
-        var command = TtAndroidToolchainLocator.GetWorkloadInstallCommand(mTempRoot);
-        Assert.That(command, Is.EqualTo("dotnet workload install maui-android --sdk-version 10.0.403").Or
-            .EqualTo(TtAndroidToolchainLocator.MauiWorkloadInstallCommand),
-            "仓库 global.json 锁 10.0 带时应附 --sdk-version，取不到已装 SDK 时回退兜底命令");
+        Assert.That(TtAndroidToolchainLocator.GetWorkloadInstallCommand(mTempRoot),
+            Is.EqualTo(TtAndroidToolchainLocator.MauiWorkloadInstallCommand));
+        File.WriteAllText(Path.Combine(mTempRoot, "global.json"), """{"sdk":{"version":"11.0.100"}}""");
+        Assert.That(TtAndroidToolchainLocator.GetWorkloadInstallCommand(mTempRoot),
+            Does.Match(@"^dotnet workload install maui-android --sdk-version 11\.0\.\d+$"));
     }
 }

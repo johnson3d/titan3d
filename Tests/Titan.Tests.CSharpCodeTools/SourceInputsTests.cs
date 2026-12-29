@@ -240,7 +240,7 @@ public class SourceInputsTests
     public void Load_SelectsRealDefaultEngineWithoutNativeBuild(string platform, string expected)
     {
         dynamic inputs = Load("", platform, "Debug");
-        Assert.That((string)inputs.ProjectFile, Is.EqualTo(Path.Combine(ManagedProjectTests.Root(), "Module", expected, expected + ".csproj")));
+        Assert.That((string)inputs.ProjectFile, Is.EqualTo(Path.Combine(ManagedProjectTests.Root(), "App", "Platform", expected, expected + ".csproj")));
         Assert.That((string[])inputs.SourceFiles, Has.Some.EndsWith("Platform" + Path.DirectorySeparatorChar + (platform == "Mac" ? "Mac" : "Windows") + Path.DirectorySeparatorChar + (platform == "Mac" ? "PlatformMac.cs" : "PlatformWindow.cs")));
         Assert.That((string[])inputs.SourceFiles, Has.None.EndsWith("TitanMacCapabilities.cs"));
         Assert.That(((string[])inputs.SourceFiles).Select(p => Path.GetRelativePath(ManagedProjectTests.Root(), p)), Has.None.StartsWith("codegen"));
@@ -249,7 +249,7 @@ public class SourceInputsTests
     [Test]
     public void Load_RejectsRealEnginePlatformMismatch()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => Load(Path.Combine(ManagedProjectTests.Root(), "Module/Engine.Window/Engine.Window.csproj"), "Mac", "Debug"));
+        var error = Assert.Throws<InvalidOperationException>(() => Load(Path.Combine(ManagedProjectTests.Root(), "App/Platform/Engine.Window/Engine.Window.csproj"), "Mac", "Debug"));
         Assert.That(error!.Message, Does.Contain("Engine.Window").And.Contain("Windows"));
     }
 }

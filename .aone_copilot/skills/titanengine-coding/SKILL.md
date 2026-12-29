@@ -238,7 +238,7 @@ drawcall.BindCBV(index, mCBuffer);
 - `Xxx.shproj` —— 共享项目壳, 不直接被 build, 只用于 IDE 显示
 - `Xxx.projitems` —— **真正的源码清单**, 用 `<Compile Include="$(MSBuildThisFileDirectory)..." />` 一行一行列出每个 `.cs`
 
-外层参与编译的 csproj (例如 `Module/MainEditor/MainEditor.csproj`、`Module/Engine.Window/Engine.Window.csproj`) 通过 `<Import Project="..\..\CSharpCode\Editor\Editor.projitems" Label="Shared" />` 把整个清单**作为字面包含**进来。
+外层参与编译的 csproj (例如 `App/MainEditor/MainEditor.csproj`、`App/Platform/Engine.Window/Engine.Window.csproj`) 通过 `<Import Project="..\..\CSharpCode\Editor\Editor.projitems" Label="Shared" />` 把整个清单**作为字面包含**进来。
 
 这意味着:
 
@@ -267,7 +267,7 @@ drawcall.BindCBV(index, mCBuffer);
    <Compile Include="$(MSBuildThisFileDirectory)Forms\TtSceneEditorInteractiveMode.cs" />
    ```
 
-3. **跑一次编译**确认能过 (`dotnet build` 任意一个引用了该 projitems 的 csproj, 例如 `Module/MainEditor/MainEditor.csproj`)。如果报 `CS0246` 找不到新加的类型, 多半就是这一步漏了。
+3. **跑一次编译**确认能过 (`dotnet build` 任意一个引用了该 projitems 的 csproj, 例如 `App/MainEditor/MainEditor.csproj`)。如果报 `CS0246` 找不到新加的类型, 多半就是这一步漏了。
 
 ### 反例 (本次任务踩过)
 
@@ -459,7 +459,7 @@ void swe_utility_2867504766(
 
 引擎使用自研的 `CppWeavingTools` 从 C++ 头文件中的 `TR_CLASS` / `TR_CALLBACK` 宏标注**自动生成 C# P/Invoke binding**。
 
-- **工具位置**: `Module/CppWeavingTools/CppWeavingTools.csproj` (dotnet 项目)
+- **工具位置**: `App/CodeTools/CppWeavingTools/CppWeavingTools.csproj` (dotnet 项目)
 - **生成输出**: `codegen/<Platform>/NativeBinder/` 下的 `*.cpp2cs.cs` (C# DllImport) 和 `*.cpp2cs.cpp` (C 导出函数)
 - **触发时机**: 在 C++ 头文件中新增/修改了带 `TR_CLASS` 标注的类/结构体/方法后, 运行 `GenGlueCode.bat`
 
@@ -484,17 +484,17 @@ cmd /c "call `"C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\T
 - `/t:ClCompile /p:SelectedFiles=...` —— 只编译指定文件, 不做链接
 
 **⚠️ 严禁创建 `Core.Window\Module` 符号链接**:
-`Core.Window.vcxproj` 内嵌了 `TitanCodeGen.targets`, 如果没传 `SkipTitanCodeGen=true` 且 `binaries/Tools/net8.0/CppWeavingTools.exe` 不存在, MSBuild 会尝试 build 代码生成工具并可能报路径错误。**正确做法是加 `/p:SkipTitanCodeGen=true`**, 不要试图通过创建 Junction 链接来修复, 因为 Junction 会把 `Module/` 整个目录暴露到 `Core.Window/` 下, 产生大量 untracked 文件污染 git 工作区。
+`Core.Window.vcxproj` 内嵌了 `TitanCodeGen.targets`, 如果没传 `SkipTitanCodeGen=true` 且 `binaries/Tools/net8.0/CppWeavingTools.exe` 不存在, MSBuild 会尝试 build 代码生成工具并可能报路径错误。**正确做法是加 `/p:SkipTitanCodeGen=true`**, 不要试图通过创建 Junction 链接来修复, 因为 Junction 会把 `App/` 整个目录暴露到 `Core.Window/` 下, 产生大量 untracked 文件污染 git 工作区。
 
 ### C# 编译
 
 C# 代码通过多个 csproj 编译, 最常用的:
-- `Module/Engine.Window/Engine.Window.csproj` —— 引擎运行时
-- `Module/MainEditor/MainEditor.csproj` —— 编辑器
+- `App/Platform/Engine.Window/Engine.Window.csproj` —— 引擎运行时
+- `App/MainEditor/MainEditor.csproj` —— 编辑器
 
 **快速验证 C# 编译**:
 ```powershell
-dotnet build "Module/Engine.Window/Engine.Window.csproj" -c Debug --nologo -v q
+dotnet build "App/Platform/Engine.Window/Engine.Window.csproj" -c Debug --nologo -v q
 ```
 
 ### NativeCode 项目结构 (vcxitems / Shared Items)

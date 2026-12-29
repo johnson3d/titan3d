@@ -9,10 +9,9 @@ namespace NS_tutorials.particles
         EngineNS.Macross.TtMacrossStackFrame mFrame_OnUpdateEmitter_363922588 = new EngineNS.Macross.TtMacrossStackFrame(EngineNS.RName.GetRName("tutorials/particles/test01_move.macross", EngineNS.RName.ERNameType.Game));
         EngineNS.Macross.TtMacrossStackTracer mStack_OnUpdateEmitter_363922588 = new EngineNS.Macross.TtMacrossStackTracer();
         [EngineNS.Rtti.MetaAttribute]
+        [EngineNS.Hotfix.TtHotfixable]
         public override void OnUpdateEmitter(EngineNS.Bricks.Particle.TtNebulaParticle nebula,EngineNS.Bricks.Particle.TtEmitter emitter,EngineNS.Bricks.Particle.TtParticleGraphNode particleSystem,System.Single elpased)
         {
-            if (EngineNS.Macross.TtMacrossPatch.Active && EngineNS.Macross.TtMacrossPatch.TryInvoke(0x0FFA2AFA84A3777CUL, this, nebula, emitter, particleSystem, elpased))
-                return;
             #if !disable_macross_fea33170_dbce_4809_94ce_fd890ebf6fde
             using(var guard_OnUpdateEmitter = new EngineNS.Macross.TtMacrossStackGuard(mStack_OnUpdateEmitter_363922588,mFrame_OnUpdateEmitter_363922588))
             {

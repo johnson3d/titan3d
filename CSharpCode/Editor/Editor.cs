@@ -11,7 +11,7 @@ namespace EngineNS.Editor
     {
         public TtEditorConfig() 
         {
-            GameProject = "Module/GameProject/GameProject.csproj";
+            GameProject = "App/GameProject/GameProject.csproj";
             PhyMaterialIconName = RName.GetRName("icons/phymaterialicon.uvanim", RName.ERNameType.Engine);
             FontIconName = RName.GetRName("icons/font.uvanim", RName.ERNameType.Engine);
             MacrossIconName = RName.GetRName("icons/macrossicon.uvanim", RName.ERNameType.Engine);

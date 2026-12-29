@@ -51,6 +51,7 @@ namespace Survivor
         }
         //��Ҫ���̣�������Ʒ��ʧ
         public Inventory.TtItem SwapItem = null;
+        [EngineNS.Hotfix.TtHotfixable]
         public void ClickItem(Inventory.TtInventory targetInventory, short index)
         {
             SwapItem = targetInventory.SwapItem(SwapItem, index);

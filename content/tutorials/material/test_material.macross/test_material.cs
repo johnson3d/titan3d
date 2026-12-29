@@ -51,10 +51,9 @@ namespace NS_tutorials.material
         EngineNS.Macross.TtMacrossStackFrame mFrame_Tick_63600741 = new EngineNS.Macross.TtMacrossStackFrame(EngineNS.RName.GetRName("tutorials/material/test_material.macross", EngineNS.RName.ERNameType.Game));
         EngineNS.Macross.TtMacrossStackTracer mStack_Tick_63600741 = new EngineNS.Macross.TtMacrossStackTracer();
         [EngineNS.Rtti.MetaAttribute]
+        [EngineNS.Hotfix.TtHotfixable]
         public override void Tick(EngineNS.GamePlay.TtGameInstance host,System.Single elapsedMillisecond)
         {
-            if (EngineNS.Macross.TtMacrossPatch.Active && EngineNS.Macross.TtMacrossPatch.TryInvoke(0xF6F86E43CDAE8FF6UL, this, host, elapsedMillisecond))
-                return;
             #if !disable_macross_9f463216_c26b_45b3_8f1a_30939daabeec
             using(var guard_Tick = new EngineNS.Macross.TtMacrossStackGuard(mStack_Tick_63600741,mFrame_Tick_63600741))
             {

@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "GameBuilder": {
+      "commandName": "Project",
+      "commandLineArgs": "$(SolutionDir) $(SolutionDir)App\\GameProject\\GameProject.csproj $(SolutionDir)content net11.0 $(SolutionDir)content\\config\\engineconfig_windows_alonegame.jscfg",
+      "workingDirectory": "$(SolutionDir)binaries"
+    }
+  }
+}

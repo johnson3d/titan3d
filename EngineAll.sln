@@ -93,7 +93,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "App", "App", "{F63E0682-61A
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Procedure", "CSharpCode\Bricks\Procedure\Procedure.shproj", "{10AEE1EB-9CE5-4B81-9973-960D39A80141}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Engine.Window", "Module\Engine.Window\Engine.Window.csproj", "{0D4FC498-20F3-445F-8F8A-43CBE8891938}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Engine.Window", "App\Platform\Engine.Window\Engine.Window.csproj", "{0D4FC498-20F3-445F-8F8A-43CBE8891938}"
 	ProjectSection(ProjectDependencies) = postProject
 		{AD0E23E3-ECA5-4E52-B69D-BB6E669C48C6} = {AD0E23E3-ECA5-4E52-B69D-BB6E669C48C6}
 		{9536C797-8D72-4B0D-BE38-BD1EA4A2FC97} = {9536C797-8D72-4B0D-BE38-BD1EA4A2FC97}
@@ -105,12 +105,12 @@ Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "DataSet", "CSharpCode\Brick
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "AssemblyLoader", "CSharpCode\Bricks\AssemblyLoader\AssemblyLoader.shproj", "{3C885B44-0233-4B59-9E6D-3F5BD2AD67DC}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GameProject", "Module\GameProject\GameProject.csproj", "{52C1E4B9-D416-471C-8B95-F8A149067D8E}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GameProject", "App\GameProject\GameProject.csproj", "{52C1E4B9-D416-471C-8B95-F8A149067D8E}"
 	ProjectSection(ProjectDependencies) = postProject
 		{B250DCC4-B510-47BB-9CF4-19CDDE36EFEE} = {B250DCC4-B510-47BB-9CF4-19CDDE36EFEE}
 	EndProjectSection
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MainEditor", "Module\MainEditor\MainEditor.csproj", "{921E9FEA-31DA-4BA4-BD83-19C0C0EBFBD2}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MainEditor", "App\MainEditor\MainEditor.csproj", "{921E9FEA-31DA-4BA4-BD83-19C0C0EBFBD2}"
 	ProjectSection(ProjectDependencies) = postProject
 		{0D705B28-80E5-4095-86FE-6CC5932F9F6C} = {0D705B28-80E5-4095-86FE-6CC5932F9F6C}
 		{35DA3CE4-2FB0-4F4D-A5E5-A81EBAA0A503} = {35DA3CE4-2FB0-4F4D-A5E5-A81EBAA0A503}
@@ -132,21 +132,21 @@ Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Animation", "CSharpCode\Bri
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Sequencer", "CSharpCode\Bricks\Sequencer\Sequencer.shproj", "{135ED5F5-BD8E-41B6-9459-8EEB18343ECA}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CSharpCodeTools", "Module\CSharpCodeTools\CSharpCodeTools.csproj", "{9536C797-8D72-4B0D-BE38-BD1EA4A2FC97}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CSharpCodeTools", "App\CodeTools\CSharpCodeTools\CSharpCodeTools.csproj", "{9536C797-8D72-4B0D-BE38-BD1EA4A2FC97}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CSharpReflectionTools", "Module\CSharpReflectionTools\CSharpReflectionTools.csproj", "{72645E87-9AC2-4475-870F-A5C05F281E54}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CSharpReflectionTools", "App\CodeTools\CSharpReflectionTools\CSharpReflectionTools.csproj", "{72645E87-9AC2-4475-870F-A5C05F281E54}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "CodeCompiler", "CSharpCode\Bricks\CodeCompiler\CodeCompiler.shproj", "{9A454650-729C-496E-BAE4-71B863EA036E}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CSharpCompiler", "Module\CSharpCompiler\CSharpCompiler.csproj", "{C88C6D79-B722-489E-BCA2-0E5309C0CECD}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CSharpCompiler", "App\CodeTools\CSharpCompiler\CSharpCompiler.csproj", "{C88C6D79-B722-489E-BCA2-0E5309C0CECD}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Animation", "NativeCode\Bricks\Animation\Animation.vcxitems", "{A415EB90-CF3A-4CBC-BD98-14EED4D0FCD1}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CppWeavingTools", "Module\CppWeavingTools\CppWeavingTools.csproj", "{4B151A28-784F-4ED5-9490-FA959B23C9E0}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CppWeavingTools", "App\CodeTools\CppWeavingTools\CppWeavingTools.csproj", "{4B151A28-784F-4ED5-9490-FA959B23C9E0}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "TitanProjectEval", "Module\TitanProjectEval\TitanProjectEval.csproj", "{A7C31E42-5D18-4F6B-9C2E-3B8D4F1A6C05}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "TitanProjectEval", "App\CodeTools\TitanProjectEval\TitanProjectEval.csproj", "{A7C31E42-5D18-4F6B-9C2E-3B8D4F1A6C05}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "TitanBaker", "Module\TitanBaker\TitanBaker.csproj", "{6BFA0596-8303-49FD-9E95-D0BC2491B20F}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "TitanBaker", "App\CodeTools\TitanBaker\TitanBaker.csproj", "{6BFA0596-8303-49FD-9E95-D0BC2491B20F}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Core.Android", "Core.Android\Core.Android.vcxproj", "{8DE1FCD5-27C3-4AF6-8FC3-3590240A7A5F}"
 EndProject
@@ -226,7 +226,7 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Core.iOS", "Core.iOS\Core.i
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Plugins", "Plugins", "{E5CE3791-9C8E-4476-8528-B81DFB5FDDF5}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Engine.Android", "Module\Engine.Android\Engine.Android.csproj", "{2B57F697-2492-4D3B-859C-7D47E12E6819}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Engine.Android", "App\Platform\Engine.Android\Engine.Android.csproj", "{2B57F697-2492-4D3B-859C-7D47E12E6819}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "WindowSDL", "CSharpCode\Bricks\WindowSDL\WindowSDL.shproj", "{3DA775BF-8DF6-4000-9458-5975DC3377A2}"
 EndProject
@@ -358,8 +358,6 @@ Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Collision", "CSharpCode\Bri
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImageDecoder", "NativeCode\Bricks\ImageDecoder\ImageDecoder.vcxitems", "{414404D4-3771-482C-9F20-4B962DE071B0}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "LeanCLR", "3rd\native\LeanCLR\LeanCLR.vcxitems", "{E13BFA1D-9FA8-4BC6-A1D3-3C0B723F5542}"
-EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "zstd", "3rd\native\zstd\zstd.vcxitems", "{B788D96B-FBCE-4746-AE5B-E82A6993E5F5}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "miniz", "3rd\native\miniz\miniz.vcxitems", "{BB5C9F78-44F7-4300-8C3E-0502F529E1CC}"
@@ -372,11 +370,13 @@ Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "GpuDriven", "CSharpCode\Bri
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Font", "CSharpCode\Bricks\Font\Font.shproj", "{B5A79F1B-B78B-4162-9673-0175692217F7}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CompilingGenerator", "Module\CompilingGenerator\CompilingGenerator.csproj", "{015286DF-5ED8-4FA9-9B45-0E73ED25D3A7}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CompilingGenerator", "App\CodeTools\CompilingGenerator\CompilingGenerator.csproj", "{015286DF-5ED8-4FA9-9B45-0E73ED25D3A7}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "AstcDecoder", "3rd\csharp\AstcDecoder\AstcDecoder.shproj", "{0B0E118D-0C89-4304-8494-B24AAB147A2E}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GameBuilder", "Module\GameBuilder\GameBuilder.csproj", "{B250DCC4-B510-47BB-9CF4-19CDDE36EFEE}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HotfixWeaver", "App\HotfixWeaver\HotfixWeaver.csproj", "{A45D747D-542D-4603-BC5F-EFF3467AE448}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GameBuilder", "App\GameBuilder\GameBuilder.csproj", "{B250DCC4-B510-47BB-9CF4-19CDDE36EFEE}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Quark", "NativeCode\Bricks\Quark\Quark.vcxitems", "{D21C4A2F-7C4B-4A5C-BD49-D538D741821D}"
 EndProject
@@ -531,11 +531,11 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Collision", "NativeCode\Bri
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataCopyer.All", "Plugins\DataCopyer\DataCopyer.All\DataCopyer.All.csproj", "{00A1A3B9-646E-AA8D-E763-B2604D487775}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CloudWeb", "Module\CloudWeb\CloudWeb.csproj", "{27777FC3-83F1-4A42-940E-8E9BA5FEE2AE}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CloudWeb", "App\CloudWeb\CloudWeb.csproj", "{27777FC3-83F1-4A42-940E-8E9BA5FEE2AE}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NvPhysX5", "NativeCode\Bricks\PhysicsCore\NvPhysX5\NvPhysX5.vcxitems", "{66934216-5767-41B6-B4F8-7C355D4F0184}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TitanCMD", "Module\TitanCMD\TitanCMD.csproj", "{F7886CBC-0AE4-E713-4C9B-417B1238407B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TitanCMD", "App\TitanCMD\TitanCMD.csproj", "{F7886CBC-0AE4-E713-4C9B-417B1238407B}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "SlateApp", "SlateApp", "{6B4A4482-77DE-480A-896A-5DAD2AB44780}"
 EndProject
@@ -554,13 +554,13 @@ Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Water", "CSharpCode\Bricks\
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Weather", "CSharpCode\Bricks\FX\Weather\Weather.shproj", "{2BBB3D77-91AB-4DC4-A761-FFD9E8ED0328}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AloneGame", "Module\SlateApp\AloneGame\AloneGame.csproj", "{E4022552-8146-2EB7-4483-07213FA3C407}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AloneGame", "App\SlateApp\AloneGame\AloneGame.csproj", "{E4022552-8146-2EB7-4483-07213FA3C407}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tracer", "Module\SlateApp\Tracer\Tracer.csproj", "{414880B6-68C6-B781-5375-98AEA08F6752}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tracer", "App\SlateApp\Tracer\Tracer.csproj", "{414880B6-68C6-B781-5375-98AEA08F6752}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BrickManager", "Module\SlateApp\BrickManager\BrickManager.csproj", "{BA469650-316D-49C7-A9ED-B9F7407FE842}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BrickManager", "App\SlateApp\BrickManager\BrickManager.csproj", "{BA469650-316D-49C7-A9ED-B9F7407FE842}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LocalizationTool", "Module\SlateApp\LocalizationTool\LocalizationTool.csproj", "{7C3E9A20-5D41-4B8E-9F2A-1E6D8C4B0F31}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LocalizationTool", "App\SlateApp\LocalizationTool\LocalizationTool.csproj", "{7C3E9A20-5D41-4B8E-9F2A-1E6D8C4B0F31}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "MCPServer", "MCPServer", "{47B88D36-3811-0386-0BB7-F9383A3141C4}"
 	ProjectSection(SolutionItems) = preProject
@@ -580,7 +580,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AIAgent.All", "Plugins\AIGC
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "AIAgent", "Plugins\AIGC\AIAgent\AIAgent\AIAgent.shproj", "{B8C4F1A2-5D7E-4B9C-AE3F-2D4A6B8C0D1E}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TtEngineLints", "Module\TtEngineLints\TtEngineLints.csproj", "{C139E700-C23E-42FF-9581-DC319D48D550}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TtEngineLints", "App\CodeTools\TtEngineLints\TtEngineLints.csproj", "{C139E700-C23E-42FF-9581-DC319D48D550}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Architecture", "Architecture", "{0E150C09-B1D7-4AF3-B402-6F9CC209FBF6}"
 	ProjectSection(SolutionItems) = preProject
@@ -629,19 +629,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "common", "common", "{6A1D3E
 		BuildScript\common\SolutionTools.ps1 = BuildScript\common\SolutionTools.ps1
 	EndProjectSection
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "leanclr", "leanclr", "{6A1D3E10-1C01-4C01-9A01-000000000005}"
-	ProjectSection(SolutionItems) = preProject
-		BuildScript\leanclr\build-leanclr.ps1 = BuildScript\leanclr\build-leanclr.ps1
-		BuildScript\leanclr\LeanClrDeploy.targets = BuildScript\leanclr\LeanClrDeploy.targets
-		BuildScript\leanclr\LeanClrPlugin.targets = BuildScript\leanclr\LeanClrPlugin.targets
-		BuildScript\leanclr\LeanClrStub.targets = BuildScript\leanclr\LeanClrStub.targets
-	EndProjectSection
-EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "msbuild", "msbuild", "{6A1D3E10-1C01-4C01-9A01-000000000006}"
 	ProjectSection(SolutionItems) = preProject
 		BuildScript\msbuild\TitanCodeGen.targets = BuildScript\msbuild\TitanCodeGen.targets
 		BuildScript\msbuild\TitanDataCopyer.targets = BuildScript\msbuild\TitanDataCopyer.targets
 		BuildScript\msbuild\TitanFramework.props = BuildScript\msbuild\TitanFramework.props
+		BuildScript\msbuild\TitanHotfix.targets = BuildScript\msbuild\TitanHotfix.targets
 		BuildScript\msbuild\TitanManagedEngine.props = BuildScript\msbuild\TitanManagedEngine.props
 		BuildScript\msbuild\TitanManagedProject.props = BuildScript\msbuild\TitanManagedProject.props
 		BuildScript\msbuild\TitanNativeBuildLock.ps1 = BuildScript\msbuild\TitanNativeBuildLock.ps1
@@ -654,7 +647,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "msbuild", "msbuild", "{6A1D
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scaffold", "scaffold", "{6A1D3E10-1C01-4C01-9A01-000000000007}"
 	ProjectSection(SolutionItems) = preProject
-		BuildScript\scaffold\New-LeanClrStub.ps1 = BuildScript\scaffold\New-LeanClrStub.ps1
 		BuildScript\scaffold\New-TitanPlugin.ps1 = BuildScript\scaffold\New-TitanPlugin.ps1
 	EndProjectSection
 EndProject
@@ -664,8 +656,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{6A1D3E10
 		BuildScript\tests\AndroidToolchain.Tests.ps1 = BuildScript\tests\AndroidToolchain.Tests.ps1
 		BuildScript\tests\BuildScriptLayout.Tests.ps1 = BuildScript\tests\BuildScriptLayout.Tests.ps1
 		BuildScript\tests\EngineConfigLayout.Tests.ps1 = BuildScript\tests\EngineConfigLayout.Tests.ps1
-		BuildScript\tests\LeanClrBuild.Tests.ps1 = BuildScript\tests\LeanClrBuild.Tests.ps1
-		BuildScript\tests\LeanClrStubScaffold.Tests.ps1 = BuildScript\tests\LeanClrStubScaffold.Tests.ps1
 		BuildScript\tests\NativeLongTypes.Tests.ps1 = BuildScript\tests\NativeLongTypes.Tests.ps1
 		BuildScript\tests\TitanPluginScaffold.Tests.ps1 = BuildScript\tests\TitanPluginScaffold.Tests.ps1
 	EndProjectSection
@@ -712,39 +702,17 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.Base", "Tests\T
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.Animation", "Tests\Titan.Tests.Animation\Titan.Tests.Animation.csproj", "{31207761-6876-4E76-972B-04FF62F8B0CF}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "LeanCLR", "NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems", "{D06B9194-1F8A-4C86-AF3F-19029EEB9B61}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.LeanCLR", "Tests\Titan.Tests.LeanCLR\Titan.Tests.LeanCLR.csproj", "{4535C758-13C7-9D57-9DA1-EAF0179EB739}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.LeanCLR.Script", "Tests\Titan.Tests.LeanCLR.Script\Titan.Tests.LeanCLR.Script.csproj", "{C30426BC-1164-6FD2-73F7-81437AE9283F}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeanClrEngineStub", "Module\LeanClrEngineStub\LeanClrEngineStub.csproj", "{71DF3EA5-A824-9750-C7E5-185A3D22564A}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LeanClrGenerator", "Module\LeanClrGenerator\LeanClrGenerator.csproj", "{C85F9710-927B-9A40-1DB3-29CE6D8FD336}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.LeanCLR.HostGame", "Tests\Titan.Tests.LeanCLR.HostGame\Titan.Tests.LeanCLR.HostGame.csproj", "{39C06A67-E689-AB8F-D26A-814B560AD3B6}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.LeanClrGenerator", "Tests\Titan.Tests.LeanClrGenerator\Titan.Tests.LeanClrGenerator.csproj", "{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Survivor.LeanClrStub", "Plugins\Game\Survivor\Survivor.LeanClrStub\Survivor.LeanClrStub.csproj", "{E625906A-4E55-2C0E-13FF-B91B8551ED8A}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.LeanCLR.HostGame.Stub", "Tests\Titan.Tests.LeanCLR.HostGame.Stub\Titan.Tests.LeanCLR.HostGame.Stub.csproj", "{32612FEF-D5E2-8459-1EB1-526833681DCD}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.LeanCLR.Patch", "Tests\Titan.Tests.LeanCLR.Patch\Titan.Tests.LeanCLR.Patch.csproj", "{B6AF837A-92EB-4438-8522-A685FEFFC174}"
-EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "LeanClr", "LeanClr", "{8B5F1146-71F5-B789-E571-DCFF4CD75A63}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameProject.Patch", "Module\GameProject.Patch\GameProject.Patch.csproj", "{E59D7BC5-1F8E-492B-BC95-B836092FEB37}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameProject.Patch", "App\GameProject.Patch\GameProject.Patch.csproj", "{E59D7BC5-1F8E-492B-BC95-B836092FEB37}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.CppWeaving", "Tests\Titan.Tests.CppWeaving\Titan.Tests.CppWeaving.csproj", "{4171ED2C-6C82-46F3-8786-F2E92FF5B2C6}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Core.Mac", "Core.Mac\Core.Mac.vcxproj", "{80E946A7-5C48-4C44-8E6A-2B44B02791BC}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Engine.Mac", "Module\Engine.Mac\Engine.Mac.csproj", "{C9407BB7-F57E-46C8-BA6E-04F303DA50B1}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Engine.Mac", "App\Platform\Engine.Mac\Engine.Mac.csproj", "{C9407BB7-F57E-46C8-BA6E-04F303DA50B1}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Titan.Tests.CSharpCodeTools", "Tests\Titan.Tests.CSharpCodeTools\Titan.Tests.CSharpCodeTools.csproj", "{DA496643-0972-4C16-8F89-C692F93845E6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AloneGame.Maui", "Module\AloneGame.Maui\AloneGame.Maui.csproj", "{64549C06-AD3D-6A64-F65D-427FEDC7348F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AloneGame.Maui", "App\SlateApp\AloneGame.Maui\AloneGame.Maui.csproj", "{64549C06-AD3D-6A64-F65D-427FEDC7348F}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Platform", "Platform", "{800C423E-A8B8-454A-B963-8EC33AA8FB20}"
 EndProject
@@ -1135,6 +1103,24 @@ Global
 		{015286DF-5ED8-4FA9-9B45-0E73ED25D3A7}.Release|x64.Build.0 = Release|Any CPU
 		{015286DF-5ED8-4FA9-9B45-0E73ED25D3A7}.Release|x86.ActiveCfg = Release|Any CPU
 		{015286DF-5ED8-4FA9-9B45-0E73ED25D3A7}.Release|x86.Build.0 = Release|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Debug|x64.Build.0 = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Debug|x86.Build.0 = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Release|x64.ActiveCfg = Release|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Release|x64.Build.0 = Release|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Release|x86.ActiveCfg = Release|Any CPU
+		{A45D747D-542D-4603-BC5F-EFF3467AE448}.Release|x86.Build.0 = Release|Any CPU
 		{B250DCC4-B510-47BB-9CF4-19CDDE36EFEE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B250DCC4-B510-47BB-9CF4-19CDDE36EFEE}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B250DCC4-B510-47BB-9CF4-19CDDE36EFEE}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -1468,168 +1454,6 @@ Global
 		{31207761-6876-4E76-972B-04FF62F8B0CF}.Release|x64.Build.0 = Release|Any CPU
 		{31207761-6876-4E76-972B-04FF62F8B0CF}.Release|x86.ActiveCfg = Release|Any CPU
 		{31207761-6876-4E76-972B-04FF62F8B0CF}.Release|x86.Build.0 = Release|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Debug|x64.Build.0 = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Debug|x86.Build.0 = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Release|Any CPU.Build.0 = Release|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Release|x64.ActiveCfg = Release|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Release|x64.Build.0 = Release|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Release|x86.ActiveCfg = Release|Any CPU
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739}.Release|x86.Build.0 = Release|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Debug|x64.Build.0 = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Debug|x86.Build.0 = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Release|Any CPU.Build.0 = Release|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Release|x64.ActiveCfg = Release|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Release|x64.Build.0 = Release|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Release|x86.ActiveCfg = Release|Any CPU
-		{C30426BC-1164-6FD2-73F7-81437AE9283F}.Release|x86.Build.0 = Release|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Debug|x64.Build.0 = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Debug|x86.Build.0 = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Release|Any CPU.Build.0 = Release|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Release|x64.ActiveCfg = Release|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Release|x64.Build.0 = Release|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Release|x86.ActiveCfg = Release|Any CPU
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A}.Release|x86.Build.0 = Release|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Debug|x64.Build.0 = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Debug|x86.Build.0 = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Release|Any CPU.Build.0 = Release|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Release|x64.ActiveCfg = Release|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Release|x64.Build.0 = Release|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Release|x86.ActiveCfg = Release|Any CPU
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336}.Release|x86.Build.0 = Release|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Debug|x64.Build.0 = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Debug|x86.Build.0 = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Release|Any CPU.Build.0 = Release|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Release|x64.ActiveCfg = Release|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Release|x64.Build.0 = Release|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Release|x86.ActiveCfg = Release|Any CPU
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6}.Release|x86.Build.0 = Release|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Debug|x64.Build.0 = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Debug|x86.Build.0 = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Release|Any CPU.Build.0 = Release|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Release|x64.ActiveCfg = Release|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Release|x64.Build.0 = Release|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Release|x86.ActiveCfg = Release|Any CPU
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0}.Release|x86.Build.0 = Release|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Debug|x64.Build.0 = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Debug|x86.Build.0 = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Release|Any CPU.Build.0 = Release|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Release|x64.ActiveCfg = Release|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Release|x64.Build.0 = Release|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Release|x86.ActiveCfg = Release|Any CPU
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A}.Release|x86.Build.0 = Release|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Debug|x64.Build.0 = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Debug|x86.Build.0 = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Release|Any CPU.Build.0 = Release|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Release|x64.ActiveCfg = Release|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Release|x64.Build.0 = Release|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Release|x86.ActiveCfg = Release|Any CPU
-		{32612FEF-D5E2-8459-1EB1-526833681DCD}.Release|x86.Build.0 = Release|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Debug|x64.Build.0 = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Debug|x86.Build.0 = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.DebugOnlyCS|Any CPU.ActiveCfg = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.DebugOnlyCS|Any CPU.Build.0 = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.DebugOnlyCS|x64.ActiveCfg = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.DebugOnlyCS|x64.Build.0 = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.DebugOnlyCS|x86.ActiveCfg = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.DebugOnlyCS|x86.Build.0 = Debug|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Release|Any CPU.Build.0 = Release|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Release|x64.ActiveCfg = Release|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Release|x64.Build.0 = Release|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Release|x86.ActiveCfg = Release|Any CPU
-		{B6AF837A-92EB-4438-8522-A685FEFFC174}.Release|x86.Build.0 = Release|Any CPU
 		{E59D7BC5-1F8E-492B-BC95-B836092FEB37}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{E59D7BC5-1F8E-492B-BC95-B836092FEB37}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E59D7BC5-1F8E-492B-BC95-B836092FEB37}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -1871,7 +1695,6 @@ Global
 		{06DF8867-C29E-4424-95A8-3592453E3FEE} = {1BEAD919-8866-4753-B5EE-64ACC9CC2E5B}
 		{6D4B708F-A316-44E4-8A92-E4FAE48C9A70} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
 		{414404D4-3771-482C-9F20-4B962DE071B0} = {041F2057-6090-446E-8CEF-D524C973477F}
-		{E13BFA1D-9FA8-4BC6-A1D3-3C0B723F5542} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
 		{B788D96B-FBCE-4746-AE5B-E82A6993E5F5} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
 		{BB5C9F78-44F7-4300-8C3E-0502F529E1CC} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
 		{F1DD2A4A-55D2-4799-8CB5-070049E33055} = {4A69F69C-6D09-4798-838A-BCE0C8C785F9}
@@ -1880,6 +1703,7 @@ Global
 		{B5A79F1B-B78B-4162-9673-0175692217F7} = {B28E2174-4783-47F9-98B2-3C589DE43B04}
 		{015286DF-5ED8-4FA9-9B45-0E73ED25D3A7} = {389897D9-A9AB-403D-B3A7-AF814D5A6A69}
 		{0B0E118D-0C89-4304-8494-B24AAB147A2E} = {1BEAD919-8866-4753-B5EE-64ACC9CC2E5B}
+		{A45D747D-542D-4603-BC5F-EFF3467AE448} = {F63E0682-61A8-4FB5-8DFD-EF759DFBD88F}
 		{B250DCC4-B510-47BB-9CF4-19CDDE36EFEE} = {F63E0682-61A8-4FB5-8DFD-EF759DFBD88F}
 		{D21C4A2F-7C4B-4A5C-BD49-D538D741821D} = {041F2057-6090-446E-8CEF-D524C973477F}
 		{E0F6A79A-007A-4F5D-8C93-07C753A1CA67} = {041F2057-6090-446E-8CEF-D524C973477F}
@@ -1956,7 +1780,6 @@ Global
 		{6A1D3E10-1C01-4C01-9A01-000000000002} = {655071C1-7C02-45CB-ABF9-B291A4A153F2}
 		{6A1D3E10-1C01-4C01-9A01-000000000003} = {655071C1-7C02-45CB-ABF9-B291A4A153F2}
 		{6A1D3E10-1C01-4C01-9A01-000000000004} = {655071C1-7C02-45CB-ABF9-B291A4A153F2}
-		{6A1D3E10-1C01-4C01-9A01-000000000005} = {655071C1-7C02-45CB-ABF9-B291A4A153F2}
 		{6A1D3E10-1C01-4C01-9A01-000000000006} = {655071C1-7C02-45CB-ABF9-B291A4A153F2}
 		{6A1D3E10-1C01-4C01-9A01-000000000007} = {655071C1-7C02-45CB-ABF9-B291A4A153F2}
 		{6A1D3E10-1C01-4C01-9A01-000000000008} = {655071C1-7C02-45CB-ABF9-B291A4A153F2}
@@ -1966,18 +1789,7 @@ Global
 		{8B1F305F-9E3D-B764-EB64-B746105EA798} = {A75388A8-6F39-45BB-8038-8CB07E0CE585}
 		{7D0B45D4-80EA-4377-B0DA-39B5F2DAB084} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{31207761-6876-4E76-972B-04FF62F8B0CF} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
-		{D06B9194-1F8A-4C86-AF3F-19029EEB9B61} = {041F2057-6090-446E-8CEF-D524C973477F}
-		{4535C758-13C7-9D57-9DA1-EAF0179EB739} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
-		{C30426BC-1164-6FD2-73F7-81437AE9283F} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
-		{71DF3EA5-A824-9750-C7E5-185A3D22564A} = {8B5F1146-71F5-B789-E571-DCFF4CD75A63}
-		{C85F9710-927B-9A40-1DB3-29CE6D8FD336} = {8B5F1146-71F5-B789-E571-DCFF4CD75A63}
-		{39C06A67-E689-AB8F-D26A-814B560AD3B6} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
-		{85BFE3D2-A145-3AF4-A92A-FC10BD76BCB0} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
-		{E625906A-4E55-2C0E-13FF-B91B8551ED8A} = {893908DF-998A-4265-80F5-8899A5DDC813}
-		{32612FEF-D5E2-8459-1EB1-526833681DCD} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
-		{B6AF837A-92EB-4438-8522-A685FEFFC174} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
-		{8B5F1146-71F5-B789-E571-DCFF4CD75A63} = {F63E0682-61A8-4FB5-8DFD-EF759DFBD88F}
-		{E59D7BC5-1F8E-492B-BC95-B836092FEB37} = {8B5F1146-71F5-B789-E571-DCFF4CD75A63}
+		{E59D7BC5-1F8E-492B-BC95-B836092FEB37} = {F63E0682-61A8-4FB5-8DFD-EF759DFBD88F}
 		{4171ED2C-6C82-46F3-8786-F2E92FF5B2C6} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{80E946A7-5C48-4C44-8E6A-2B44B02791BC} = {892AFF4D-69EA-4061-8F59-320A21A0814A}
 		{C9407BB7-F57E-46C8-BA6E-04F303DA50B1} = {800C423E-A8B8-454A-B963-8EC33AA8FB20}
@@ -2214,7 +2026,6 @@ Global
 		3rd\native\EtcLib\EtcLib.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		3rd\native\FreeType\FreeType.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		3rd\native\Image.Shared\Image.Shared.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
-		3rd\native\LeanCLR\LeanCLR.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		3rd\native\MeshOptimizer\MeshOptimizer.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		3rd\native\Recast\DebugUtils\DebugUtils.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		3rd\native\Recast\DetourCrowd\DetourCrowd.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
@@ -2232,7 +2043,6 @@ Global
 		NativeCode\Bricks\DestinyPX\NxMath\NxMath.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		NativeCode\Bricks\DestinyPX\NxPhysics\NxPhysics.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		NativeCode\Bricks\ImageDecoder\ImageDecoder.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
-		NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		NativeCode\Bricks\Localization\Localization.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		NativeCode\Bricks\MathLib\MathLib.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
 		NativeCode\Bricks\Particle\Particle.vcxitems*{80e946a7-5c48-4c44-8e6a-2b44b02791bc}*SharedItemsImports = 4
@@ -2257,7 +2067,6 @@ Global
 		3rd\native\FreeType\FreeType.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		3rd\native\iconv\iconv.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		3rd\native\Image.Shared\Image.Shared.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
-		3rd\native\LeanCLR\LeanCLR.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		3rd\native\MeshOptimizer\MeshOptimizer.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		3rd\native\miniz\miniz.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		3rd\native\Recast\DebugUtils\DebugUtils.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
@@ -2276,7 +2085,6 @@ Global
 		NativeCode\Bricks\DestinyPX\NxMath\NxMath.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		NativeCode\Bricks\DestinyPX\NxPhysics\NxPhysics.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		NativeCode\Bricks\ImageDecoder\ImageDecoder.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
-		NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		NativeCode\Bricks\Localization\Localization.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		NativeCode\Bricks\MathLib\MathLib.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
 		NativeCode\Bricks\MeshSimplify\MeshSimplify.vcxitems*{8de1fcd5-27c3-4af6-8fc3-3590240a7a5f}*SharedItemsImports = 4
@@ -2334,7 +2142,6 @@ Global
 		3rd\native\FreeType\FreeType.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		3rd\native\iconv\iconv.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		3rd\native\Image.Shared\Image.Shared.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
-		3rd\native\LeanCLR\LeanCLR.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		3rd\native\MeshOptimizer\MeshOptimizer.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		3rd\native\Recast\DebugUtils\DebugUtils.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		3rd\native\Recast\DetourCrowd\DetourCrowd.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
@@ -2355,7 +2162,6 @@ Global
 		NativeCode\Bricks\FBX\FBX.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		NativeCode\Bricks\GpuDump\GpuDump.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		NativeCode\Bricks\ImageDecoder\ImageDecoder.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
-		NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		NativeCode\Bricks\Localization\Localization.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		NativeCode\Bricks\MathLib\MathLib.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
 		NativeCode\Bricks\MeshSimplify\MeshSimplify.vcxitems*{ad0e23e3-eca5-4e52-b69d-bb6e669c48c6}*SharedItemsImports = 4
@@ -2478,7 +2284,6 @@ Global
 		Plugins\GameServer\ServerCommon\ServerCommon.projitems*{cb0d3b5c-182b-4fab-8ddb-6c9e201e55fd}*SharedItemsImports = 5
 		codegen\CodeGenCSharp.projitems*{cbec1eae-eca1-4442-935f-0d923aba94b9}*SharedItemsImports = 13
 		CSharpCode\Bricks\AIGC\AIGC.projitems*{cc2b85ff-9c07-4808-8fbb-5b14f47b30f6}*SharedItemsImports = 13
-		NativeCode\Bricks\LeanCLR\LeanCLR.vcxitems*{d06b9194-1f8a-4c86-af3f-19029eeb9b61}*SharedItemsImports = 9
 		CSharpCode\Bricks\DevIDE\DevIDE.projitems*{d0c12daf-ba2a-46e8-b93a-831d4efdd59d}*SharedItemsImports = 13
 		CSharpCode\Bricks\Particle\Particle.projitems*{d15c508d-f0bb-4843-8b50-38728b79bba9}*SharedItemsImports = 13
 		CSharpCode\Bricks\FX\Water\Water.projitems*{d1a38c88-04ab-4b5f-963e-0306b901cc2b}*SharedItemsImports = 13
@@ -2492,7 +2297,6 @@ Global
 		CSharpCode\GamePlay\GamePlay.projitems*{df4345b3-0c74-43e1-890c-190395767fce}*SharedItemsImports = 13
 		3rd\csharp\StbImageSharp\StbImageSharp.projitems*{e0ad6c9d-2af8-43e8-bbb5-8bd96fe1dee2}*SharedItemsImports = 13
 		NativeCode\Bricks\PythonRuntime\PythonRuntime.vcxitems*{e0f6a79a-007a-4f5d-8c93-07c753a1ca67}*SharedItemsImports = 9
-		3rd\native\LeanCLR\LeanCLR.vcxitems*{e13bfa1d-9fa8-4bc6-a1d3-3c0b723f5542}*SharedItemsImports = 9
 		NativeCode\Bricks\RenderDoc\RenderDoc.vcxitems*{e35e90df-5548-4c48-87fd-d9efec2d50eb}*SharedItemsImports = 9
 		Plugins\GameServer\Gate\GateServer\GateServer.projitems*{e51c14de-46de-43a5-8ccf-c274f65acd90}*SharedItemsImports = 13
 		Plugins\GameServer\ServerCommon\ServerCommon.projitems*{e57c9402-d948-41e2-b824-01217f1b10b7}*SharedItemsImports = 13

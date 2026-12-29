@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "debug gen": {
+      "commandName": "DebugRoslynComponent",
+      "targetProject": "..\\..\\Platform\\Engine.Window\\Engine.Window.csproj"
+    }
+  }
+}

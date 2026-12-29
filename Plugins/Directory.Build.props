@@ -38,6 +38,8 @@
   <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
     <!-- 与仓库根统一：每个插件的中间产物落在 intermediate\csharp\plugins\<工程名>\obj\。 -->
     <BaseIntermediateOutputPath>$(TtIntermediateBasePath)$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <!-- obj 已移到 intermediate，旧工作区项目目录里的生成源码仍须排除。 -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\obj\**;$(MSBuildProjectDirectory)\bin\**</DefaultItemExcludes>
     <!--<BaseOutputPath>$(TtOutputBasePath)</BaseOutputPath>-->
     <!--<IntDir>$(myIntermediatePath)$(MSBuildProjectName)\$(Configuration)\</IntDir>-->
     <OutDir>$(TtOutputBasePath)</OutDir >

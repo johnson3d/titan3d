@@ -86,7 +86,7 @@ blockY0 = ty * (TileSize/4) - Border/4
 越界处 `BuildTile` 按 block 做 clamp 复制（`sx<0 → 0`，`sx>=cols → cols-1`），
 所以 tile 自带 tile 内可用的 clamp-to-edge 边缘，跨页 bilinear 不会采到邻格。
 
-入口：`TitanCMD svtile`（`Module/TitanCMD/Command/TSvtile.cs`）→
+入口：`TitanCMD svtile`（`App/TitanCMD/Command/TSvtile.cs`）→
 `TtTextureCookManager.CookSvtile`（缺 `.dxt` 时先 `Cook`）。
 
 写完后会做一次**回读自检**：引擎进程里（`TtRes2Memory.Available`）用运行时同一条读取路径

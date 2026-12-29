@@ -34,7 +34,7 @@ public class BakerEndToEndTests
     [Test]
     public void ResolveWorkerPath_ExplicitAndAuto_ReturnsExistingExe()
     {
-        var explicitExe = Path.Combine(FindRepoRoot(), "binaries", "net10.0", "TitanBaker.exe");
+        var explicitExe = Path.Combine(FindRepoRoot(), "binaries", EngineNS.Editor.TtTitanBuildOutput.GetAssemblyTargetFramework(), "TitanBaker.exe");
         Assert.That(File.Exists(explicitExe), Is.True, $"TitanBaker.exe missing at {explicitExe}");
 
         Assert.That(TtBakerJobRunner.ResolveWorkerPath(explicitExe), Is.EqualTo(Path.GetFullPath(explicitExe)));

@@ -70,17 +70,6 @@ if(NOT EXISTS "${TITAN_LIBCXX_PREFIX}/lib/libc++.a")
 endif()
 set(TITAN_LIBCXX_INC "${TITAN_LIBCXX_PREFIX}/include/c++/v1")
 
-if("3rd/native/LeanCLR/LeanCLR.vcxitems" IN_LIST TITAN_MAC_MODULES)
-  set(BUILD_SHARED_LEANCLR OFF CACHE BOOL "LeanCLR 静态库" FORCE)
-  if(CMAKE_BUILD_TYPE STREQUAL Debug)
-    set(LEANCLR_GC_DEBUG ON CACHE BOOL "LeanCLR GC 检查" FORCE)
-  else()
-    set(LEANCLR_GC_DEBUG OFF CACHE BOOL "LeanCLR GC 检查" FORCE)
-  endif()
-  add_subdirectory("${TITAN_ROOT}/3rd/native/LeanCLR/runtime" "${CMAKE_CURRENT_BINARY_DIR}/leanclr")
-  set_target_properties(leanclr PROPERTIES POSITION_INDEPENDENT_CODE ON)
-  target_compile_options(leanclr PRIVATE "-nostdinc++" "-isystem" "${TITAN_LIBCXX_INC}")
-endif()
 add_library(CoreWindow SHARED ${_module_srcs} ${_glue_srcs})
 target_compile_definitions(CoreWindow PRIVATE ${TITAN_MAC_DEFINES})
 # 编译/链接全部换用静态 libc++（缘由见上方 TITAN_LIBCXX_PREFIX 块），替代系统 libc++.1.dylib
@@ -130,9 +119,6 @@ target_compile_options(CoreWindow PRIVATE -w -ferror-limit=50)
 find_package(Threads REQUIRED)
 find_package(Iconv REQUIRED)
 target_link_libraries(CoreWindow PRIVATE Threads::Threads Iconv::Iconv)
-if(TARGET leanclr)
-  target_link_libraries(CoreWindow PRIVATE leanclr)
-endif()
 # metis：Windows 走 metis.lib；Mac 用仓库内预编译的通用 2 架构静态库
 if(EXISTS "${TITAN_ROOT}/3rd/native/metis/5.1.0/libmetis/Mac/${CMAKE_BUILD_TYPE}/libmetis.a")
   add_library(metis STATIC IMPORTED)
@@ -158,10 +144,13 @@ if(TITAN_MAC_ALLOW_UNDEFINED)
   target_link_options(CoreWindow PRIVATE "LINKER:-undefined,dynamic_lookup")
 endif()
 # Vulkan：Mac 用仓库自带的 loader + MoltenVK（3rd/native/Vulkan/Mac/README.md），不依赖 Homebrew；
-# 运行时整目录在 binaries/net8.0/vulkan/，loader 按 <exe目录>/vulkan/icd.d 找自带的 ICD 清单
+# 运行时整目录在 binaries/<TFM>/vulkan/，loader 按 <exe目录>/vulkan/icd.d 找自带的 ICD 清单
 if("NativeCode/NextRHI/Vulkan/Vulkan.vcxitems" IN_LIST TITAN_MAC_MODULES)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TITAN_ROOT}/BuildScript/common/dependencies.json")
+  file(READ "${TITAN_ROOT}/BuildScript/common/dependencies.json" _titan_dependencies)
+  string(JSON TITAN_MANAGED_TFM GET "${_titan_dependencies}" dotnetSdk targetFramework)
   set(TITAN_VULKAN_VENDOR_DIR "${TITAN_ROOT}/3rd/native/Vulkan/Mac")
-  set(TITAN_VULKAN_RUNTIME_DIR "${TITAN_ROOT}/binaries/net8.0/vulkan")
+  set(TITAN_VULKAN_RUNTIME_DIR "${TITAN_ROOT}/binaries/${TITAN_MANAGED_TFM}/vulkan")
   if(NOT EXISTS "${TITAN_VULKAN_VENDOR_DIR}/libvulkan.1.dylib")
     message(FATAL_ERROR "[titan-vulkan] 缺少 ${TITAN_VULKAN_VENDOR_DIR}/libvulkan.1.dylib（见该目录 README.md 恢复）")
   endif()
@@ -169,8 +158,8 @@ if("NativeCode/NextRHI/Vulkan/Vulkan.vcxitems" IN_LIST TITAN_MAC_MODULES)
   set_target_properties(titan_vulkan PROPERTIES
     IMPORTED_LOCATION "${TITAN_VULKAN_VENDOR_DIR}/libvulkan.1.dylib")
   target_link_libraries(CoreWindow PRIVATE titan_vulkan)
-  # Core.Mac 位于 binaries/<config>/，运行时库统一放在宿主 exe 目录 binaries/net8.0/vulkan/
-  target_link_options(CoreWindow PRIVATE "LINKER:-rpath,@loader_path/../net8.0/vulkan")
+  # Core.Mac 位于 binaries/<config>/，运行时库统一放在宿主 exe 目录 binaries/<TFM>/vulkan/
+  target_link_options(CoreWindow PRIVATE "LINKER:-rpath,@loader_path/../${TITAN_MANAGED_TFM}/vulkan")
   # 不写入 CMake 自动生成的绝对 rpath（指向本机 3rd/...），产物随目录搬移仍可解析
   set_target_properties(CoreWindow PROPERTIES SKIP_BUILD_RPATH TRUE)
   add_custom_target(titan_vulkan_runtime ALL
@@ -178,7 +167,7 @@ if("NativeCode/NextRHI/Vulkan/Vulkan.vcxitems" IN_LIST TITAN_MAC_MODULES)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TITAN_VULKAN_VENDOR_DIR}/libvulkan.1.dylib" "${TITAN_VULKAN_RUNTIME_DIR}/libvulkan.1.dylib"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TITAN_VULKAN_VENDOR_DIR}/libMoltenVK.dylib" "${TITAN_VULKAN_RUNTIME_DIR}/libMoltenVK.dylib"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TITAN_VULKAN_VENDOR_DIR}/icd.d/MoltenVK_icd.json" "${TITAN_VULKAN_RUNTIME_DIR}/icd.d/MoltenVK_icd.json"
-    COMMENT "[titan-vulkan] 同步自带 loader/MoltenVK/ICD 到 binaries/net8.0/vulkan")
+    COMMENT "[titan-vulkan] 同步自带 loader/MoltenVK/ICD 到 binaries/${TITAN_MANAGED_TFM}/vulkan")
   add_dependencies(CoreWindow titan_vulkan_runtime)
 endif()
 

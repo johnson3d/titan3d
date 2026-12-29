@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(_TitanTargetFramework)</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../CSharpCode/Bricks/AssemblyLoader/HotfixWeaver.cs" Link="HotfixWeaver.cs" />
+    <PackageReference Include="Mono.Cecil" />
+  </ItemGroup>
+</Project>

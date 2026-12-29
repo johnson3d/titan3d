@@ -63,7 +63,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath $configRoot -File -Filter 'engine
 
 # 4. Old paths must no longer be referenced (scan sources/projects/scripts/docs, skipping output directories and this test itself)
 $scanRoots = @(
-    'CSharpCode', 'Module', 'Tests', 'BuildScript', 'Documents', 'Core.Android', 'Core.Mac',
+    'CSharpCode', 'App', 'Tests', 'BuildScript', 'Documents', 'Core.Android', 'Core.Mac',
     'Core.Window', 'Core.iOS', 'NativeCode', 'Plugins', '.vscode', '.github'
 )
 $scanExtensions = @(

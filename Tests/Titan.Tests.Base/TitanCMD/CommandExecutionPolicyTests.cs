@@ -115,29 +115,27 @@ public class CommandExecutionPolicyTests
     }
 
     [Test]
-    public void L1Manifest_RunsLeanClrGeneratorTestsInCi()
+    public void L1Manifest_RunsBaseTestsInCi()
     {
         var manifestPath = GetRepositoryPath("content", "config", "quality-manifest.json");
         using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
-        var generatorSuite = manifest.RootElement.GetProperty("suites")
+        var baseSuite = manifest.RootElement.GetProperty("suites")
             .EnumerateArray()
-            .SingleOrDefault(suite => suite.GetProperty("name").GetString() == "L1.LeanClrGenerator");
+            .SingleOrDefault(suite => suite.GetProperty("name").GetString() == "L1.Math");
 
         Assert.Multiple(() =>
         {
-            Assert.That(generatorSuite.ValueKind, Is.EqualTo(JsonValueKind.Object));
-            Assert.That(generatorSuite.GetProperty("level").GetString(), Is.EqualTo("L1"));
-            Assert.That(generatorSuite.GetProperty("projects").ToString(),
-                Does.Contain("Tests/Titan.Tests.LeanClrGenerator/Titan.Tests.LeanClrGenerator.csproj"));
-            Assert.That(generatorSuite.GetProperty("frequency").ToString(), Does.Contain("pr"));
+            Assert.That(baseSuite.ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(baseSuite.GetProperty("level").GetString(), Is.EqualTo("L1"));
+            Assert.That(baseSuite.GetProperty("projects").ToString(),
+                Does.Contain("Tests/Titan.Tests.Base/Titan.Tests.Base.csproj"));
+            Assert.That(baseSuite.GetProperty("frequency").ToString(), Does.Contain("pr"));
         });
     }
 
     private static string GetRepositoryPath(params string[] pathParts)
     {
-        var root = Path.GetFullPath(Path.Combine(
-            TestContext.CurrentContext.TestDirectory,
-            "..", "..", "..", "..", ".."));
+        var root = EngineNS.Editor.TtTitanBuildOutput.FindRepositoryRoot(TestContext.CurrentContext.TestDirectory);
         return Path.Combine([root, .. pathParts]);
     }
 }

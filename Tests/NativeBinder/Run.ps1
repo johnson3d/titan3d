@@ -3,7 +3,7 @@ param([switch]$TestEngine)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $out = Join-Path $root 'intermediate/NativeBinderProbe'
-$project = Join-Path $root 'Module/CppWeavingTools/CppWeavingTools.csproj'
+$project = Join-Path $root 'App/CodeTools/CppWeavingTools/CppWeavingTools.csproj'
 $test = Join-Path $PSScriptRoot 'NativeBinder.csproj'
 
 function Invoke-BinderCommand([string]$Program, [string[]]$Arguments) {

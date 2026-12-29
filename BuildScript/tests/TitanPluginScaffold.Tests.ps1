@@ -120,14 +120,11 @@ function New-FakeRepository {
 
     $inventoryRoot = Join-Path $Root 'Plugins\GameCore\Inventory'
     $ghostCopyRoot = Join-Path $Root 'Plugins\Tools\Ghost\Ghost.All\binaries\Plugins'
-    $buildScriptDirectory = Join-Path $Root 'BuildScript\leanclr'
-    New-Item -ItemType Directory -Force -Path (Join-Path $inventoryRoot 'Inventory.All'), $ghostCopyRoot, $buildScriptDirectory | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $inventoryRoot 'Inventory.All'), $ghostCopyRoot | Out-Null
 
     Set-Content -LiteralPath (Join-Path $inventoryRoot 'Inventory.plugin') -Value '{}' -Encoding UTF8
     # A .plugin copy in the build output does not count as an existing plugin.
     Set-Content -LiteralPath (Join-Path $ghostCopyRoot 'GhostCopy.plugin') -Value '{}' -Encoding UTF8
-    Set-Content -LiteralPath (Join-Path $buildScriptDirectory 'LeanClrPlugin.targets') -Value '<Project />' -Encoding UTF8
-    Set-Content -LiteralPath (Join-Path $buildScriptDirectory 'LeanClrStub.targets') -Value '<Project />' -Encoding UTF8
     Set-Content -LiteralPath (Join-Path $inventoryRoot 'Inventory.All\Inventory.All.csproj') -Value '<Project Sdk="Microsoft.NET.Sdk" />' -Encoding UTF8
 
     $solutionPath = Join-Path $Root 'EngineAll.sln'
@@ -229,7 +226,6 @@ function Assert-PluginRegistered {
     Assert-True ((Get-SlnParent $Content $shared[0].Guid) -ieq $folderGuid) "Shared project '$Name' must be nested under its plugin folder."
 
     $configLines = @(Get-SlnSectionLines $Content 'GlobalSection(ProjectConfigurationPlatforms) = postSolution')
-    # dotnet sln add (the LeanClr stub project) adds x86/x64 configurations to the sln; validate against the current configuration count.
     $solutionConfigCount = @(Get-SlnSectionLines $Content 'GlobalSection(SolutionConfigurationPlatforms) = preSolution' | Where-Object { $_ }).Count
     $sharedImports = @(Get-SlnSectionLines $Content 'GlobalSection(SharedMSBuildProjectFiles) = preSolution')
     $projitems = "$RelativeRoot\$Name\$Name.projitems"
@@ -382,7 +378,6 @@ try {
     Assert-Rejected $root @{ Name = 'Foo'; Platforms = @('iOS'); SolutionPath = $solutionPath } 'iOS' 'Unsupported platform'
     Assert-Rejected $root @{ Name = 'Foo'; Dependencies = @('Missing'); SolutionPath = $solutionPath } 'Missing' 'Unknown dependency'
     Assert-Rejected $root @{ Name = 'Foo'; Dependencies = @('GhostCopy'); SolutionPath = $solutionPath } 'GhostCopy' 'Dependency that only exists as a build output copy'
-    Assert-Rejected $root @{ Name = 'Foo'; Platforms = @('Android'); LeanClr = $true; SolutionPath = $solutionPath } 'LeanClr' 'LeanCLR without an All or Windows host'
 
     # Default All + new Category: the Game folder must hang under the top-level Plugins, not under a same-named folder under Bricks.
     & $scriptPath -Name Foo -Category Game -Dependencies Inventory -SolutionPath $solutionPath | Out-Null
@@ -438,17 +433,6 @@ try {
         if ($lines[$i].Trim() -ceq 'GlobalSection(SharedMSBuildProjectFiles) = preSolution') { $sharedIndex = $i }
     }
     Assert-True ($sharedIndex -gt $extensibilityIndex -and $extensibilityIndex -ge 0) 'New SharedMSBuildProjectFiles section must follow ExtensibilityGlobals like Visual Studio writes it.'
-
-    # LeanClr: add the import for the All host and generate the stub project.
-    & $scriptPath -Name Lean -LeanClr -SolutionPath $solutionPath | Out-Null
-    $leanRoot = Join-Path $root 'Plugins\Lean'
-    Assert-True (Test-Path -LiteralPath (Join-Path $leanRoot 'Lean.LeanClrStub\Lean.LeanClrStub.csproj') -PathType Leaf) 'LeanClr switch must generate the stub project.'
-    Assert-True ((Get-Content -Raw -LiteralPath (Join-Path $leanRoot 'Lean.All\Lean.All.csproj')) -like '*LeanClrPlugin.targets*') 'LeanClr switch must import LeanClrPlugin.targets into the host project.'
-    $content = Get-Content -Raw -LiteralPath $solutionPath
-    $leanFolder = @(Get-SlnProject $content $folderType 'Lean')
-    $stub = @(Get-SlnProject $content $csharpType 'Lean.LeanClrStub')
-    Assert-True ($stub.Count -eq 1) 'LeanClr stub must be registered in the solution once.'
-    Assert-True ((Get-SlnParent $content $stub[0].Guid) -ieq $leanFolder[0].Guid) 'LeanClr stub must be nested under the plugin folder.'
 
     # Multi-level Category (a single '/'-containing string passed via -File): existing levels are reused, missing levels are created one by one.
     & $hostExe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -Name Deep -Category 'GameCore/Tools/Editor' -SolutionPath $solutionPath | Out-Null
