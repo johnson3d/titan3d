@@ -283,22 +283,24 @@ namespace EngineNS.EGui.Slate
 
             if(DrawCameraOPUI)
             {
-                bool mCameraOPToggled = false;
-                if(ImGuiAPI.BeginPopup("ViewPortCameraOP", ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_.ImGuiWindowFlags_NoResize))
+                const string cameraPopupId = "ViewPortCameraOP";
+                bool cameraPopupOpen = ImGuiAPI.IsPopupOpen(cameraPopupId, ImGuiPopupFlags_.ImGuiPopupFlags_None);
+                var camCursor = ImGuiAPI.GetCursorPos();
+                ImGuiAPI.SetCursorPos(new Vector2(camCursor.X + 8.0f, camCursor.Y + 6.0f));
+                bool camToggleState = cameraPopupOpen;
+                if(EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Camera"), in Vector2.Zero, ref camToggleState, "##ViewportCameraBtn"))
                 {
-                    mCameraOPToggled = true;
-                    ImGuiAPI.InputFloat("MoveSpeed", ref mCameraMoveSpeed, 0, 0, "%.6f", ImGuiInputTextFlags_.ImGuiInputTextFlags_None);
-                    ImGuiAPI.InputFloat("WheelSpeed", ref mCameraMouseWheelSpeed, 0, 0, "%.6f", ImGuiInputTextFlags_.ImGuiInputTextFlags_None);
-                    ImGuiAPI.InputFloat("RotSpeed", ref mCameraMouseRotSpeed, 0, 0, "%.6f", ImGuiInputTextFlags_.ImGuiInputTextFlags_None);
+                    if (!cameraPopupOpen)
+                        ImGuiAPI.OpenPopup(cameraPopupId, ImGuiPopupFlags_.ImGuiPopupFlags_None);
+                }
+                var camBtnMin = ImGuiAPI.GetItemRectMin();
+                var camBtnMax = ImGuiAPI.GetItemRectMax();
+                RegisterOverlappedArea("ViewportCameraBtn", new RectangleF(in camBtnMin, in camBtnMax));
+                IsHoverGuiItem |= ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
 
-                    ImGuiAPI.EndPopup();
-                }
-                if(EGui.UIProxy.CustomButton.ToggleButton("Camera", in Vector2.Zero, ref mCameraOPToggled))
-                {
-                    ImGuiAPI.OpenPopup("ViewPortCameraOP", ImGuiPopupFlags_.ImGuiPopupFlags_None);
-                }
                 bool mRPolicyOPToggled = false;
-                if (EGui.UIProxy.CustomButton.ToggleButton("RPolicy", in Vector2.Zero, ref mRPolicyOPToggled))
+                ImGuiAPI.SameLine(0, 6);
+                if (EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.Layers, TtLocalization.Tr("RPolicy"), in Vector2.Zero, ref mRPolicyOPToggled, "##ViewportRPolicyBtn"))
                 {
                     var mainEditor = TtEngine.Instance.GfxDevice.SlateApplication as EngineNS.Editor.TtMainEditorApplication;
                     if (mainEditor != null)
@@ -306,6 +308,22 @@ namespace EngineNS.EGui.Slate
                         mainEditor.mMainInspector.PropertyGrid.Target = this.RenderPolicy;
                     }
                 }
+                var rpMin = ImGuiAPI.GetItemRectMin();
+                var rpMax = ImGuiAPI.GetItemRectMax();
+                RegisterOverlappedArea("ViewportRPolicyBtn", new RectangleF(in rpMin, in rpMax));
+                IsHoverGuiItem |= ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+
+                var popupPos = new Vector2(camBtnMin.X, camBtnMax.Y + 5.0f);
+                ImGuiAPI.SetNextWindowPos(in popupPos, ImGuiCond_.ImGuiCond_Always, in Vector2.Zero);
+                ImGuiAPI.SetNextWindowSize(new Vector2(256.0f, 0.0f), ImGuiCond_.ImGuiCond_Always);
+                EGui.UIProxy.StyleConfig.Instance.PushPopupStyle();
+                if (ImGuiAPI.BeginPopup(cameraPopupId, ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_.ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_.ImGuiWindowFlags_NoMove))
+                {
+                    IsHoverGuiItem = true;
+                    DrawCameraSettingsPopupContent();
+                    ImGuiAPI.EndPopup();
+                }
+                EGui.UIProxy.StyleConfig.Instance.PopPopupStyle();
             }
 
             var currentPos = ImGuiAPI.GetCursorScreenPos();
@@ -316,6 +334,67 @@ namespace EngineNS.EGui.Slate
                 DrawWorldAxis(this.CameraController.Camera);
 
             return totalUsedSize;
+        }
+        void DrawCameraSettingsPopupContent()
+        {
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var muted = EGui.UIProxy.StyleConfig.ToColor4(cfg.TextSecondaryColor);
+
+            ImGuiAPI.AlignTextToFramePadding();
+            ImGuiAPI.Text(EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Camera Settings")));
+            ImGuiAPI.SameLine(0, 0);
+            var resetLabel = EGui.UIProxy.EditorIcons.Reload;
+            var availX = ImGuiAPI.GetContentRegionAvail().X;
+            var resetBtnW = 24.0f;
+            if (availX > resetBtnW)
+                ImGuiAPI.SetCursorPosX(ImGuiAPI.GetCursorPosX() + availX - resetBtnW);
+            if (EGui.UIProxy.CustomButton.ToolButton(resetLabel, new Vector2(resetBtnW, 0.0f), false, "##CamResetSpeed"))
+            {
+                mCameraMoveSpeed = 1.0f;
+                mCameraMouseWheelSpeed = 1.0f;
+                mCameraMouseRotSpeed = 1.0f;
+            }
+            if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Reset Camera Speeds to 1.0"));
+
+            ImGuiAPI.Separator();
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 2.0f);
+
+            DrawCameraSpeedRow(TtLocalization.Tr("Move Speed"), "##CamMoveSpeed", ref mCameraMoveSpeed, 0.05f, 0.01f, 100.0f, in muted);
+            DrawCameraSpeedRow(TtLocalization.Tr("Wheel Speed"), "##CamWheelSpeed", ref mCameraMouseWheelSpeed, 0.05f, 0.01f, 100.0f, in muted);
+            DrawCameraSpeedRow(TtLocalization.Tr("Rot Speed"), "##CamRotSpeed", ref mCameraMouseRotSpeed, 0.02f, 0.05f, 20.0f, in muted);
+
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 3.0f);
+            ImGuiAPI.Separator();
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 3.0f);
+
+            float[] presets = { 0.25f, 0.5f, 1.0f, 2.0f, 5.0f };
+            string[] labels = { "0.25x", "0.5x", "1x", "2x", "5x" };
+            float totalW = ImGuiAPI.GetContentRegionAvail().X;
+            float presetW = MathF.Max(36.0f, (totalW - 4.0f * (presets.Length - 1)) / presets.Length);
+            var presetSz = new Vector2(presetW, 0.0f);
+            for (int i = 0; i < presets.Length; i++)
+            {
+                if (i > 0)
+                    ImGuiAPI.SameLine(0, 4);
+                bool active = MathF.Abs(mCameraMoveSpeed - presets[i]) < 0.01f;
+                if (EGui.UIProxy.CustomButton.ToggleButton(labels[i], in presetSz, ref active, $"##CamPreset_{i}"))
+                {
+                    mCameraMoveSpeed = presets[i];
+                    mCameraMouseWheelSpeed = presets[i];
+                }
+            }
+        }
+        static void DrawCameraSpeedRow(string label, string id, ref float value, float dragSpeed, float minVal, float maxVal, in Vector4 mutedColor)
+        {
+            const float labelColW = 98.0f;
+            var rowStartX = ImGuiAPI.GetCursorPosX();
+            ImGuiAPI.AlignTextToFramePadding();
+            ImGuiAPI.TextColored(in mutedColor, label);
+            ImGuiAPI.SameLine(0, 0);
+            ImGuiAPI.SetCursorPosX(rowStartX + labelColW);
+            ImGuiAPI.SetNextItemWidth(-1.0f);
+            ImGuiAPI.DragFloat(id, ref value, dragSpeed, minVal, maxVal, "%.2f", ImGuiSliderFlags_.ImGuiSliderFlags_AlwaysClamp);
         }
     }
 }

@@ -297,7 +297,8 @@ namespace EngineNS.Editor
                 var result = EGui.UIProxy.DockProxy.BeginMainForm(TtEngine.Instance.Config.ConfigName, ref IsVisible, ref dockId, //ImGuiWindowFlags_.ImGuiWindowFlags_NoMove |
                                                                                                                                  //ImGuiWindowFlags_.ImGuiWindowFlags_NoResize |
                     ImGuiWindowFlags_.ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar |
-                    ImGuiWindowFlags_.ImGuiWindowFlags_MenuBar);
+                    ImGuiWindowFlags_.ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollbar |
+                    ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollWithMouse);
                 if (result)
                 {
                     wsz = ImGuiAPI.GetWindowSize();
@@ -323,8 +324,12 @@ namespace EngineNS.Editor
                     //ImGuiAPI.NextColumn();
 
                     //ImGuiAPI.Columns(1, null, true);
-                    if (ImGuiAPI.BeginChild("CenterWindow", in Vector2.MinusOne, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_None))
+                    var statusBarHeight = MathF.Max(28.0f, ImGuiAPI.GetTextLineHeight() + 8.0f);
+                    var centerSize = new Vector2(-1.0f, -statusBarHeight);
+                    ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_ItemSpacing, in Vector2.Zero);
+                    if (ImGuiAPI.BeginChild("CenterWindow", in centerSize, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_None))
                     {
+                        ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_ItemSpacing, in EGui.UIProxy.StyleConfig.Instance.ItemSpacing);
                         ImGuiDockNodeFlags_ dockspace_flags = ImGuiDockNodeFlags_.ImGuiDockNodeFlags_None;
                         var sz = new Vector2(0.0f, 0.0f);
                         //var winClass = new ImGuiWindowClass();
@@ -336,8 +341,12 @@ namespace EngineNS.Editor
                         {
                             ImGuiAPI.DockSpace(EGui.UIProxy.DockProxy.MainFormDockClass.m_ClassId, &sz, dockspace_flags, dockclsPtr);
                         }
+                        ImGuiAPI.PopStyleVar(1);
                     }
                     ImGuiAPI.EndChild();
+
+                    DrawStatusBar(statusBarHeight);
+                    ImGuiAPI.PopStyleVar(1);
                 }
                 EGui.UIProxy.DockProxy.EndMainForm(result);
 
@@ -379,6 +388,164 @@ namespace EngineNS.Editor
                     NeedFocusWindowName = null;
                 }
             }
+        }
+        unsafe void DrawStatusBar(float height)
+        {
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            var barMin = ImGuiAPI.GetCursorScreenPos();
+            var barWidth = ImGuiAPI.GetWindowContentRegionWidth();
+            var barMax = new Vector2(barMin.X + barWidth, barMin.Y + height);
+
+            drawList.AddRectFilled(in barMin, in barMax, cfg.StatusBarBackground, 0.0f, ImDrawFlags_.ImDrawFlags_None);
+            var topLineEnd = new Vector2(barMax.X, barMin.Y);
+            drawList.AddLine(in barMin, in topLineEnd, cfg.BorderColor, 1.0f);
+
+            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_13px);
+
+            float x = barMin.X + 8.0f;
+            float centerY = barMin.Y + height * 0.5f;
+
+            x = DrawStatusBarToggle(in drawList, x, barMin.Y, height,
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.FolderOpen, TtLocalization.Tr("ContentBrowser")),
+                ContentBrowser.Visible,
+                "##StatusContentBrowser",
+                () => { ContentBrowser.Visible = !ContentBrowser.Visible; });
+
+            x += 4.0f;
+            x = DrawStatusBarToggle(in drawList, x, barMin.Y, height,
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Terminal, TtLocalization.Tr("LogWatcher")),
+                mLogWatcher.Visible,
+                "##StatusLogWatcher",
+                () => { mLogWatcher.Visible = !mLogWatcher.Visible; });
+
+            // Divider
+            x += 8.0f;
+            var divA = new Vector2(x, barMin.Y + 6.0f);
+            var divB = new Vector2(x, barMax.Y - 6.0f);
+            drawList.AddLine(in divA, in divB, cfg.BorderColor, 1.0f);
+            x += 10.0f;
+
+            // Active selection / editor status
+            string contextLabel = GetStatusContextText();
+            if (!string.IsNullOrEmpty(contextLabel))
+            {
+                var ctxSize = ImGuiAPI.CalcTextSize(contextLabel, false, -1);
+                var ctxPos = new Vector2(x, centerY - ctxSize.Y * 0.5f);
+                drawList.AddText(in ctxPos, cfg.TextSecondaryColor, contextLabel, null);
+            }
+
+            // Right side status metrics
+            var fps = TtEngine.Instance.FPS;
+            var ms = fps > 0.01f ? (1000.0f / fps) : 0.0f;
+            var rhiName = FormatRhiName(TtEngine.Instance.Config.RHIType);
+            var readyText = TtLocalization.Tr("Ready");
+            var fpsText = $"{fps:0.0} FPS  ({ms:0.1} ms)";
+            var backendText = $"NxRHI / {rhiName}";
+
+            var backendSize = ImGuiAPI.CalcTextSize(backendText, false, -1);
+            var fpsSize = ImGuiAPI.CalcTextSize(fpsText, false, -1);
+            var readySize = ImGuiAPI.CalcTextSize(readyText, false, -1);
+
+            float rightX = barMax.X - 10.0f;
+            rightX -= backendSize.X;
+            var backendPos = new Vector2(rightX, centerY - backendSize.Y * 0.5f);
+            drawList.AddText(in backendPos, cfg.TextSecondaryColor, backendText, null);
+
+            rightX -= 10.0f;
+            var rDiv1A = new Vector2(rightX, barMin.Y + 6.0f);
+            var rDiv1B = new Vector2(rightX, barMax.Y - 6.0f);
+            drawList.AddLine(in rDiv1A, in rDiv1B, cfg.BorderColor, 1.0f);
+            rightX -= 10.0f;
+
+            rightX -= fpsSize.X;
+            var fpsPos = new Vector2(rightX, centerY - fpsSize.Y * 0.5f);
+            drawList.AddText(in fpsPos, cfg.TextColor, fpsText, null);
+
+            rightX -= 10.0f;
+            var rDiv2A = new Vector2(rightX, barMin.Y + 6.0f);
+            var rDiv2B = new Vector2(rightX, barMax.Y - 6.0f);
+            drawList.AddLine(in rDiv2A, in rDiv2B, cfg.BorderColor, 1.0f);
+            rightX -= 10.0f;
+
+            rightX -= readySize.X;
+            var readyPos = new Vector2(rightX, centerY - readySize.Y * 0.5f);
+            drawList.AddText(in readyPos, cfg.PassStringColor, readyText, null);
+            rightX -= 14.0f;
+            var checkCenter = new Vector2(rightX + 5.0f, centerY);
+            EGui.UIProxy.EditorIcons.DrawCheckCircleIcon(in drawList, in checkCenter, 11.0f, cfg.PassStringColor);
+
+            TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
+
+            var dummyPos = new Vector2(barMin.X, barMax.Y);
+            ImGuiAPI.SetCursorScreenPos(in dummyPos);
+            ImGuiAPI.Dummy(in Vector2.Zero);
+        }
+        unsafe float DrawStatusBarToggle(in ImDrawList drawList, float x, float barTop, float barHeight, string label, bool active, string id, Action onClick)
+        {
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var textSize = ImGuiAPI.CalcTextSize(label, false, -1);
+            var btnW = textSize.X + 14.0f;
+            var btnH = barHeight - 6.0f;
+            var min = new Vector2(x, barTop + 3.0f);
+            var max = new Vector2(x + btnW, min.Y + btnH);
+            var size = new Vector2(btnW, btnH);
+
+            ImGuiAPI.SetCursorScreenPos(in min);
+            if (ImGuiAPI.InvisibleButton(id, in size, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft))
+            {
+                onClick?.Invoke();
+            }
+            bool hovered = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            if (active || hovered)
+            {
+                var bg = hovered ? cfg.ToolbarButtonHoveredBg : cfg.ToolbarButtonBg;
+                drawList.AddRectFilled(in min, in max, bg, 3.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            }
+            var textPos = new Vector2(min.X + 7.0f, min.Y + (btnH - textSize.Y) * 0.5f);
+            var textColor = active ? cfg.TextColor : (hovered ? cfg.TextHoveredColor : cfg.TextSecondaryColor);
+            drawList.AddText(in textPos, textColor, label, null);
+            if (active)
+            {
+                var indMin = new Vector2(min.X + 6.0f, max.Y - 1.5f);
+                var indMax = new Vector2(max.X - 6.0f, max.Y);
+                drawList.AddRectFilled(in indMin, in indMax, cfg.AccentHoveredColor, 1.0f, ImDrawFlags_.ImDrawFlags_None);
+            }
+            return max.X;
+        }
+        string GetStatusContextText()
+        {
+            var activeEditor = AssetEditorManager?.CurrentActiveEditor;
+            if (activeEditor is Forms.TtSceneEditor sceneEditor && sceneEditor.WorldOutliner != null)
+            {
+                var count = sceneEditor.WorldOutliner.SelectedNodes.Count;
+                if (count == 1)
+                {
+                    var node = sceneEditor.WorldOutliner.SelectedNodes[0];
+                    return $"{TtLocalization.Tr("Selected")}: {node?.NodeName ?? "Node"}";
+                }
+                if (count > 1)
+                {
+                    return $"{TtLocalization.Tr("Selected")}: {count} nodes";
+                }
+            }
+            if (activeEditor?.AssetName != null)
+            {
+                return activeEditor.AssetName.Name;
+            }
+            return TtEngine.Instance.Config.ConfigName;
+        }
+        static string FormatRhiName(NxRHI.ERhiType rhiType)
+        {
+            return rhiType switch
+            {
+                NxRHI.ERhiType.RHI_D3D11 => "D3D11",
+                NxRHI.ERhiType.RHI_D3D12 => "D3D12",
+                NxRHI.ERhiType.RHI_VK => "Vulkan",
+                NxRHI.ERhiType.RHI_GL => "OpenGL",
+                NxRHI.ERhiType.RHI_Metal => "Metal",
+                _ => rhiType.ToString(),
+            };
         }
         void TickTracerLaunch()
         {

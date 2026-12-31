@@ -41,6 +41,17 @@ namespace CSharpReflectionTools
             Console.WriteLine($"CSharpReflectionTools: Engine={options.EngineAssembly}");
             Console.WriteLine($"CSharpReflectionTools: Native={options.NativeLibrary}");
 
+            // 增量检查只使用 BCL 比对生成物、引用清单与 state，不加载引擎/native，也不拿写锁。
+            if (options.CheckOnly)
+            {
+                try { return DataCopyerGenerator.Check(options, plugins); }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.ToString());
+                    return 1;
+                }
+            }
+
             try
             {
                 using var gate = options.AcquireGenerationGate(TimeSpan.FromMinutes(2));

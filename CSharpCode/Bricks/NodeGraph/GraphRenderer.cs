@@ -71,9 +71,14 @@ namespace EngineNS.Bricks.NodeGraph
         {
             if (mGraph == null)
                 return;
+            var toolbarDrawList = ImGuiAPI.GetWindowDrawList();
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            EGui.UIProxy.Toolbar.BeginToolbar(toolbarDrawList);
+            var btSize = Vector2.Zero;
+            bool hasLeading = false;
             if (mGraph.AssetName != null)
             {
-                if (ImGuiAPI.Button(TtLocalization.Tr("Snap")))
+                if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Snapshot"), in btSize, false, "##GraphSnap"))
                 {
                     var presentWindow = ImGuiAPI.GetWindowViewportData();
                     if (presentWindow != null)
@@ -83,48 +88,59 @@ namespace EngineNS.Bricks.NodeGraph
                             (uint)DrawOffset.X, (uint)DrawOffset.Y, (uint)GraphSize.X, (uint)GraphSize.Y);
                     }
                 }
-                ImGuiAPI.SameLine(0, -1);
+                hasLeading = true;
             }
             if(DrawInherit)
             {
                 for (int i = 0; i < mGraphInherit.Count; i++)
                 {
-                    if (i != 0)
+                    if (hasLeading || i != 0)
                     {
-                        ImGuiAPI.SameLine(0, -1);
+                        ImGuiAPI.SameLine(0, 6);
                     }
-                    if (ImGuiAPI.Button(mGraphInherit[i].GraphName))
+                    if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Sitemap, mGraphInherit[i].GraphName, in btSize, false, $"##GraphInherit_{i}"))
                     {
                         //mGraph.ChangeGraph(mGraphInherit[i]);
                         SetGraph(mGraphInherit[i]);
                     }
+                    hasLeading = true;
                     if (i < mGraphInherit.Count - 1)
                     {
-                        ImGuiAPI.SameLine(0, -1);
-                        ImGuiAPI.Text(TtLocalization.Tr("/"));
+                        ImGuiAPI.SameLine(0, 4);
+                        var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+                        var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+                        var slashSize = ImGuiAPI.CalcTextSize("/", false, -1);
+                        var slashPos = new Vector2(ImGuiAPI.GetCursorScreenPos().X + 2.0f, barTop + (barH - slashSize.Y) * 0.5f);
+                        toolbarDrawList.AddText(in slashPos, cfg.TextDisableColor, "/", null);
+                        var dsz = new Vector2(slashSize.X + 4.0f, 1.0f);
+                        ImGuiAPI.Dummy(in dsz);
                     }
                 }
             }
+            if (hasLeading)
+                EGui.UIProxy.ToolbarSeparator.DrawSeparator(in toolbarDrawList);
             // 按名字模糊查找定位节点: 工具栏按钮打开弹窗, 搜索后点击将视图居中到该节点。
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.Button(TtLocalization.Tr("Find Node")))
+            if (hasLeading)
+                ImGuiAPI.SameLine(0, 4);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Search, TtLocalization.Tr("Find Node"), in btSize, false, "##GraphFindNode"))
             {
                 mFindNodeOpen = true;
                 mFindNodeFirstOpen = true;
                 mFindNodeStr = "";
             }
             // 依 DAG 结构自动分层排布整图节点(上游在左、下游在右), 一键整理混乱的图。
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.Button(TtLocalization.Tr("Tidy Up")))
+            ImGuiAPI.SameLine(0, 6);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Grid, TtLocalization.Tr("Tidy Up"), in btSize, false, "##GraphTidyAll"))
             {
                 mGraph.AutoLayout();
             }
             // 仅整理选中节点; 最接近下游根节点的选中节点保持原位。
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.Button(TtLocalization.Tr("Tidy Selected")))
+            ImGuiAPI.SameLine(0, 6);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Sliders, TtLocalization.Tr("Tidy Selected"), in btSize, false, "##GraphTidySel"))
             {
                 mGraph.AutoLayoutSelected();
             }
+            EGui.UIProxy.Toolbar.EndToolbar();
             if (ImGuiAPI.BeginChild("Graph", in Vector2.Zero, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_NoMove | ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollWithMouse))
             {
                 var vpMin = ImGuiAPI.GetWindowContentRegionMin();
@@ -218,7 +234,8 @@ namespace EngineNS.Bricks.NodeGraph
                     var size = max - min;
                     if (size.X > MathHelper.Epsilon || size.Y > MathHelper.Epsilon)
                     {
-                        cmd.AddRect(min, max, 0xFF00FF00, 0.0f, ImDrawFlags_.ImDrawFlags_None, 2);
+                        cmd.AddRectFilled(in min, in max, EGui.UIProxy.StyleConfig.Rgba(43, 130, 217, 45), 3.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+                        cmd.AddRect(in min, in max, EGui.UIProxy.StyleConfig.Rgb(0x2B82D9), 3.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.5f);
                     }
                 }
 
@@ -504,6 +521,31 @@ namespace EngineNS.Bricks.NodeGraph
             }
         }
 
+        static void DeriveNodeHeaderColors(uint rawAbgr, out uint headerBg, out uint accentTop)
+        {
+            byte r = (byte)(rawAbgr & 0xFF);
+            byte g = (byte)((rawAbgr >> 8) & 0xFF);
+            byte b = (byte)((rawAbgr >> 16) & 0xFF);
+            float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255.0f;
+            if (lum < 0.08f)
+            {
+                headerBg = EGui.UIProxy.StyleConfig.Rgb(0x263547);
+                accentTop = EGui.UIProxy.StyleConfig.Rgb(0x3B82D6);
+                return;
+            }
+            float bgScale = lum > 0.42f ? (0.30f / lum) : 0.72f;
+            byte hr = (byte)Math.Clamp((int)(r * bgScale) + 18, 28, 110);
+            byte hg = (byte)Math.Clamp((int)(g * bgScale) + 18, 28, 110);
+            byte hb = (byte)Math.Clamp((int)(b * bgScale) + 18, 28, 115);
+            headerBg = EGui.UIProxy.StyleConfig.Rgba(hr, hg, hb, 248);
+
+            float accScale = lum < 0.35f ? (0.58f / MathF.Max(lum, 0.15f)) : 1.0f;
+            byte ar = (byte)Math.Clamp((int)(r * accScale), 60, 230);
+            byte ag = (byte)Math.Clamp((int)(g * accScale), 60, 230);
+            byte ab = (byte)Math.Clamp((int)(b * accScale), 60, 235);
+            accentTop = EGui.UIProxy.StyleConfig.Rgba(ar, ag, ab, 255);
+        }
+
         public string BreakerName = "";
         public unsafe void DrawNode(ImDrawList cmdlist, TtNodeBase node)
         {
@@ -526,36 +568,45 @@ namespace EngineNS.Bricks.NodeGraph
 
             var font = ImGuiAPI.GetDrawListFont(cmdlist);
 
-            var shadowExt = new Vector2(12, 12);
-            //cmdlist.AddRectFilled(in nodeStart, in nodeEnd, node.BackColor, 0, 0);
+            var uiCfg = EGui.UIProxy.StyleConfig.Instance;
+            var invScale = 1.0f / MathF.Max(0.25f, mGraph.ScaleVPWithDpiScale);
+            var rounding = Math.Clamp(6.0f * invScale, 3.0f, 10.0f);
+
+            var shadowOffset = new Vector2(0.0f, 4.0f * invScale);
+            var shadowPad = new Vector2(4.0f * invScale, 4.0f * invScale);
+            var shMin = nodeStart - shadowPad + shadowOffset;
+            var shMax = nodeEnd + shadowPad + shadowOffset;
+            cmdlist.AddRectFilled(in shMin, in shMax, EGui.UIProxy.StyleConfig.Rgba(0, 0, 0, 95), rounding + 2.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+
             if (node.Selected)
             {
-                var selImg = TtEngine.Instance.UIProxyManager[styles.NodeShadowSelectedImg] as EGui.UIProxy.ImageProxy;
-                if(selImg != null)
-                    selImg.OnDraw(cmdlist, nodeStart - shadowExt, nodeEnd + shadowExt);
+                var glowPad = new Vector2(3.0f * invScale, 3.0f * invScale);
+                var glowMin = nodeStart - glowPad;
+                var glowMax = nodeEnd + glowPad;
+                cmdlist.AddRectFilled(in glowMin, in glowMax, EGui.UIProxy.StyleConfig.Rgba(52, 140, 224, 55), rounding + 2.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
             }
-            else
-            {
-                var shadowImg = TtEngine.Instance.UIProxyManager[styles.NodeShadowImg] as EGui.UIProxy.ImageProxy;
-                if(shadowImg != null)
-                    shadowImg.OnDraw(cmdlist, nodeStart - shadowExt, nodeEnd + shadowExt);
-            }
-            var nodeBodyImg = TtEngine.Instance.UIProxyManager[styles.NodeBodyImg] as EGui.UIProxy.ImageProxy;
-            if(nodeBodyImg != null)
-                nodeBodyImg.OnDraw(cmdlist, nodeStart, nodeEnd);
+
+            var bodyBg = EGui.UIProxy.StyleConfig.Rgba(26, 26, 26, 244);
+            cmdlist.AddRectFilled(in nodeStart, in nodeEnd, bodyBg, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
 
             var endTitle = mGraph.CanvasToViewport(nodePos + new Vector2(node.Size.X, node.TitleHeight)) + DrawOffset;
-            //cmdlist.AddRectFilled(in nodeStart, in endTitle, node.TitleColor, 0, 0);
             {//DrawTitle
-                var titleImg = TtEngine.Instance.UIProxyManager[styles.NodeTitleImg] as EGui.UIProxy.ImageProxy;
-                if(titleImg != null)
-                    titleImg.OnDraw(cmdlist, nodeStart, endTitle);
-                var colorSpillImg = TtEngine.Instance.UIProxyManager[styles.NodeColorSpillImg] as EGui.UIProxy.ImageProxy;
-                if(colorSpillImg != null)
-                    colorSpillImg.OnDraw(cmdlist, nodeStart, endTitle, node.TitleColor);
-                var titleHighlightImg = TtEngine.Instance.UIProxyManager[styles.NodeTitleHighlightImg] as EGui.UIProxy.ImageProxy;
-                if (titleHighlightImg != null)
-                    titleHighlightImg.OnDraw(cmdlist, nodeStart, endTitle);
+                DeriveNodeHeaderColors(node.TitleColor, out var headerBg, out var accentTop);
+                if (node.HasError)
+                {
+                    headerBg = EGui.UIProxy.StyleConfig.Rgb(0x5A2222);
+                    accentTop = uiCfg.ErrorStringColor;
+                }
+                cmdlist.AddRectFilled(in nodeStart, in endTitle, headerBg, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersTop);
+                var stripMax = new Vector2(endTitle.X, nodeStart.Y + Math.Clamp(2.5f * invScale, 1.5f, 3.5f));
+                cmdlist.AddRectFilled(in nodeStart, in stripMax, accentTop, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersTop);
+                var divA = new Vector2(nodeStart.X, endTitle.Y);
+                var divB = new Vector2(endTitle.X, endTitle.Y);
+                cmdlist.AddLine(in divA, in divB, uiCfg.BorderColor, 1.0f);
+
+                var borderCol = node.HasError ? uiCfg.ErrorStringColor : (node.Selected ? styles.SelectedColor : uiCfg.BorderActiveColor);
+                var borderThickness = node.Selected ? Math.Clamp(2.0f * invScale, 1.5f, 2.5f) : 1.0f;
+                cmdlist.AddRect(in nodeStart, in nodeEnd, borderCol, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll, borderThickness);
                 //var curStart = nodePos;
                 //{//Draw Node Icon
 

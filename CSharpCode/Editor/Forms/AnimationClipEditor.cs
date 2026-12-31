@@ -33,6 +33,8 @@ namespace EngineNS.Editor.Forms
         float mPopupTime = 0.0f;
         bool mApplyRootMotionInPreview = false;
         DVector3 mPreviewStartPosition = DVector3.Zero;
+        bool mPreviewPaused = false;
+        float mPausedTime = 0.0f;
         #endregion Notify时间轴与RootMotion预览
 
         #region 统一Undo/Redo(开门)
@@ -147,24 +149,86 @@ namespace EngineNS.Editor.Forms
         }
         protected unsafe void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##AnimClipSave"))
             {
                 AnimationClip.SaveAssetTo(AnimationClip.AssetName);
                 TtEngine.Instance.GfxDevice.MaterialMeshManager.ReloadMaterialMesh(AnimationClip.AssetName).AddWaitTask();
                 mEditorHistory?.SetSavePoint();
-
-                //USnapshot.Save(AnimationClip.AssetName, AnimationClip.GetAMeta(), PreviewViewport.RenderPolicy.GetFinalShowRSV(), TtEngine.Instance.GfxDevice.RenderContext.mCoreObject.GetImmCommandList());
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Reload", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Reload, TtLocalization.Tr("Reload"), in btSize, false, "##AnimClipReload"))
             {
 
             }
             ImGuiAPI.SameLine(0, -1);
+            Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
+            Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+
+            ImGuiAPI.SameLine(0, -1);
+            bool isPlaying = !mPreviewPaused;
+            if (EGui.UIProxy.CustomButton.ToggleButton(
+                isPlaying ? EGui.UIProxy.EditorIcons.Play : EGui.UIProxy.EditorIcons.Pause,
+                isPlaying ? TtLocalization.Tr("Playing") : TtLocalization.Tr("Paused"),
+                in btSize, ref isPlaying, "##AnimClipPlayToggle"))
+            {
+                mPreviewPaused = !isPlaying;
+                if (mPreviewPaused && mAnimPlayNode?.Player != null)
+                    mPausedTime = mAnimPlayNode.Player.Time;
+            }
+            ImGuiAPI.SameLine(0, -1);
+            const float frameStep = 1.0f / 30.0f;
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.StepBackward, "", in btSize, mAnimPlayNode?.Player == null, "##AnimStepBack"))
+            {
+                if (mAnimPlayNode?.Player != null)
+                {
+                    mPreviewPaused = true;
+                    mPausedTime = MathF.Max(0.0f, mAnimPlayNode.Player.Time - frameStep);
+                    mAnimPlayNode.Player.Time = mPausedTime;
+                }
+            }
+            if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Previous Frame (-1/30s)"));
+            ImGuiAPI.SameLine(0, 4);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.StepForward, "", in btSize, mAnimPlayNode?.Player == null, "##AnimStepFwd"))
+            {
+                if (mAnimPlayNode?.Player != null && AnimationClip != null)
+                {
+                    mPreviewPaused = true;
+                    mPausedTime = MathF.Min(AnimationClip.Duration, mAnimPlayNode.Player.Time + frameStep);
+                    mAnimPlayNode.Player.Time = mPausedTime;
+                }
+            }
+            if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Next Frame (+1/30s)"));
+            ImGuiAPI.SameLine(0, 4);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Stop, "", in btSize, mAnimPlayNode?.Player == null, "##AnimStop"))
+            {
+                if (mAnimPlayNode?.Player != null)
+                {
+                    mPreviewPaused = true;
+                    mPausedTime = 0.0f;
+                    mAnimPlayNode.Player.Time = 0.0f;
+                    if (mCurrentMeshNode != null)
+                    {
+                        mCurrentMeshNode.Placement.Position = mPreviewStartPosition;
+                        mCurrentMeshNode.Placement.Quat = Quaternion.Identity;
+                    }
+                }
+            }
+            if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Stop & Reset to 0s"));
+
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+
+            ImGuiAPI.SameLine(0, -1);
             // 开启后预览角色会被动画的根骨骼位移带着跑(需要clip已勾EnableRootMotion)
             bool applyRootMotion = mApplyRootMotionInPreview;
-            EGui.UIProxy.CheckBox.DrawCheckBox("RootMotion", ref applyRootMotion, false);
+            EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.Crosshairs, TtLocalization.Tr("RootMotion"), in btSize, ref applyRootMotion, "##AnimRootMotion");
             if (applyRootMotion != mApplyRootMotionInPreview)
             {
                 mApplyRootMotionInPreview = applyRootMotion;
@@ -180,10 +244,7 @@ namespace EngineNS.Editor.Forms
                     mCurrentMeshNode.Placement.Quat = Quaternion.Identity;
                 }
             }
-            ImGuiAPI.SameLine(0, -1);
-            // mEditorHistory为null时按钮/快捷键均为空操作, 与旧行为一致
-            Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
-            Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
         bool mLeftShow = true;
         protected unsafe void DrawLeft()
@@ -225,9 +286,18 @@ namespace EngineNS.Editor.Forms
             var show = EGui.UIProxy.DockProxy.BeginPanel(mDockKeyClass, "Timeline", ref mTimelineShow, ImGuiWindowFlags_.ImGuiWindowFlags_None);
             if (show)
             {
-                ImGuiAPI.Text($"Duration: {AnimationClip.Duration:0.###}s");
+                var cfg = EGui.UIProxy.StyleConfig.Instance;
+                var curTime = mAnimPlayNode?.Player?.Time ?? 0.0f;
+                ImGuiAPI.SetCursorPos(ImGuiAPI.GetCursorPos() + new Vector2(8.0f, 6.0f));
+                var timeColor = EGui.UIProxy.StyleConfig.ToColor4(cfg.LinkStringColor);
+                var mutedColor = EGui.UIProxy.StyleConfig.ToColor4(cfg.TextSecondaryColor);
+                ImGuiAPI.TextColored(in timeColor, $"{curTime:0.000} s");
+                ImGuiAPI.SameLine(0, 6);
+                ImGuiAPI.TextColored(in mutedColor, $"/  {AnimationClip.Duration:0.000} s   ·   {AnimationClip.Notifies.Count} {TtLocalization.Tr("Notifies")}");
                 BuildTimelineData();
-                var size = new Vector2(-1, 0);
+                ImGuiAPI.SetCursorPos(new Vector2(8.0f, ImGuiAPI.GetCursorPosY() + 4.0f));
+                var availW = MathF.Max(120.0f, ImGuiAPI.GetContentRegionAvail().X - 16.0f);
+                var size = new Vector2(availW, 0);
                 mTimeline.OnDraw(in size);
                 ProcessTimelineInteraction();
             }
@@ -255,7 +325,7 @@ namespace EngineNS.Editor.Forms
                     Begin = notify.BeginTime * 0.001f,
                     End = notify.EndTime * 0.001f,
                     Type = durative ? EGui.Controls.ETimelineItemType.Range : EGui.Controls.ETimelineItemType.Marker,
-                    Color = durative ? 0xFF30C030u : 0xFF30FF30u,
+                    Color = durative ? EGui.UIProxy.StyleConfig.Rgb(0x3B945E) : EGui.UIProxy.StyleConfig.Rgb(0x52B86A),
                     AllowResize = durative,
                     UserData = notify,
                 });
@@ -271,6 +341,7 @@ namespace EngineNS.Editor.Forms
             {
                 // 拖播放头相当于直接定位动画时间
                 mAnimPlayNode.Player.Time = mTimeline.PlayPosition;
+                mPausedTime = mTimeline.PlayPosition;
             }
 
             var clicked = mTimeline.ClickedItem;
@@ -539,8 +610,16 @@ namespace EngineNS.Editor.Forms
         #region ITickable
         public void TickLogic(float ellapse)
         {
+            if (mPreviewPaused && mAnimPlayNode?.Player != null)
+            {
+                mAnimPlayNode.Player.Time = mPausedTime;
+            }
             TickRootMotionPreview();
             PreviewViewport.TickLogic(ellapse);
+            if (mPreviewPaused && mAnimPlayNode?.Player != null)
+            {
+                mAnimPlayNode.Player.Time = mPausedTime;
+            }
         }
 
         /// <summary>

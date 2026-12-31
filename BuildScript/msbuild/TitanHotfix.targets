@@ -3,10 +3,28 @@
   <ItemGroup Condition="'$(TargetFramework)' == '$(_TitanTargetFramework)' and '$(DesignTimeBuild)' != 'true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)../../App/HotfixWeaver/HotfixWeaver.csproj"
                       ReferenceOutputAssembly="false" OutputItemType="_TitanHotfixTool" Private="false"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishReadyToRun;PublishAot;OutDir;OutputPath;PublishDir" />
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishReadyToRun;PublishAot;OutDir;OutputPath;PublishDir;Platform" />
   </ItemGroup>
 
+  <!--
+    VS 内构建时 ResolveProjectReferences 对 ProjectReference 只调 GetTargetPath、不调 Build（默认 IDE 已构建引用工程），
+    而 HotfixWeaver 不在解决方案里；一旦清理 intermediate 或新 clone，bin 下没有 HotfixWeaver.dll，
+    CoreCompile 之后的 TitanWeaveHotfix 就报找不到工具。这里显式构建它（MSBuild 增量，dll 新于源时跳过）。
+  -->
+  <Target Name="_BuildTitanHotfixTool"
+          DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(TargetFramework)' == '$(_TitanTargetFramework)' and '$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'"
+          Inputs="$(MSBuildThisFileDirectory)../../App/HotfixWeaver/HotfixWeaver.csproj;$(MSBuildThisFileDirectory)../../CSharpCode/Bricks/AssemblyLoader/HotfixWeaver.cs"
+          Outputs="@(_TitanHotfixTool)">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)../../App/HotfixWeaver/HotfixWeaver.csproj"
+             Targets="Build"
+             BuildInParallel="false"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishReadyToRun;PublishAot;OutDir;OutputPath;PublishDir;CurrentSolutionConfigurationContents;BuildingSolutionFile;Platform"
+             Properties="Configuration=$(Configuration);BuildingInsideVisualStudio=false;BuildProjectReferences=true" />
+  </Target>
+
   <Target Name="TitanWeaveHotfix" AfterTargets="CoreCompile"
+          DependsOnTargets="_BuildTitanHotfixTool"
           Condition="'$(TargetFramework)' == '$(_TitanTargetFramework)' and '$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'">
     <Error Condition="'@(_TitanHotfixTool)' == ''" Text="Cannot resolve Titan HotfixWeaver." />
     <Exec Command="dotnet &quot;@(_TitanHotfixTool)&quot; &quot;@(IntermediateAssembly)&quot;" />

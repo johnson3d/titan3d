@@ -726,62 +726,85 @@ namespace EngineNS.IO
             var dpiScale = ImGuiAPI.GetWindowDpiScale();
             scale *= dpiScale;
 
-            var snapSize = sz.X * 0.9f;
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
             var start = ImGuiAPI.GetItemRectMin() + offset;
             var end = start + sz;
+            var rounding = cfg.ContentBrowserTileRounding;
+            var hovered = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_RectOnly) &&
+                ImGuiAPI.IsWindowFocused(ImGuiFocusedFlags_.ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_.ImGuiFocusedFlags_DockHierarchy);
 
-            var shadowImg = TtEngine.Instance.UIProxyManager[TtAssetMetaManager.ItemShadowImgName] as EGui.UIProxy.ImageProxy;
-            if (shadowImg != null)
-                shadowImg.OnDraw(cmdlist, start - tempDelta0, end + tempDelta);
-            var color = 0xff383838;
-            var typeFontColor = 0xff757575;
-            var nameColor = EGui.UIProxy.StyleConfig.Instance.TextColor;
-            if (IsSelected)
+            // Drag-drop preview draws outside ContentBrowser's DrawAssetTileBackground, so paint a card base then.
+            if (offset.X != 0.0f || offset.Y != 0.0f)
             {
-                color = EGui.UIProxy.StyleConfig.Instance.TVHeaderActive;
-                typeFontColor = EGui.UIProxy.StyleConfig.Instance.TextColor;
-                nameColor = 0xFFFFFFFF;
+                var cardBg = IsSelected ? cfg.ContentBrowserAssetTileSelectedBg : cfg.ContentBrowserAssetTileBg;
+                var cardBorder = IsSelected ? cfg.ContentBrowserAssetTileSelectedBorder : cfg.ContentBrowserAssetTileBorder;
+                cmdlist.AddRectFilled(in start, in end, cardBg, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+                cmdlist.AddRect(in start, in end, cardBorder, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
             }
-            else if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_RectOnly) && 
-                ImGuiAPI.IsWindowFocused(ImGuiFocusedFlags_.ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_.ImGuiFocusedFlags_DockHierarchy))
-                color = EGui.UIProxy.StyleConfig.Instance.TVHeaderHovered;
-            cmdlist.AddRectFilled(start, end, color, EGui.UCoreStyles.Instance.SnapRounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
 
-            var delta = (sz.X - snapSize) * 0.5f;
-            var typeName = GetAssetTypeName();
-            //var tsz = ImGuiAPI.CalcTextSize(typeName, false, -1);
-            Vector2 tpos;
-            tpos.X = start.X + delta;
-            tpos.Y = start.Y + delta;
-            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_13px);
-            cmdlist.AddText(in tpos, typeFontColor, typeName, null);
-            TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
+            var accentColor = (uint)GetBorderColor().ToR8G8B8A8();
+            var pad = MathF.Max(6.0f, sz.X * 0.06f);
+            var snapSize = sz.X - pad * 2.0f;
+            var maxSnapHeight = sz.Y - 46.0f * scale;
+            if (snapSize > maxSnapHeight && maxSnapHeight > 24.0f)
+                snapSize = maxSnapHeight;
 
-            //ImGuiAPI.PushClipRect(in start, in end, true);
-            var indicatorStart = new Vector2(tpos.X + snapSize*0.5f, tpos.Y);
-            var indicatorEnd = indicatorStart + new Vector2(snapSize * 0.5f, 18*scale);
+            var snapStart = new Vector2(start.X + (sz.X - snapSize) * 0.5f, start.Y + 6.0f * scale);
+            var snapEnd = snapStart + new Vector2(snapSize, snapSize);
+
+            // Recessed dark thumbnail well
+            cmdlist.AddRectFilled(in snapStart, in snapEnd, cfg.SecondPanelBackground, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            OnDrawSnapshotForContentBrowser(in cmdlist, ref snapStart, ref snapEnd, ContentBrowser?.AutoGenerateSnapshots ?? true);
+            cmdlist.AddRect(in snapStart, in snapEnd, cfg.BorderColor, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+
+            // Clean UE5-style semantic type color bar anchored along the bottom of the thumbnail well
+            var typeStripMin = new Vector2(snapStart.X + 1.0f, snapEnd.Y - 2.5f);
+            var typeStripMax = new Vector2(snapEnd.X - 1.0f, snapEnd.Y);
+            cmdlist.AddRectFilled(in typeStripMin, in typeStripMax, accentColor, 2.0f, ImDrawFlags_.ImDrawFlags_RoundCornersBottom);
+
+            // Optional indicator badge overlaid cleanly in top-right of thumbnail well
+            var indicatorStart = new Vector2(snapStart.X + snapSize * 0.5f, snapStart.Y + 2.0f);
+            var indicatorEnd = new Vector2(snapEnd.X - 2.0f, snapStart.Y + 18.0f * scale);
             OnDrawIndicator(cmdlist, ref indicatorStart, ref indicatorEnd);
 
-            var snapStart = new Vector2(start.X + delta, tpos.Y + 18 * scale);
-            var snapEnd = snapStart + new Vector2(snapSize, snapSize);
-            OnDrawSnapshotForContentBrowser(in cmdlist, ref snapStart, ref snapEnd, ContentBrowser?.AutoGenerateSnapshots ?? true);
+            // Bottom metadata section: clipped asset name + subtle semantic type subtitle
+            var nameColor = cfg.TextColor;
+            var typeFontColor = cfg.TextSecondaryColor;
+            if (IsSelected)
+            {
+                nameColor = 0xFFFFFFFFu;
+                typeFontColor = cfg.TextColor;
+            }
+            else if (hovered)
+            {
+                nameColor = cfg.TextHoveredColor;
+            }
 
-            //var titleImg = TtEngine.Instance.UIManager.GetUIProxy("uestyle/graph/regularnode_shadow_selected.srv", new Thickness(18.0f / 64.0f)) as EGui.UIProxy.ImageProxy;
-            //if (titleImg != null)
-            //    titleImg.OnDraw(cmdlist, in start, in end);
+            var textMaxWidth = sz.X - pad * 2.0f;
+            var fullName = IO.TtFileManager.GetPureName(GetAssetName().Name);
+            var typeName = GetAssetTypeName();
 
-            cmdlist.AddRect(in snapStart, in snapEnd, (uint)GetBorderColor().ToR8G8B8A8(), 
-                0.0f, ImDrawFlags_.ImDrawFlags_None, EGui.UCoreStyles.Instance.SnapThinkness);
+            cmdlist.PushClipRect(in start, in end, true);
 
-            var name = IO.TtFileManager.GetPureName(GetAssetName().Name, 11);
-            var tsz = ImGuiAPI.CalcTextSize(name, false, -1);
-            tpos.X = start.X + (sz.X - tsz.X) * 0.5f;
-            tpos.Y = snapEnd.Y + 8 * scale;
             TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_15px);
-            cmdlist.AddText(in tpos, nameColor, name, null);
+            var displayName = EGui.UIProxy.EditorIcons.TruncateToWidth(fullName, textMaxWidth);
+            var namePos = new Vector2(start.X + pad, snapEnd.Y + 6.0f * scale);
+            cmdlist.AddText(in namePos, nameColor, displayName, null);
+            var nameHeight = ImGuiAPI.CalcTextSize(displayName, false, -1).Y;
             TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
-            //ImGuiAPI.PopClipRect();
 
+            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_13px);
+            var displayType = EGui.UIProxy.EditorIcons.TruncateToWidth(typeName, textMaxWidth);
+            var typePos = new Vector2(start.X + pad, namePos.Y + nameHeight + 2.0f * scale);
+            cmdlist.AddText(in typePos, typeFontColor, displayType, null);
+            TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
+
+            cmdlist.PopClipRect();
+
+            if (hovered && (offset.X == 0.0f && offset.Y == 0.0f))
+            {
+                ImGuiAPI.SetTooltip($"{fullName}\n{typeName}  ·  {GetAssetName().Name}");
+            }
 
             DrawPopMenu(ContentBrowser);
         }

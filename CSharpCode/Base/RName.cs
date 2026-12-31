@@ -199,21 +199,27 @@ namespace EngineNS
                 }
                 else
                 {
-                    var sz = new Vector2(0, 0);
-                    if (ImGuiAPI.Button(TtLocalization.Tr("F"), in sz))
+                    var sz = new Vector2(24, 0);
+                    if (ImGuiAPI.Button(EGui.UIProxy.EditorIcons.Search + "##RNameFind", in sz))
                     {
                         EGui.Controls.TtContentBrowser.GlobalFocusAsset = mDrawData.NewValue;
                     }
-                    ImGuiAPI.SameLine(0, 8);
-                    if (ImGuiAPI.Button(TtLocalization.Tr("<"), in sz))
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Browse to Asset in Content Browser"));
+                    ImGuiAPI.SameLine(0, 4);
+                    if (ImGuiAPI.Button(EGui.UIProxy.EditorIcons.FolderOpen + "##RNameUse", in sz))
                     {
                         mDrawData.NewValue = EGui.Controls.TtContentBrowser.GlobalSelectedAsset?.GetAssetName();
                     }
-                    ImGuiAPI.SameLine(0, 8);
-                    if (ImGuiAPI.Button(TtLocalization.Tr("-"), in sz))
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Use Selected Asset from Content Browser"));
+                    ImGuiAPI.SameLine(0, 4);
+                    if (ImGuiAPI.Button(EGui.UIProxy.EditorIcons.Times + "##RNameClear", in sz))
                     {
                         mDrawData.NewValue = null;
                     }
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Clear Asset"));
                 }
 
                 ImGuiAPI.PopID();
@@ -479,12 +485,15 @@ namespace EngineNS
                 }
                 else
                 {
-                    if (ImGuiAPI.Button(TtLocalization.Tr("F"), in btnSz))
+                    var iconSz = new Vector2(24, 0);
+                    if (ImGuiAPI.Button(EGui.UIProxy.EditorIcons.Search + "##RNameListFind", in iconSz))
                     {
                         EGui.Controls.TtContentBrowser.GlobalFocusAsset = list[index] as RName;
                     }
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Browse to Asset in Content Browser"));
                     ImGuiAPI.SameLine(0, 4);
-                    if (ImGuiAPI.Button(TtLocalization.Tr("<"), in btnSz))
+                    if (ImGuiAPI.Button(EGui.UIProxy.EditorIcons.FolderOpen + "##RNameListUse", in iconSz))
                     {
                         var picked = EGui.Controls.TtContentBrowser.GlobalSelectedAsset?.GetAssetName();
                         if (picked != list[index] as RName)
@@ -493,8 +502,10 @@ namespace EngineNS
                             listMutated = true;
                         }
                     }
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Use Selected Asset from Content Browser"));
                     ImGuiAPI.SameLine(0, 4);
-                    if (ImGuiAPI.Button(TtLocalization.Tr("-"), in btnSz))
+                    if (ImGuiAPI.Button(EGui.UIProxy.EditorIcons.Times + "##RNameListClear", in iconSz))
                     {
                         if (list[index] != null)
                         {
@@ -502,6 +513,8 @@ namespace EngineNS
                             listMutated = true;
                         }
                     }
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Clear Asset"));
                     // 列表长度型操作：返回 true 让 OnDraw break，避免本帧后续元素下标错乱。
                     if (AllowAdd)
                     {

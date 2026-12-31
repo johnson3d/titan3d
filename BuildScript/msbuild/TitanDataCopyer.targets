@@ -6,6 +6,8 @@
   再用父构建的精确 TargetPath 与匹配配置的原生库生成 codegen/<Platform>/DataCopyer。
 
   子构建显式关闭源码生成和反射阶段，宿主以普通程序集引用消费已构建的引擎，不重建父引擎。
+  VS 内 Engine.Window.csproj 以 SkipTitanCodeGen=true 跳过完整源码生成；TitanGenerateDataCopyerOnVS
+  用 CheckOnly 轻量校验生成物与状态，过期时只刷新源码（SourcesOnly），不嵌套构建 DataCopyer.All。
   Windows 手动执行：dotnet msbuild App/Platform/Engine.Window/Engine.Window.csproj -t:TitanRunDataCopyerStage -p:Configuration=Debug
   Mac 在 CMake 源码/native 与 Engine.Mac 构建成功后执行：dotnet msbuild App/Platform/Engine.Mac/Engine.Mac.csproj -t:TitanRunDataCopyerStage -p:TitanPlatform=Mac -p:Configuration=Debug -p:SkipTitanCodeGen=true
   Android 在 Windows 主机上以 Core.Window.dll 承载导入执行：dotnet msbuild App/Platform/Engine.Android/Engine.Android.csproj -t:TitanRunDataCopyerStage -p:TitanPlatform=Android -p:Configuration=Debug -p:SkipTitanCodeGen=true
@@ -18,12 +20,8 @@
     <SkipTitanDataCopyerGen Condition="'$(SkipTitanDataCopyerGen)' == ''">false</SkipTitanDataCopyerGen>
   </PropertyGroup>
 
-  <Target Name="TitanGenerateDataCopyer"
-          AfterTargets="Build"
-          DependsOnTargets="TitanRunDataCopyerStage"
-          Condition="'$(SkipTitanCodeGen)' != 'true' AND '$(SkipTitanDataCopyerGen)' != 'true' AND '$(TitanEnginePlatform)' != ''" />
-
-  <Target Name="TitanRunDataCopyerStage">
+  <!-- 路径与参数求值：TargetPath 等 SDK 属性在工程求值后才有，必须延迟到 target 内。 -->
+  <Target Name="_TitanPrepareDataCopyerPaths">
     <PropertyGroup>
       <_TitanDataCopyerRoot Condition="'$(TitanRoot)' != ''">$([MSBuild]::NormalizeDirectory('$(TitanRoot)'))</_TitanDataCopyerRoot>
       <_TitanDataCopyerRoot Condition="'$(_TitanDataCopyerRoot)' == ''">$(TitanRepositoryRoot)</_TitanDataCopyerRoot>
@@ -36,11 +34,58 @@
       <_TitanReflectionProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', '..', 'App', 'CodeTools', 'CSharpReflectionTools', 'CSharpReflectionTools.csproj'))</_TitanReflectionProject>
       <_TitanReflectionHost>$([MSBuild]::NormalizePath('$(_TitanDataCopyerRoot)', 'binaries', 'Tools', 'Reflection', '$(TitanPlatform)', '$(Configuration)', '$(_TitanTargetFramework)', 'CSharpReflectionTools.dll'))</_TitanReflectionHost>
     </PropertyGroup>
+    <ItemGroup>
+      <_TitanReflectionHostInputs Include="$(_TitanReflectionProject);$(_TitanDataCopyerRoot)App\CodeTools\CSharpReflectionTools\**\*.cs;$(_TitanDataCopyerRoot)BuildScript\msbuild\TitanPlatform.props;$(_TitanDataCopyerRoot)BuildScript\msbuild\TitanManagedProject.props;$(_TitanDataCopyerRoot)Directory.Build.props;$(_TitanDataCopyerRoot)Directory.Packages.props;$(_TitanDataCopyerRoot)global.json"
+                                Exclude="$(_TitanDataCopyerRoot)App\CodeTools\CSharpReflectionTools\bin\**;$(_TitanDataCopyerRoot)App\CodeTools\CSharpReflectionTools\obj\**" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_TitanValidateDataCopyerStage" DependsOnTargets="_TitanPrepareDataCopyerPaths">
     <Error Condition="'$(TitanPlatform)' != 'Windows' AND '$(TitanPlatform)' != 'Mac' AND '$(TitanPlatform)' != 'Android'" Text="反射阶段只支持 TitanPlatform=Windows|Mac|Android，当前为 '$(TitanPlatform)'。" />
     <Error Condition="'$(TargetPath)' == '' OR !Exists('$(TargetPath)')" Text="反射阶段需要已构建的引擎程序集：$(TargetPath)" />
-    <Message Importance="high" Text="[TitanDataCopyer] Platform=$(TitanPlatform) Configuration=$(Configuration) Engine=$(TargetPath)" />
+  </Target>
+
+  <!-- 宿主只编译自身源码；源码或公共构建配置变化时重建，日常构建增量跳过。 -->
+  <Target Name="_TitanBuildReflectionHost"
+          DependsOnTargets="_TitanValidateDataCopyerStage"
+          Inputs="@(_TitanReflectionHostInputs)"
+          Outputs="$(_TitanReflectionHost)">
+    <Message Importance="high" Text="[TitanDataCopyer] Building CSharpReflectionTools..." />
     <Exec Command="dotnet build &quot;$(_TitanReflectionProject)&quot; -c $(Configuration) --nologo -p:TitanPlatform=$(TitanPlatform) -p:TitanEngineAssemblyPath=&quot;$(TargetPath)&quot; -p:SkipTitanCodeGen=true -p:SkipTitanDataCopyerGen=true -p:TitanRoot=&quot;$(_TitanDataCopyerRoot).&quot;"
           WorkingDirectory="$(_TitanDataCopyerRoot)" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8" />
+  </Target>
+
+  <Target Name="TitanGenerateDataCopyer"
+          AfterTargets="Build"
+          DependsOnTargets="TitanRunDataCopyerStage"
+          Condition="'$(SkipTitanCodeGen)' != 'true' AND '$(SkipTitanDataCopyerGen)' != 'true' AND '$(TitanEnginePlatform)' != ''" />
+
+  <!-- VS 内 Engine.Window.csproj 以 SkipTitanCodeGen=true 跳过完整源码生成；DataCopyer 生成物仍需
+       随引擎构建自愈（空文件/引擎或插件变化），这里只刷新源码与增量状态，DataCopyer.All 交给解决方案构建。 -->
+  <Target Name="TitanGenerateDataCopyerOnVS"
+          AfterTargets="Build"
+          DependsOnTargets="TitanEnsureDataCopyerCurrent"
+          Condition="'$(SkipTitanCodeGen)' == 'true' AND '$(SkipTitanDataCopyerGen)' != 'true' AND
+                     '$(TitanEnginePlatform)' != '' AND '$(BuildingInsideVisualStudio)' == 'true' AND
+                     '$(DesignTimeBuild)' != 'true' AND '$(SkipCompilerExecution)' != 'true'" />
+
+  <!-- 轻量增量检查：CheckOnly 只读生成物/引用清单/state，不加载引擎与 native；过期时仅刷新源码与 state。 -->
+  <Target Name="TitanEnsureDataCopyerCurrent"
+          DependsOnTargets="_TitanValidateDataCopyerStage;_TitanBuildReflectionHost">
+    <Exec Command="dotnet &quot;$(_TitanReflectionHost)&quot; TitanRoot=&quot;$(_TitanDataCopyerRoot).&quot; Platform=$(TitanPlatform) Configuration=$(Configuration) EngineAssembly=&quot;$(TargetPath)&quot; NativeDirectory=&quot;$(TitanReflectionNativeDirectory)&quot; PluginDirectory=&quot;$(TitanReflectionPluginDirectory)&quot; CheckOnly=true"
+          WorkingDirectory="$(_TitanDataCopyerRoot)" IgnoreExitCode="true" LogStandardErrorAsError="false"
+          StdOutEncoding="UTF-8" StdErrEncoding="UTF-8">
+      <Output TaskParameter="ExitCode" PropertyName="_TitanDataCopyerCheckExitCode" />
+    </Exec>
+    <Message Condition="'$(_TitanDataCopyerCheckExitCode)' == '0'" Importance="low" Text="[TitanDataCopyer] 生成物与输入一致，跳过。" />
+    <Exec Condition="'$(_TitanDataCopyerCheckExitCode)' != '0'"
+          Command="dotnet &quot;$(_TitanReflectionHost)&quot; TitanRoot=&quot;$(_TitanDataCopyerRoot).&quot; Platform=$(TitanPlatform) Configuration=$(Configuration) EngineAssembly=&quot;$(TargetPath)&quot; NativeDirectory=&quot;$(TitanReflectionNativeDirectory)&quot; PluginDirectory=&quot;$(TitanReflectionPluginDirectory)&quot; SourcesOnly=true"
+          WorkingDirectory="$(_TitanDataCopyerRoot)" LogStandardErrorAsError="true" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8" />
+  </Target>
+
+  <Target Name="TitanRunDataCopyerStage"
+          DependsOnTargets="_TitanValidateDataCopyerStage;_TitanBuildReflectionHost">
+    <Message Importance="high" Text="[TitanDataCopyer] Platform=$(TitanPlatform) Configuration=$(Configuration) Engine=$(TargetPath)" />
     <Exec Command="dotnet &quot;$(_TitanReflectionHost)&quot; TitanRoot=&quot;$(_TitanDataCopyerRoot).&quot; Platform=$(TitanPlatform) Configuration=$(Configuration) EngineAssembly=&quot;$(TargetPath)&quot; NativeDirectory=&quot;$(TitanReflectionNativeDirectory)&quot; PluginDirectory=&quot;$(TitanReflectionPluginDirectory)&quot; $(_TitanDataCopyerMode)"
           WorkingDirectory="$(_TitanDataCopyerRoot)" LogStandardErrorAsError="true" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8" />
   </Target>

@@ -12,6 +12,47 @@ namespace CSharpReflectionTools
     // 执行段：只做 RTTI 注册与元数据生成，不调用 PreInitEngine，也不创建图形设备。
     static class DataCopyerGenerator
     {
+        const string HeaderPrefix = "//Gen by engine DataCopyerHash=";
+
+        // 轻量增量检查：只比对文件内容与 state，不加载引擎与插件程序集。
+        public static int Check(ReflectionHostOptions options, IReadOnlyList<PluginAssembly> plugins)
+        {
+            var reason = StaleReason(options, plugins);
+            if (reason == null)
+            {
+                Console.WriteLine("DataCopyer: up to date");
+                return 0;
+            }
+            Console.WriteLine("DataCopyer: stale - " + reason);
+            return 1;
+        }
+
+        static string? StaleReason(ReflectionHostOptions options, IReadOnlyList<PluginAssembly> plugins)
+        {
+            var generated = options.GeneratedFile;
+            if (!File.Exists(generated)) return "缺少 " + generated;
+            if (new FileInfo(generated).Length == 0) return "生成文件为空 " + generated;
+            string firstLine;
+            using (var reader = new StreamReader(generated))
+                firstLine = reader.ReadLine() ?? "";
+            if (!firstLine.StartsWith(HeaderPrefix, StringComparison.Ordinal)) return "生成文件头部无效 " + generated;
+
+            var expectedReferences = string.Concat(plugins.Select(p => p.Path + "\n"));
+            if (!File.Exists(options.ReferencesFile) || File.ReadAllText(options.ReferencesFile) != expectedReferences)
+                return "插件引用清单缺失或过期 " + options.ReferencesFile;
+
+            var previous = DataCopyerState.Load(options.StateFile);
+            if (previous == null) return "缺少增量状态 " + options.StateFile;
+
+            var current = DataCopyerState.Create(options, plugins);
+            if (!previous.SameInputs(current)) return "引擎、插件或构建输入已变化";
+            if (previous.Hash == "" || previous.Hash != firstLine.Substring(HeaderPrefix.Length).Trim())
+                return "生成文件哈希与状态不一致";
+            if (previous.GeneratedSha256 != DataCopyerState.Sha256(generated))
+                return "生成文件内容与状态不一致";
+            return null;
+        }
+
         public static int Run(ReflectionHostOptions options, Assembly engine, IReadOnlyList<(PluginAssembly Plugin, Assembly Assembly)> plugins)
         {
             var actual = typeof(EngineNS.TtEngine).Assembly;
@@ -31,20 +72,30 @@ namespace CSharpReflectionTools
 
             var hash = EngineNS.Bricks.DataCopyer.TtDataCopyer.CalcVersionHash();
             var code = EngineNS.Bricks.DataCopyer.TtDataCopyer.GenCode(hash);
+            if (string.IsNullOrEmpty(code))
+                throw new InvalidOperationException("DataCopyer 生成结果为空，拒绝覆盖 " + options.GeneratedFile);
             var generatedChanged = WriteTextIfChanged(options.GeneratedFile, code);
             var references = string.Concat(plugins.Select(p => p.Plugin.Path + "\n"));
             var referencesChanged = WriteTextIfChanged(options.ReferencesFile, references);
             Console.WriteLine($"DataCopyer: VersionHash={hash}");
             Console.WriteLine(generatedChanged ? $"DataCopyer: Wrote {options.GeneratedFile}" : $"DataCopyer: {options.GeneratedFile} unchanged");
 
-            // The caller is already building DataCopyer.All. Do not recursively
-            // launch another build or record a successful assembly before it exists.
-            if (options.SourcesOnly)
-                return 0;
-
             var current = DataCopyerState.Create(options, plugins.Select(p => p.Plugin).ToList());
             current.Hash = hash.ToString();
             current.GeneratedSha256 = DataCopyerState.Sha256(options.GeneratedFile);
+
+            // The caller is already building DataCopyer.All. Do not recursively
+            // launch another build or record a successful assembly before it exists.
+            if (options.SourcesOnly)
+            {
+                // 记录源码与输入身份供 CheckOnly 判定增量；产物 Mvid 留空，
+                // 完整阶段仍会因 Output 不匹配而重建 DataCopyer.All。
+                current.Output = new AssemblyIdentity { Path = options.DataCopyerAssembly };
+                current.Save(options.StateFile);
+                Console.WriteLine("DataCopyer: Sources updated");
+                return 0;
+            }
+
             var previous = DataCopyerState.Load(options.StateFile);
             var output = AssemblyIdentity.Read(options.DataCopyerAssembly);
             var upToDate = !options.Force && !generatedChanged && !referencesChanged && options.IsDataCopyerDescriptorCurrent()
@@ -146,7 +197,17 @@ namespace CSharpReflectionTools
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             if (File.Exists(file) && File.ReadAllText(file) == text)
                 return false;
-            File.WriteAllText(file, text, new UTF8Encoding(false));
+            // 先写临时文件再原子替换，避免写入中途异常时把现有生成物截断为空。
+            var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, text, new UTF8Encoding(false));
+                File.Move(temp, file, true);
+            }
+            finally
+            {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
             return true;
         }
 

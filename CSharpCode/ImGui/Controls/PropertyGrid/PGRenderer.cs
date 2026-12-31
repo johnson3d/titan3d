@@ -236,41 +236,90 @@ namespace EngineNS.EGui.Controls.PropertyGrid
             ImGuiAPI.PopStyleColor(1);
         }
 
-        private unsafe void OnDrawHeadBar(ref ImDrawList drawList)
+        private unsafe void OnDrawHeadBar(ref ImDrawList drawList, bool bShowReadOnly)
         {
-            var winWidth = ImGuiAPI.GetWindowWidth();
+            var winWidth = ImGuiAPI.GetContentRegionAvail().X;
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            const float padX = 6.0f;
+            const float iconBtnW = 26.0f;
+            const float gap = 4.0f;
+            float rightButtonsWidth = 0.0f;
+            if (bShowReadOnly)
+                rightButtonsWidth += iconBtnW + gap;
+            if (mOpenInPropertyMatrix != null)
+                rightButtonsWidth += iconBtnW + gap;
+            if (mConfig != null)
+                rightButtonsWidth += iconBtnW + gap;
+
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 3.0f);
             ImGuiAPI.BeginGroup();
             if (mSearchBar != null)
             {
-                var indentValue = 8.0f;
-                mSearchBar.Width = winWidth - indentValue * 2 - mOpenInPropertyMatrix.Size.X - mOpenInPropertyMatrix.Size.Y - 8 * 2;
-                ImGuiAPI.Indent(indentValue);
+                mSearchBar.Width = MathF.Max(70.0f, winWidth - padX * 2.0f - rightButtonsWidth - 2.0f);
+                ImGuiAPI.Indent(padX);
                 mSearchBar.OnDraw(in drawList, in Support.TtAnyPointer.Default);
-                ImGuiAPI.Unindent(indentValue);
+                ImGuiAPI.Unindent(padX);
+            }
+            var searchRectMin = ImGuiAPI.GetItemRectMin();
+            var searchRectMax = ImGuiAPI.GetItemRectMax();
+            var btnH = MathF.Max(22.0f, searchRectMax.Y - searchRectMin.Y);
+            float nextX = searchRectMax.X + gap;
+
+            if (bShowReadOnly)
+            {
+                if (DrawHeadIconButton(in drawList, "##PGReadOnlyToggle", nextX, searchRectMin.Y, iconBtnW, btnH,
+                    IsReadOnly ? EGui.UIProxy.EditorIcons.Lock : EGui.UIProxy.EditorIcons.Unlock,
+                    IsReadOnly,
+                    IsReadOnly ? TtLocalization.Tr("Read-Only (click to unlock)") : TtLocalization.Tr("Editable (click to lock read-only)")))
+                {
+                    IsReadOnly = !IsReadOnly;
+                }
+                nextX += iconBtnW + gap;
             }
             if (mOpenInPropertyMatrix != null)
             {
-                ImGuiAPI.SameLine(0, -1);
-                var size = ImGuiAPI.GetItemRectSize();
-                var curPos = ImGuiAPI.GetCursorScreenPos();
-                Vector2 offset = Vector2.Zero;
-                curPos += new Vector2(0, (size.Y - mOpenInPropertyMatrix.Size.Y) * 0.5f);
-                ImGuiAPI.SetCursorScreenPos(in curPos);
-                ImGuiAPI.Dummy(in Vector2.Zero);
-                mOpenInPropertyMatrix.OnDraw(in drawList, in Support.TtAnyPointer.Default);
+                if (DrawHeadIconButton(in drawList, "##PGPropMatrix", nextX, searchRectMin.Y, iconBtnW, btnH,
+                    EGui.UIProxy.EditorIcons.Grid, false, TtLocalization.Tr("Property Matrix")))
+                {
+                    mOpenInPropertyMatrix.Action?.Invoke();
+                }
+                nextX += iconBtnW + gap;
             }
             if (mConfig != null)
             {
-                ImGuiAPI.SameLine(0, -1);
-                var size = ImGuiAPI.GetItemRectSize();
-                var curPos = ImGuiAPI.GetCursorScreenPos();
-                Vector2 offset = Vector2.Zero;
-                curPos += new Vector2(0, (size.Y - mOpenInPropertyMatrix.Size.Y) * 0.5f);
-                ImGuiAPI.SetCursorScreenPos(in curPos);
-                ImGuiAPI.Dummy(in Vector2.Zero);
-                mConfig.OnDraw(in drawList, in Support.TtAnyPointer.Default);
+                if (DrawHeadIconButton(in drawList, "##PGConfig", nextX, searchRectMin.Y, iconBtnW, btnH,
+                    EGui.UIProxy.EditorIcons.Gear, false, TtLocalization.Tr("Property Settings")))
+                {
+                    mConfig.Action?.Invoke();
+                }
             }
+            var endRowPos = new Vector2(searchRectMin.X, searchRectMax.Y + 3.0f);
+            ImGuiAPI.SetCursorScreenPos(in endRowPos);
+            ImGuiAPI.Dummy(in Vector2.Zero);
             ImGuiAPI.EndGroup();
+        }
+        static unsafe bool DrawHeadIconButton(in ImDrawList drawList, string id, float x, float y, float w, float h, string glyph, bool active, string tooltip)
+        {
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var pos = new Vector2(x, y);
+            var size = new Vector2(w, h);
+            ImGuiAPI.SetCursorScreenPos(in pos);
+            bool clicked = ImGuiAPI.InvisibleButton(id, in size, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
+            var min = ImGuiAPI.GetItemRectMin();
+            var max = ImGuiAPI.GetItemRectMax();
+            var hover = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            var bg = active
+                ? (hover ? cfg.ToggleActiveHoveredBg : cfg.ToggleActiveBg)
+                : (hover ? cfg.ToolbarButtonHoveredBg : cfg.ToolbarButtonBg);
+            var border = active ? cfg.ToggleActiveBorder : (hover ? cfg.BorderActiveColor : cfg.BorderColor);
+            drawList.AddRectFilled(in min, in max, bg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in min, in max, border, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+            var gSize = ImGuiAPI.CalcTextSize(glyph, false, -1);
+            var gPos = min + (size - gSize) * 0.5f;
+            drawList.AddText(in gPos, active ? 0xFFFFFFFFu : (hover ? cfg.TextHoveredColor : cfg.TextSecondaryColor), glyph, null);
+            if (hover && !string.IsNullOrEmpty(tooltip))
+                ImGuiAPI.SetTooltip(tooltip);
+            return clicked;
         }
         private void OnDrawContent(bool bShowReadOnly, in Vector2 drawPos, in Vector2 drawSize, bool bKeepColums = false, ImGuiChildFlags_ child_flags = ImGuiChildFlags_.ImGuiChildFlags_None)
         {
@@ -282,21 +331,10 @@ namespace EngineNS.EGui.Controls.PropertyGrid
             {
                 DockId = ImGuiAPI.GetWindowDockID();
             }
-            if (bShowReadOnly)
-            {
-                //var base_flags = (int)(ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_OpenOnArrow | 
-                //    ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_OpenOnDoubleClick | 
-                //    ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_SpanAvailWidth);
-                //ImGuiAPI.CheckboxFlags("IsReadOnly", ref base_flags, (int)ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_Framed);
-                //ImGuiAPI.CheckboxFlags("IsReadOnly1", ref base_flags, (int)ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_FramePadding);
-                //ImGuiAPI.Checkbox("IsReadOnly", ref IsReadOnly);
-                EGui.UIProxy.CheckBox.DrawCheckBox("IsReadOnly", ref IsReadOnly, false);
-            }
-
             if (bKeepColums == false)
             {
                 //ImGuiAPI.Text($"{Target?.ToString()}");
-                OnDrawHeadBar(ref drawList);
+                OnDrawHeadBar(ref drawList, bShowReadOnly);
                 ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FramePadding, in EGui.UIProxy.StyleConfig.Instance.PGNormalFramePadding);
                 ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameBorderSize, EGui.UIProxy.StyleConfig.Instance.PGNormalFrameBorderSize);
                 ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameRounding, EGui.UIProxy.StyleConfig.Instance.PGNormalFrameRounding);
@@ -510,14 +548,15 @@ namespace EngineNS.EGui.Controls.PropertyGrid
                 bool showCollection = true;
                 if (useCategory)
                 {
+                    var cfg = EGui.UIProxy.StyleConfig.Instance;
                     string categoryName = proDicValue.Key ?? "Other";
-                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Header, EGui.UIProxy.StyleConfig.Instance.PGCategoryBG);
-                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderActive, EGui.UIProxy.StyleConfig.Instance.PGCategoryBG);
-                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderHovered, EGui.UIProxy.StyleConfig.Instance.PGCategoryBG);
-                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Border, EGui.UIProxy.StyleConfig.Instance.PGItemBorderNormalColor);
+                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Header, cfg.PGCategoryBG);
+                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderActive, cfg.FrameBackgroundHovered);
+                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderHovered, cfg.FrameBackgroundHovered);
+                    ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Border, cfg.PGItemBorderNormalColor);
                     //ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Header, EGui.UIProxy.StyleConfig.Instance.PGHeadColor);
                     ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameRounding, 0);
-                    ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FramePadding, in EGui.UIProxy.StyleConfig.Instance.PGCategoryPadding);
+                    ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FramePadding, in cfg.PGCategoryPadding);
                     TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)Slate.TtBaseRenderer.enFont.Font_15px);
 
                     if(isSubPropertyGrid)
@@ -550,6 +589,17 @@ namespace EngineNS.EGui.Controls.PropertyGrid
                         EndRowPadding = EGui.UIProxy.StyleConfig.Instance.PGCellPadding.Y;
                     }
                     showCollection = ImGuiAPI.CollapsingHeader_SpanAllColumns(categoryName, ImGuiTreeNodeFlags_.ImGuiTreeNodeFlags_DefaultOpen);
+                    var hdrMin = ImGuiAPI.GetItemRectMin();
+                    var hdrMax = ImGuiAPI.GetItemRectMax();
+                    var hdrLineA = new Vector2(hdrMin.X, hdrMax.Y - 1.0f);
+                    var hdrLineB = new Vector2(hdrMax.X, hdrMax.Y - 1.0f);
+                    drawList.AddLine(in hdrLineA, in hdrLineB, cfg.BorderColor, 1.0f);
+                    if (showCollection)
+                    {
+                        var barMin = new Vector2(hdrMin.X, hdrMin.Y + 3.0f);
+                        var barMax = new Vector2(hdrMin.X + 2.0f, hdrMax.Y - 3.0f);
+                        drawList.AddRectFilled(in barMin, in barMax, cfg.AccentColor, 1.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+                    }
 
                     ImGuiAPI.PopStyleColor(4);
                     ImGuiAPI.PopStyleVar(2);

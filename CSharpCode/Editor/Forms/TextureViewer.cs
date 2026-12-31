@@ -383,9 +383,11 @@ namespace EngineNS.Editor.Forms
         }
         protected void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
             // .ntc 的 TextureSRV 是解码出的预览, 回写只会把 srv 写进 ntc 文件
-            if (mIsNtcAsset == false && EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (mIsNtcAsset == false && EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##TexViewSave"))
             {
                 this.TextureSRV.SaveAssetTo(AssetName);
                 mEditorHistory?.SetSavePoint();
@@ -394,6 +396,7 @@ namespace EngineNS.Editor.Forms
             // mEditorHistory为null时按钮/快捷键均为空操作
             Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
             Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             ImGuiAPI.SameLine(0, -1);
             if (mIsNtcAsset == false && EGui.UIProxy.CustomButton.ToolButton("SaveOriginFile", in btSize))
             {
@@ -445,32 +448,43 @@ namespace EngineNS.Editor.Forms
             {
                 ConvertToRawSourceFormat();
             }
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("R", ref mShowR, in btSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("R", in btSize, ref mShowR, "##TexShowR"))
             {
                 CmdParameters.ColorMask.X = mShowR ? 1 : 0;
             }
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("G", ref mShowG, in btSize, 0))
+            ImGuiAPI.SameLine(0, 4);
+            if (EGui.UIProxy.CustomButton.ToggleButton("G", in btSize, ref mShowG, "##TexShowG"))
             {
                 CmdParameters.ColorMask.Y = mShowG ? 1 : 0;
             }
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("B", ref mShowB, in btSize, 0))
+            ImGuiAPI.SameLine(0, 4);
+            if (EGui.UIProxy.CustomButton.ToggleButton("B", in btSize, ref mShowB, "##TexShowB"))
             {
                 CmdParameters.ColorMask.Z = mShowB ? 1 : 0;
             }
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("A", ref mShowA, in btSize, 0))
+            ImGuiAPI.SameLine(0, 4);
+            if (EGui.UIProxy.CustomButton.ToggleButton("A", in btSize, ref mShowA, "##TexShowA"))
             {
                 CmdParameters.ColorMask.W = mShowA ? 1 : 0;
             }
             if (CmdParameters != null)
             {
-                ImGuiAPI.SameLine(0, -1);
-                ImGuiAPI.Text(TtLocalization.Tr("ShowMipLevel"));
-                ImGuiAPI.SameLine(0, -1);
-                if (EGui.UIProxy.ComboBox.BeginCombo("##SelectMip", $"{CmdParameters.MipLevel}", 100))
+                EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+                ImGuiAPI.SameLine(0, 6);
+                var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+                var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+                var frameH = ImGuiAPI.GetFrameHeight();
+                var centeredY = barTop + MathF.Max(0.0f, (barH - frameH) * 0.5f);
+                var mipLblPos = new Vector2(ImGuiAPI.GetCursorScreenPos().X, centeredY);
+                ImGuiAPI.SetCursorScreenPos(in mipLblPos);
+                ImGuiAPI.AlignTextToFramePadding();
+                ImGuiAPI.Text(TtLocalization.Tr("Mip:"));
+                ImGuiAPI.SameLine(0, 4);
+                var mipComboPos = new Vector2(ImGuiAPI.GetCursorScreenPos().X, centeredY);
+                ImGuiAPI.SetCursorScreenPos(in mipComboPos);
+                if (EGui.UIProxy.ComboBox.BeginCombo("##SelectMip", $"{CmdParameters.MipLevel}", 80))
                 {
                     var desc = TextureSRV.GetTexture().Desc;
                     bool bSelected = true;
@@ -486,10 +500,10 @@ namespace EngineNS.Editor.Forms
             }
             if (CmdParameters.TextureDepth != 0)
             {
-                ImGuiAPI.SameLine(0, -1);
-                ImGuiAPI.Text(TtLocalization.Tr("ShowSlice3D"));
-                ImGuiAPI.SameLine(0, -1);
-                if (EGui.UIProxy.ComboBox.BeginCombo("##SelectSlice", $"{CmdParameters.Slice}", 100))
+                ImGuiAPI.SameLine(0, 8);
+                ImGuiAPI.Text(TtLocalization.Tr("Slice:"));
+                ImGuiAPI.SameLine(0, 4);
+                if (EGui.UIProxy.ComboBox.BeginCombo("##SelectSlice", $"{CmdParameters.Slice}", 80))
                 {
                     var desc = TextureSRV.GetTexture().Desc;
                     bool bSelected = true;
@@ -503,6 +517,7 @@ namespace EngineNS.Editor.Forms
                     EGui.UIProxy.ComboBox.EndCombo();
                 }
             }
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
         bool mShowR = true;
         bool mShowG = true;

@@ -2929,6 +2929,20 @@ namespace EngineNS.GamePlay
         EGui.UIProxy.ImageToggleButtonProxy mEdgeButton;
         EGui.UIProxy.ImageToggleButtonProxy mAxisLocalButton;
         EGui.UIProxy.ImageToggleButtonProxy mAxisWorldButton;
+        Vector2 mLastHudContentSize = Vector2.Zero;
+
+        static void DrawHudDivider(in ImDrawList drawList, float height, float dpiScale)
+        {
+            ImGuiAPI.SameLine(0, 6.0f * dpiScale);
+            var pos = ImGuiAPI.GetCursorScreenPos();
+            var inset = 4.0f * dpiScale;
+            var p0 = new Vector2(pos.X + 1.0f, pos.Y + inset);
+            var p1 = new Vector2(pos.X + 1.0f, pos.Y + MathF.Max(inset + 4.0f, height - inset));
+            drawList.AddLine(in p0, in p1, EGui.UIProxy.StyleConfig.Instance.BorderActiveColor, 1.0f);
+            var dsz = new Vector2(3.0f * dpiScale, height);
+            ImGuiAPI.Dummy(in dsz);
+            ImGuiAPI.SameLine(0, 6.0f * dpiScale);
+        }
 
         public unsafe bool OnDrawUI(Graphics.Pipeline.TtViewportSlate slate, in Vector2 startDrawPos)
         {
@@ -2938,17 +2952,38 @@ namespace EngineNS.GamePlay
             io.WantCaptureMouse = true;
 
             bool retValue = false;
-            ImGuiAPI.SetCursorScreenPos(startDrawPos);
-            ImGuiAPI.Dummy(in Vector2.Zero);
-
             slate.IsHoverGuiItem = false;
 
             var imViewPort = ImGuiAPI.GetWindowViewport();
             var dpiScale = imViewPort->DpiScale;
-            Vector2 btnSize = new Vector2(24, 24) * dpiScale;
+            if (dpiScale <= 0.0f)
+                dpiScale = 1.0f;
+
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var hudPad = new Vector2(8.0f, 5.0f) * dpiScale;
+            var hudOrigin = startDrawPos + new Vector2(8.0f, 8.0f) * dpiScale;
+            var contentStart = hudOrigin + hudPad;
+            var hudMax = hudOrigin;
+            if (mLastHudContentSize.X > 1.0f && mLastHudContentSize.Y > 1.0f)
+            {
+                hudMax = hudOrigin + mLastHudContentSize + hudPad * 2.0f;
+                drawList.AddRectFilled(in hudOrigin, in hudMax, cfg.ViewportHudBg, 6.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+                drawList.AddRect(in hudOrigin, in hudMax, cfg.ViewportHudBorder, 6.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+                slate.RegisterOverlappedArea("AxisHudBackdrop", new RectangleF(in hudOrigin, in hudMax));
+                slate.IsHoverGuiItem |= ImGuiAPI.IsMouseHoveringRect(in hudOrigin, in hudMax, true);
+            }
+
+            ImGuiAPI.SetCursorScreenPos(in contentStart);
+            ImGuiAPI.BeginGroup();
+
+            float rowH = MathF.Max(24.0f * dpiScale, ImGuiAPI.GetFrameHeight());
+            Vector2 toggleBtnSize = new Vector2(28.0f * dpiScale, rowH);
+            Vector2 shortToggleSize = new Vector2(24.0f * dpiScale, rowH);
             float smallElp = 2 * dpiScale;
             float normalElp = 4 * dpiScale;
-            float maxElp = 10 * dpiScale;
+            float iconOffsetY = MathF.Max(0.0f, (rowH - 24.0f * dpiScale) * 0.5f);
+            var firstItemCursor = new Vector2(contentStart.X, contentStart.Y + iconOffsetY);
+            ImGuiAPI.SetCursorScreenPos(in firstItemCursor);
 
             // 选中"位置无意义"的节点 (自声明 IsAxisAtViewportCenter, 典型是平行光) 时,
             // 平移/缩放/边缘改了不会改变任何渲染结果, 这三个按钮灰化, 操作类型也会被压回 Rot
@@ -3029,7 +3064,9 @@ namespace EngineNS.GamePlay
             slate.IsHoverGuiItem |= hoverEdge;
             DrawRotOnlyTip(hoverEdge);
 
-            ImGuiAPI.SameLine(0, maxElp);
+            DrawHudDivider(in drawList, rowH, dpiScale);
+            var spaceCursor = new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y + iconOffsetY);
+            ImGuiAPI.SetCursorScreenPos(in spaceCursor);
             mAxisLocalButton.IsChecked = mAxisSpace == enAxisSpace.Local;
             if(mAxisLocalButton.OnDraw(in drawList, in Support.TtAnyPointer.Default))
             {
@@ -3062,11 +3099,13 @@ namespace EngineNS.GamePlay
                     }
                     break;
             }
-            ImGuiAPI.SameLine(0, maxElp);
+            DrawHudDivider(in drawList, rowH, dpiScale);
+            var centerCursor = new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y);
+            ImGuiAPI.SetCursorScreenPos(in centerCursor);
             // 按钮显示的是生效值; 平行光这类节点自身要求中心模式时, 在这里取消勾选只能清掉用户期望位,
             // 节点要求的那一份要等选中普通节点(或取消选中)才会退掉
             var centerAxisMode = mCenterAxisMode;
-            if (ImGuiAPI.ToggleButton("C", ref centerAxisMode, in btnSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("C", in shortToggleSize, ref centerAxisMode, "##AxisCenterBtn"))
             {
                 CenterAxisMode = centerAxisMode;
                 retValue = true;
@@ -3079,54 +3118,94 @@ namespace EngineNS.GamePlay
             if (hoverCenterAxis)
                 EGui.Controls.CtrlUtility.DrawHelper(TtLocalization.Tr("Center Axis: show the gizmo at the viewport center instead of at the node origin.\nNodes which only need rotating (e.g. Sun) ask for it by themselves."));
 
-            ImGuiAPI.SameLine(0, maxElp);
+            DrawHudDivider(in drawList, rowH, dpiScale);
+            var snapStartCursor = new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y);
+            ImGuiAPI.SetCursorScreenPos(in snapStartCursor);
             var snapGrid = HasSnapType(enSnapType.MoveGrid);
-            if (ImGuiAPI.ToggleButton("SM", ref snapGrid, in btnSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("SM", in toggleBtnSize, ref snapGrid, "##AxisSnapMoveBtn"))
             {
-                SetSnapType(enSnapType.MoveGrid);
+                if (snapGrid)
+                    SetSnapType(enSnapType.MoveGrid);
+                else
+                    UnsetSnapType(enSnapType.MoveGrid);
                 retValue = true;
             }
             rectMin = ImGuiAPI.GetItemRectMin();
             rectMax = ImGuiAPI.GetItemRectMax();
             slate.RegisterOverlappedArea("SnapTypeMoveGridButton", new RectangleF(in rectMin, in rectMax));
-            slate.IsHoverGuiItem |= ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            var hoverSnapMove = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            slate.IsHoverGuiItem |= hoverSnapMove;
+            if (hoverSnapMove)
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Toggle Move Grid Snap"));
 
             var minValue = float.MinValue;
             var maxValue = float.MaxValue;
             ImGuiAPI.SameLine(0, smallElp);
-            ImGuiAPI.SetNextItemWidth(50.0f * dpiScale);
+            ImGuiAPI.SetCursorScreenPos(new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y));
+            ImGuiAPI.SetNextItemWidth(62.0f * dpiScale);
             fixed(float* snapGridPtr = &mSnapGridSize)
                 ImGuiAPI.DragScalar2("##SnapGrid", ImGuiDataType_.ImGuiDataType_Float, snapGridPtr, 0.1f, &minValue, &maxValue, "%0.3f", ImGuiSliderFlags_.ImGuiSliderFlags_None);
 
-            ImGuiAPI.SameLine(0, normalElp);
+            ImGuiAPI.SameLine(0, normalElp + 2.0f * dpiScale);
+            ImGuiAPI.SetCursorScreenPos(new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y));
             var snapRot = HasSnapType(enSnapType.RotAngle);
-            if (ImGuiAPI.ToggleButton("SR", ref snapRot, in btnSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("SR", in toggleBtnSize, ref snapRot, "##AxisSnapRotBtn"))
             {
-                SetSnapType(enSnapType.RotAngle);
+                if (snapRot)
+                    SetSnapType(enSnapType.RotAngle);
+                else
+                    UnsetSnapType(enSnapType.RotAngle);
                 retValue = true;
             }
             rectMin = ImGuiAPI.GetItemRectMin();
             rectMax = ImGuiAPI.GetItemRectMax();
             slate.RegisterOverlappedArea("SnapTypeRotAngleButton", new RectangleF(in rectMin, in rectMax));
+            var hoverSnapRot = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            slate.IsHoverGuiItem |= hoverSnapRot;
+            if (hoverSnapRot)
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Toggle Rotation Angle Snap"));
             ImGuiAPI.SameLine(0, smallElp);
-            ImGuiAPI.SetNextItemWidth(50.0f * dpiScale);
+            ImGuiAPI.SetCursorScreenPos(new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y));
+            ImGuiAPI.SetNextItemWidth(62.0f * dpiScale);
             fixed (float* snapRotPtr = &mSnapRotAngle)
                 ImGuiAPI.DragScalar2("##SnapRot", ImGuiDataType_.ImGuiDataType_Float, snapRotPtr, 0.1f, &minValue, &maxValue, "%0.3f", ImGuiSliderFlags_.ImGuiSliderFlags_None);
 
-            ImGuiAPI.SameLine(0, normalElp);
+            ImGuiAPI.SameLine(0, normalElp + 2.0f * dpiScale);
+            ImGuiAPI.SetCursorScreenPos(new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y));
             var snapScale = HasSnapType(enSnapType.ScaleValue);
-            if(ImGuiAPI.ToggleButton("SS", ref snapScale, in btnSize, 0))
+            if(EGui.UIProxy.CustomButton.ToggleButton("SS", in toggleBtnSize, ref snapScale, "##AxisSnapScaleBtn"))
             {
-                SetSnapType(enSnapType.ScaleValue);
+                if (snapScale)
+                    SetSnapType(enSnapType.ScaleValue);
+                else
+                    UnsetSnapType(enSnapType.ScaleValue);
                 retValue = true;
             }
             rectMin = ImGuiAPI.GetItemRectMin();
             rectMax = ImGuiAPI.GetItemRectMax();
             slate.RegisterOverlappedArea("SnapTypeScaleValueButton", new RectangleF(in rectMin, in rectMax));
+            var hoverSnapScale = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            slate.IsHoverGuiItem |= hoverSnapScale;
+            if (hoverSnapScale)
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Toggle Scale Step Snap"));
             ImGuiAPI.SameLine(0, smallElp);
-            ImGuiAPI.SetNextItemWidth(100.0f * dpiScale);
+            ImGuiAPI.SetCursorScreenPos(new Vector2(ImGuiAPI.GetCursorScreenPos().X, contentStart.Y));
+            ImGuiAPI.SetNextItemWidth(62.0f * dpiScale);
             fixed (float* snapScalePtr = &mSnapScaleDelta)
                 ImGuiAPI.DragScalar2("##SnapScale", ImGuiDataType_.ImGuiDataType_Float, snapScalePtr, 0.1f, &minValue, &maxValue, "%0.3f", ImGuiSliderFlags_.ImGuiSliderFlags_None);
+            var lastItemMax = ImGuiAPI.GetItemRectMax();
+
+            ImGuiAPI.EndGroup();
+            var groupMin = ImGuiAPI.GetItemRectMin();
+            var groupMax = ImGuiAPI.GetItemRectMax();
+            float measuredW = MathF.Max(groupMax.X, lastItemMax.X) - contentStart.X;
+            float measuredH = MathF.Max(rowH, MathF.Max(groupMax.Y, lastItemMax.Y) - contentStart.Y);
+            if (measuredW > 1.0f && measuredH > 1.0f)
+            {
+                mLastHudContentSize = new Vector2(measuredW, measuredH);
+            }
+            var afterHudPos = new Vector2(startDrawPos.X, hudOrigin.Y + mLastHudContentSize.Y + hudPad.Y * 2.0f);
+            ImGuiAPI.SetCursorScreenPos(in afterHudPos);
 
             io.WantCaptureMouse = oldCaptureValue;
 

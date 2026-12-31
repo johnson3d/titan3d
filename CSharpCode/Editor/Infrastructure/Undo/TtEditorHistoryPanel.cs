@@ -29,14 +29,25 @@ namespace EngineNS.Editor.Infrastructure
                 ImGuiAPI.Text(TtLocalization.Tr("History is disabled"));
                 return;
             }
-            ImGuiAPI.Text(TtLocalization.Format("Steps: {0}/{1}{2}", history.CurrentStep, history.Commands.Count, (history.IsDirtyFromHistory ? " *" : "")));
-            ImGuiAPI.SameLine(0, -1);
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Clear", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Trash, TtLocalization.Tr("Clear"), in btSize, history.Commands.Count == 0, "##HistoryClear"))
             {
                 history.Clear();
             }
-            ImGuiAPI.Separator();
+            ImGuiAPI.SameLine(0, 10);
+            var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+            var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+            var stepText = TtLocalization.Format("Steps: {0}/{1}{2}", history.CurrentStep, history.Commands.Count, (history.IsDirtyFromHistory ? " *" : ""));
+            var stepSize = ImGuiAPI.CalcTextSize(stepText, false, -1);
+            var stepPos = new Vector2(ImGuiAPI.GetCursorScreenPos().X, barTop + (barH - stepSize.Y) * 0.5f);
+            drawList.AddText(in stepPos, cfg.TextSecondaryColor, stepText, null);
+            EGui.UIProxy.Toolbar.EndToolbar();
+
+            ImGuiAPI.Indent(6.0f);
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 4.0f);
 
             // 起始状态条目
             if (ImGuiAPI.Selectable(TtLocalization.Tr("<Initial State>"), history.CurrentStep == 0, ImGuiSelectableFlags_.ImGuiSelectableFlags_None, in Vector2.Zero))
@@ -59,6 +70,7 @@ namespace EngineNS.Editor.Infrastructure
                 if (undone)
                     ImGuiAPI.PopStyleColor(1);
             }
+            ImGuiAPI.Unindent(6.0f);
         }
     }
 }

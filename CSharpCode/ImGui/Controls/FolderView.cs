@@ -364,7 +364,7 @@ namespace EngineNS.EGui.Controls
                 ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Header, UIProxy.StyleConfig.Instance.TVHeader);
                 ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderActive, UIProxy.StyleConfig.Instance.TVHeaderActive);
                 ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderHovered, UIProxy.StyleConfig.Instance.TVHeaderHovered);
-                TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_18px);
+                TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_15px);
                 var visibleRootTypes = GetVisibleRootTypes();
                 for (int rootIdx = 0; rootIdx < visibleRootTypes.Count; rootIdx++)
                 {
@@ -574,16 +574,16 @@ namespace EngineNS.EGui.Controls
 
             if (treeNodeResult)
             {
-                var shadowImg = TtEngine.Instance.UIProxyManager[FolderOpenImgName] as EGui.UIProxy.ImageProxy;
-                if (shadowImg != null)
-                    shadowImg.OnDraw(cmdList, start, start + new Vector2(imgSize, imgSize), UIProxy.StyleConfig.Instance.LinkStringColor);
+                var folderCenter = start + new Vector2(imgSize * 0.5f, imgSize * 0.5f);
+                var iconCol = (rn == CurrentDir) ? 0xFFFFFFFFu : styleConfig.FolderIconColor;
+                EGui.UIProxy.EditorIcons.DrawFolderIcon(in cmdList, in folderCenter, imgSize * 0.85f, iconCol, true);
             }
             else
             {
                 start.X += style->IndentSpacing * dpiScale;
-                var shadowImg = TtEngine.Instance.UIProxyManager[FolderClosedImgName] as EGui.UIProxy.ImageProxy;
-                if (shadowImg != null)
-                    shadowImg.OnDraw(cmdList, start, start + new Vector2(imgSize, imgSize), UIProxy.StyleConfig.Instance.TextDisableColor);
+                var folderCenter = start + new Vector2(imgSize * 0.5f, imgSize * 0.5f);
+                var iconCol = (rn == CurrentDir) ? 0xFFFFFFFFu : styleConfig.FolderIconColor;
+                EGui.UIProxy.EditorIcons.DrawFolderIcon(in cmdList, in folderCenter, imgSize * 0.85f, iconCol, false);
             }
             rectSize.X = imgSize + styleConfig.ContentBrowserFolderTextSpacing * dpiScale;
             rectSize.Y = imgSize;

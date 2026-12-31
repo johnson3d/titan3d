@@ -30,6 +30,7 @@ namespace EngineNS.EGui.Controls
         public ImGuiWindowClass DockKeyClass { get; }
         public ImGuiCond_ DockCond { get; set; } = ImGuiCond_.ImGuiCond_FirstUseEver;
         public bool mIsReportLog = true;
+        bool mCategorySearchFocused = false;
         public unsafe void OnDraw()
         {
             if (Visible == false)
@@ -68,9 +69,16 @@ namespace EngineNS.EGui.Controls
         }
         private void DrawToolbar()
         {
-            EngineNS.EGui.UIProxy.CheckBox.DrawCheckBox("Log", ref mIsReportLog);
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.Button(TtLocalization.Tr("Clear")))
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
+            var btSize = Vector2.Zero;
+            EGui.UIProxy.CustomButton.ToggleButton(
+                mIsReportLog ? EGui.UIProxy.EditorIcons.Play : EGui.UIProxy.EditorIcons.Pause,
+                TtLocalization.Tr("Capture"),
+                in btSize, ref mIsReportLog, "##LogCaptureToggle");
+            ImGuiAPI.SameLine(0, 6);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Trash, TtLocalization.Tr("Clear"), in btSize, false, "##LogClearBtn"))
             {
                 lock (mNewLogs)
                 {
@@ -79,41 +87,79 @@ namespace EngineNS.EGui.Controls
                 }
             }
 
-            DrawTagFilter("Info", Profiler.ELogTag.Info);
-            DrawTagFilter("Warning", Profiler.ELogTag.Warning);
-            DrawTagFilter("Error", Profiler.ELogTag.Error);
-            DrawTagFilter("Fatal", Profiler.ELogTag.Fatal);
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
 
-            ImGuiAPI.SameLine(0, 25);
-            ImGuiAPI.Text(TtLocalization.Tr("Category:"));
-            ImGuiAPI.SameLine(0, -1);
-            ImGuiAPI.SetNextItemWidth(220);
-            if (ImGuiAPI.InputText("##CategoryFilter", ref CategoryFilterText))
+            DrawTagFilter(in drawList, "Info", Profiler.ELogTag.Info, cfg.LinkStringColor);
+            DrawTagFilter(in drawList, "Warning", Profiler.ELogTag.Warning, cfg.WarningStringColor);
+            DrawTagFilter(in drawList, "Error", Profiler.ELogTag.Error, cfg.ErrorStringColor);
+            DrawTagFilter(in drawList, "Fatal", Profiler.ELogTag.Fatal, EGui.UIProxy.StyleConfig.Rgb(0xF44444));
+
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+
+            ImGuiAPI.SameLine(0, 6);
+            var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+            var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+            var inputH = ImGuiAPI.GetTextLineHeight() + cfg.PGSearchBoxFramePadding.Y * 2.0f;
+            var cur = ImGuiAPI.GetCursorScreenPos();
+            var centeredY = barTop + MathF.Max(0.0f, (barH - inputH) * 0.5f);
+            var inputPos = new Vector2(cur.X, centeredY);
+            ImGuiAPI.SetCursorScreenPos(in inputPos);
+            if (EGui.UIProxy.SearchBarProxy.OnDraw(ref mCategorySearchFocused, in drawList, TtLocalization.Tr("Filter category..."), ref CategoryFilterText, 220.0f))
             {
                 UpdateCategoryFilters();
             }
-            ImGuiAPI.SameLine(0, 12);
+            ImGuiAPI.SameLine(0, 10);
+            var countPos = new Vector2(ImGuiAPI.GetCursorScreenPos().X, centeredY);
+            ImGuiAPI.SetCursorScreenPos(in countPos);
+            ImGuiAPI.AlignTextToFramePadding();
             ImGuiAPI.TextDisabled(TtLocalization.Format("{0}/{1}", mLogInfos.Count, MaxLogs));
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
 
-        private void DrawTagFilter(string label, Profiler.ELogTag tag)
+        private void DrawTagFilter(in ImDrawList drawList, string label, Profiler.ELogTag tag, uint dotColor)
         {
             bool check = (TagFilters & tag) != 0;
-            ImGuiAPI.SameLine(0, -1);
-            if (EngineNS.EGui.UIProxy.CheckBox.DrawCheckBox(label, ref check))
+            ImGuiAPI.SameLine(0, 5);
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var textSize = ImGuiAPI.CalcTextSize(label, false, -1);
+            var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+            var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+            var btnH = MathF.Max(22.0f, textSize.Y + 8.0f);
+            var btnW = textSize.X + 26.0f;
+            var cur = ImGuiAPI.GetCursorScreenPos();
+            var min = new Vector2(cur.X, barTop + (barH - btnH) * 0.5f);
+            var max = min + new Vector2(btnW, btnH);
+            var sz = new Vector2(btnW, btnH);
+            ImGuiAPI.SetCursorScreenPos(in min);
+            if (ImGuiAPI.InvisibleButton("##LogTag_" + label, in sz, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft))
             {
+                check = !check;
                 if (check)
                     TagFilters |= tag;
                 else
                     TagFilters &= ~tag;
             }
+            bool hovered = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            var bg = check
+                ? (hovered ? cfg.ToolbarButtonHoveredBg : cfg.ToolbarButtonBg)
+                : (hovered ? cfg.ToolbarButtonBg : cfg.ToolbarBG);
+            var border = check ? cfg.BorderActiveColor : cfg.BorderColor;
+            drawList.AddRectFilled(in min, in max, bg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in min, in max, border, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+            var dotCenter = new Vector2(min.X + 10.0f, min.Y + btnH * 0.5f);
+            EGui.UIProxy.EditorIcons.DrawStatusDot(in drawList, in dotCenter, 3.5f, check ? dotColor : cfg.TextDisableColor);
+            var textPos = new Vector2(min.X + 18.0f, min.Y + (btnH - textSize.Y) * 0.5f);
+            drawList.AddText(in textPos, check ? cfg.TextColor : cfg.TextDisableColor, label, null);
         }
 
         private void DrawCommandLine()
         {
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 4.0f);
+            ImGuiAPI.Indent(8.0f);
+            ImGuiAPI.AlignTextToFramePadding();
             ImGuiAPI.Text(TtLocalization.Tr("Cmd:"));
-            ImGuiAPI.SameLine(0, -1);
-            ImGuiAPI.SetNextItemWidth(-64);
+            ImGuiAPI.SameLine(0, 6);
+            ImGuiAPI.SetNextItemWidth(-100);
             ImGuiAPI.InputText("##Command", ref CommandText);
             if (ImGuiAPI.IsItemActive())
             {
@@ -122,9 +168,11 @@ namespace EngineNS.EGui.Controls
                 if (ImGuiAPI.IsKeyDown(ImGuiKey.ImGuiKey_DownArrow))
                     SelectCommandHistory(-1);
             }
-            ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.Button(TtLocalization.Tr("OK")))
+            ImGuiAPI.SameLine(0, 6);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Terminal, TtLocalization.Tr("OK"), in Vector2.Zero, false, "##LogCmdOK"))
                 ExecuteCommand();
+            ImGuiAPI.Unindent(8.0f);
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 4.0f);
         }
 
         private void SelectCommandHistory(int offset)

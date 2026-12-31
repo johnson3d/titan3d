@@ -23,7 +23,7 @@ namespace CSharpReflectionTools
         // Android 反射阶段在 Windows 主机上用 Core.Window.dll 承载导入，因此物理库名不变，只有 P/Invoke 模块名不同。
         public static string NativeLibraryNameFor(string platform) => platform == "Mac" ? MacNativeLibraryName : WindowsNativeLibraryName;
         public static string ImportNameFor(string platform) => platform == "Android" ? AndroidImportLibraryName : NativeLibraryNameFor(platform);
-        static readonly string[] Keys = { "TitanRoot", "Platform", "Configuration", "EngineAssembly", "NativeDirectory", "PluginDirectory", "Force", "SourcesOnly" };
+        static readonly string[] Keys = { "TitanRoot", "Platform", "Configuration", "EngineAssembly", "NativeDirectory", "PluginDirectory", "Force", "SourcesOnly", "CheckOnly" };
         static readonly string[] EngineNames = { "Engine.Window", "Engine.Mac", "Engine.Android" };
 
         public string TitanRoot { get; private set; } = "";
@@ -35,6 +35,7 @@ namespace CSharpReflectionTools
         public string PluginDirectory { get; private set; } = "";
         public bool Force { get; private set; }
         public bool SourcesOnly { get; private set; }
+        public bool CheckOnly { get; private set; }
 
         public string EngineAssemblyName => EngineName(Platform);
         public string PluginSuffix => Platform switch { "Mac" => "Mac", "Android" => "Android", _ => "Window" };
@@ -89,6 +90,7 @@ namespace CSharpReflectionTools
             };
             options.Force = Flag("Force");
             options.SourcesOnly = Flag("SourcesOnly");
+            options.CheckOnly = Flag("CheckOnly");
 
             if (!values.TryGetValue("EngineAssembly", out var engine) || engine == "") throw new ArgumentException("缺少 EngineAssembly；必须由父构建传入精确 TargetPath");
             options.EngineAssembly = FullPath(engine);
@@ -100,10 +102,14 @@ namespace CSharpReflectionTools
             var nativeLibraryName = NativeLibraryNameFor(options.Platform);
             options.NativeDirectory = FullPath(Value("NativeDirectory", Path.Combine(options.TitanRoot, "binaries", options.Configuration.ToLowerInvariant())));
             options.NativeLibrary = Path.Combine(options.NativeDirectory, nativeLibraryName);
-            if (!File.Exists(options.NativeLibrary))
-                throw new ArgumentException($"反射阶段需要 {options.Configuration} 配置的真实原生库 {nativeLibraryName}：{options.NativeLibrary}");
-            if (!IsNativeLibraryFor(options.NativeLibrary, options.Platform))
-                throw new ArgumentException($"{options.NativeLibrary} 不是当前进程架构可加载的 {options.Platform} 原生库");
+            // CheckOnly 只比对文件与增量状态，不加载引擎与原生库，避免 VS 日常构建被 native 配置阻断。
+            if (!options.CheckOnly)
+            {
+                if (!File.Exists(options.NativeLibrary))
+                    throw new ArgumentException($"反射阶段需要 {options.Configuration} 配置的真实原生库 {nativeLibraryName}：{options.NativeLibrary}");
+                if (!IsNativeLibraryFor(options.NativeLibrary, options.Platform))
+                    throw new ArgumentException($"{options.NativeLibrary} 不是当前进程架构可加载的 {options.Platform} 原生库");
+            }
             options.PluginDirectory = FullPath(Value("PluginDirectory", options.Platform == "Android"
                 ? Path.Combine(options.TitanRoot, "binaries", "android", "Plugins")
                 : Path.Combine(options.TitanRoot, "binaries", "Plugins")));

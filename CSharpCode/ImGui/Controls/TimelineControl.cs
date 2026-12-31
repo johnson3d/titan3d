@@ -83,7 +83,7 @@ namespace EngineNS.EGui.Controls
         /// </summary>
         public float SnapInterval { get; set; } = 0.0f;
         public float LabelWidth { get; set; } = 96.0f;
-        public float HeaderHeight { get; set; } = 20.0f;
+        public float HeaderHeight { get; set; } = 26.0f;
         public string SelectedItemId { get; set; } = null;
 
         public List<TtTimelineTrack> Tracks { get; } = new List<TtTimelineTrack>();
@@ -136,11 +136,13 @@ namespace EngineNS.EGui.Controls
         static uint ColorBackground { get => UIProxy.StyleConfig.Instance.PanelBackground; }
         static uint ColorGrid { get => UIProxy.StyleConfig.Instance.GridColor; }
         static uint ColorText { get => UIProxy.StyleConfig.Instance.TextColor; }
-        const uint ColorPlayHead = 0xFF3030FF;
+        static uint ColorTextMuted { get => UIProxy.StyleConfig.Instance.TextSecondaryColor; }
+        static uint ColorRulerBg { get => UIProxy.StyleConfig.Instance.ToolbarBG; }
+        static uint ColorPlayHead { get => UIProxy.StyleConfig.Rgb(0xE05252); }
         /// <summary>悬停可抓 / 正在拖拽时的播放头颜色</summary>
-        const uint ColorPlayHeadHot = 0xFF9090FF;
-        const uint ColorSelected = 0xFF00FFFF;
-        const uint ColorTrackBgOdd = 0x20FFFFFF;
+        static uint ColorPlayHeadHot { get => UIProxy.StyleConfig.Rgb(0xF47474); }
+        static uint ColorSelected { get => UIProxy.StyleConfig.Instance.AccentHoveredColor; }
+        static uint ColorTrackBgOdd { get => UIProxy.StyleConfig.Instance.TableRowAltColor; }
 
         float EffectiveViewDuration
         {
@@ -172,6 +174,9 @@ namespace EngineNS.EGui.Controls
             return MathHelper.Clamp(time, 0.0f, Math.Max(Duration, 0.0f));
         }
 
+        float EffectiveHeaderHeight => MathF.Max(HeaderHeight, ImGuiAPI.GetTextLineHeight() + 8.0f);
+        float GetTrackHeight(TtTimelineTrack track) => MathF.Max(track.Height, ImGuiAPI.GetTextLineHeight() + 10.0f);
+
         /// <summary>
         /// 绘制时间轴。返回true表示本帧有数据被修改(时间或播放头)。
         /// </summary>
@@ -189,11 +194,12 @@ namespace EngineNS.EGui.Controls
             var canvasSize = size;
             if (canvasSize.X <= 0.0f)
                 canvasSize.X = ImGuiAPI.GetContentRegionAvail().X;
+            float hdrHeight = EffectiveHeaderHeight;
             float tracksHeight = 0.0f;
             for (int i = 0; i < Tracks.Count; ++i)
-                tracksHeight += Tracks[i].Height;
+                tracksHeight += GetTrackHeight(Tracks[i]);
             if (canvasSize.Y <= 0.0f)
-                canvasSize.Y = HeaderHeight + tracksHeight + 4.0f;
+                canvasSize.Y = hdrHeight + tracksHeight + 6.0f;
 
             var canvasEnd = origin + canvasSize;
             float areaX0 = origin.X + LabelWidth;
@@ -237,8 +243,12 @@ namespace EngineNS.EGui.Controls
 
         void DrawRuler(ImDrawList drawList, in Vector2 origin, in Vector2 canvasEnd, float areaX0, float areaWidth)
         {
-            var headerEnd = new Vector2(canvasEnd.X, origin.Y + HeaderHeight);
-            drawList.AddRectFilled(in origin, in headerEnd, ColorTrackBgOdd, 0.0f, ImDrawFlags_.ImDrawFlags_None);
+            float hdrHeight = EffectiveHeaderHeight;
+            var headerEnd = new Vector2(canvasEnd.X, origin.Y + hdrHeight);
+            drawList.AddRectFilled(in origin, in headerEnd, ColorRulerBg, 3.0f, ImDrawFlags_.ImDrawFlags_RoundCornersTop);
+            var rulerLineA = new Vector2(origin.X, headerEnd.Y);
+            var rulerLineB = new Vector2(canvasEnd.X, headerEnd.Y);
+            drawList.AddLine(in rulerLineA, in rulerLineB, UIProxy.StyleConfig.Instance.BorderColor, 1.0f);
 
             // 刻度间隔取1/2/5的10倍数序列, 保证屏幕上间距不小于60像素
             float viewDuration = EffectiveViewDuration;
@@ -251,17 +261,29 @@ namespace EngineNS.EGui.Controls
                 step *= 10.0f;
             }
 
+            var textH = ImGuiAPI.GetTextLineHeight();
+            float minorStep = step * 0.25f;
             float first = (float)Math.Ceiling(ViewStart / step) * step;
-            for (float t = first; t <= ViewStart + viewDuration; t += step)
+            for (float t = first - step; t <= ViewStart + viewDuration + step; t += step)
             {
                 float x = TimeToScreenX(t, areaX0, areaWidth);
-                if (x < areaX0 || x > canvasEnd.X)
-                    continue;
-                var p0 = new Vector2(x, origin.Y + HeaderHeight * 0.5f);
-                var p1 = new Vector2(x, canvasEnd.Y);
-                drawList.AddLine(in p0, in p1, ColorGrid, 1.0f);
-                var textPos = new Vector2(x + 2, origin.Y + 2);
-                drawList.AddText(in textPos, ColorText, t.ToString("0.##") + "s", null);
+                if (x >= areaX0 && x <= canvasEnd.X)
+                {
+                    var p0 = new Vector2(x, origin.Y + hdrHeight * 0.55f);
+                    var p1 = new Vector2(x, canvasEnd.Y);
+                    drawList.AddLine(in p0, in p1, ColorGrid, 1.0f);
+                    var textPos = new Vector2(x + 4.0f, origin.Y + (hdrHeight - textH) * 0.5f);
+                    drawList.AddText(in textPos, ColorTextMuted, t.ToString("0.##") + "s", null);
+                }
+                for (int sub = 1; sub <= 3; sub++)
+                {
+                    float mx = TimeToScreenX(t + minorStep * sub, areaX0, areaWidth);
+                    if (mx < areaX0 || mx > canvasEnd.X)
+                        continue;
+                    var mp0 = new Vector2(mx, origin.Y + hdrHeight * 0.72f);
+                    var mp1 = new Vector2(mx, origin.Y + hdrHeight);
+                    drawList.AddLine(in mp0, in mp1, UIProxy.StyleConfig.Instance.BorderColor, 1.0f);
+                }
             }
 
             var sepA = new Vector2(areaX0, origin.Y);
@@ -273,7 +295,7 @@ namespace EngineNS.EGui.Controls
             bool canvasHovered, in Vector2 mouse)
         {
             bool changed = false;
-            float rowY = origin.Y + HeaderHeight;
+            float rowY = origin.Y + EffectiveHeaderHeight;
             bool leftClicked = ImGuiAPI.IsMouseClicked(ImGuiMouseButton_.ImGuiMouseButton_Left, false);
             bool leftDoubleClicked = ImGuiAPI.IsMouseDoubleClicked(ImGuiMouseButton_.ImGuiMouseButton_Left);
             bool rightClicked = ImGuiAPI.IsMouseClicked(ImGuiMouseButton_.ImGuiMouseButton_Right, false);
@@ -281,11 +303,12 @@ namespace EngineNS.EGui.Controls
 
             TtTimelineItem hitItem = null;
             EDragMode hitMode = EDragMode.None;
+            var textH = ImGuiAPI.GetTextLineHeight();
 
             for (int trackIndex = 0; trackIndex < Tracks.Count; ++trackIndex)
             {
                 var track = Tracks[trackIndex];
-                float rowHeight = track.Height;
+                float rowHeight = GetTrackHeight(track);
                 var rowMin = new Vector2(origin.X, rowY);
                 var rowMax = new Vector2(canvasEnd.X, rowY + rowHeight);
                 if ((trackIndex & 1) == 1)
@@ -298,7 +321,7 @@ namespace EngineNS.EGui.Controls
                     var labelClipMin = new Vector2(origin.X, rowY);
                     var labelClipMax = new Vector2(areaX0 - 2.0f, rowY + rowHeight);
                     drawList.PushClipRect(in labelClipMin, in labelClipMax, true);
-                    var labelPos = new Vector2(origin.X + 4, rowY + 3);
+                    var labelPos = new Vector2(origin.X + 8.0f, rowY + (rowHeight - textH) * 0.5f);
                     drawList.AddText(in labelPos, ColorText, track.Label, null);
                     drawList.PopClipRect();
                 }
@@ -487,7 +510,7 @@ namespace EngineNS.EGui.Controls
             // 启动拖拽, 而 ClampTime 会把它夹成 Duration —— 表现为播放头莫名跳到末尾。
             if (mouse.X < areaX0 || mouse.X > areaX0 + areaWidth)
                 return false;
-            if (mouse.Y >= origin.Y && mouse.Y <= origin.Y + HeaderHeight)
+            if (mouse.Y >= origin.Y && mouse.Y <= origin.Y + EffectiveHeaderHeight)
                 return true;
             if (mouse.Y < origin.Y || mouse.Y > canvasEnd.Y)
                 return false;

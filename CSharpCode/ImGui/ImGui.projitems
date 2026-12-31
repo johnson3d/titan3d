@@ -51,6 +51,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)UIProxy\CollapsingHeader.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UIProxy\ComboBox.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UIProxy\Dialog.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UIProxy\EditorIcons.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UIProxy\Image.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UIProxy\Input.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UIProxy\Menu.cs" />

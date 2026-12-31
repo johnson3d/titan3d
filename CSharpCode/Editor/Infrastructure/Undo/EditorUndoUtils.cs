@@ -15,15 +15,21 @@ namespace EngineNS.Editor.Infrastructure
         public static void DrawUndoRedoButtons(TtEditorHistory history)
         {
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Undo", in btSize))
+            bool canUndo = history == null || history.CanUndo;
+            bool canRedo = history == null || history.CanRedo;
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Undo, TtLocalization.Tr("Undo"), in btSize, !canUndo, "##ToolbarUndo"))
             {
                 history?.Undo();
             }
+            if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Undo (Ctrl+Z)"));
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Redo", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Redo, TtLocalization.Tr("Redo"), in btSize, !canRedo, "##ToolbarRedo"))
             {
                 history?.Redo();
             }
+            if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Redo (Ctrl+Y / Ctrl+Shift+Z)"));
         }
         /// <summary>
         /// 处理Ctrl+Z/Ctrl+Y/Ctrl+Shift+Z快捷键。

@@ -242,57 +242,132 @@ namespace EngineNS.EGui.UIProxy
 
     public class CustomButton
     {
+        static unsafe void CalcButtonGeometry(string label, in Vector2 size_arg, out Vector2 label_size, out Vector2 rectStart, out Vector2 rectEnd, out Vector2 size)
+        {
+            rectStart = ImGuiAPI.GetCursorScreenPos();
+            label_size = ImGuiAPI.CalcTextSize(label, false, 0);
+            var style = ImGuiAPI.GetStyle();
+            var padX = Math.Max(style->FramePadding.X, 9.0f);
+            var padY = Math.Max(style->FramePadding.Y, 4.5f);
+            size = size_arg;
+            size = ImGuiAPI.CalcItemSize(ref size, label_size.X + padX * 2.0f, label_size.Y + padY * 2.0f);
+            if (Toolbar.IsInToolbar && size_arg.Y <= 0.0f)
+            {
+                var barHeight = Toolbar.RectMax.Y - Toolbar.RectMin.Y;
+                var offsetY = Math.Max(0.0f, (barHeight - size.Y) * 0.5f);
+                rectStart.Y = Toolbar.RectMin.Y + offsetY;
+                ImGuiAPI.SetCursorScreenPos(in rectStart);
+            }
+            rectEnd = rectStart + size;
+        }
+
         public unsafe static bool ToolButton(string label, in Vector2 size_arg, string idStr = null)
         {
-            var rectStart = ImGuiAPI.GetCursorScreenPos();
-            var label_size = ImGuiAPI.CalcTextSize(label, false, 0);
+            return ToolButton(label, in size_arg, false, idStr);
+        }
+
+        public unsafe static bool ToolButton(string label, in Vector2 size_arg, bool disabled, string idStr = null)
+        {
+            CalcButtonGeometry(label, in size_arg, out var label_size, out var rectStart, out var rectEnd, out var size);
             uint id;
             if (string.IsNullOrEmpty(idStr))
                 id = ImGuiAPI.GetID("#Button" + label);
             else
                 id = ImGuiAPI.GetID(idStr);
-            var style = ImGuiAPI.GetStyle();
-            Vector2 size = size_arg;
-            size = ImGuiAPI.CalcItemSize(ref size, label_size.X + style->FramePadding.X * 2.0f, label_size.Y + style->FramePadding.Y * 2.0f);
-            var rectEnd = rectStart + size;
 
             bool hovered = false, held = false;
             var pressed = ImGuiAPI.ButtonBehavior(in rectStart, in rectEnd, id, ref hovered, ref held, false, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
-            var color = StyleConfig.Instance.ToolButtonTextColor;
-            if (pressed)
-                color = StyleConfig.Instance.ToolButtonTextColor_Press;
+            if (disabled)
+                pressed = false;
+
+            var cfg = StyleConfig.Instance;
+            var bgColor = cfg.ToolbarButtonBg;
+            var borderColor = cfg.BorderColor;
+            var textColor = cfg.ToolButtonTextColor;
+            if (disabled)
+            {
+                bgColor = cfg.ToolbarBG;
+                borderColor = cfg.BorderColor;
+                textColor = cfg.ToolbarButtonTextColor_Disable;
+            }
+            else if (held && hovered)
+            {
+                bgColor = cfg.ToolbarButtonActiveBg;
+                borderColor = cfg.BorderActiveColor;
+                textColor = cfg.ToolButtonTextColor_Hover;
+            }
             else if (hovered)
-                color = StyleConfig.Instance.ToolButtonTextColor_Hover;
+            {
+                bgColor = cfg.ToolbarButtonHoveredBg;
+                borderColor = cfg.BorderActiveColor;
+                textColor = cfg.ToolButtonTextColor_Hover;
+            }
 
             var drawList = ImGuiAPI.GetWindowDrawList();
+            const float rounding = 4.0f;
+            drawList.AddRectFilled(in rectStart, in rectEnd, bgColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in rectStart, in rectEnd, borderColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
             var pos = rectStart + (size - label_size) * 0.5f;
-            drawList.AddText(in pos, color, label, null);
+            drawList.AddText(in pos, textColor, label, null);
+
+            return pressed;
+        }
+
+        public unsafe static bool ToolButton(string icon, string label, in Vector2 size_arg, bool disabled = false, string idStr = null)
+        {
+            var display = EditorIcons.WithIcon(icon, label);
+            return ToolButton(display, in size_arg, disabled, string.IsNullOrEmpty(idStr) ? ("#Button" + label) : idStr);
+        }
+
+        public unsafe static bool AccentButton(string label, in Vector2 size_arg, uint bgColor, uint bgHoveredColor, uint bgActiveColor, uint borderColor, string idStr = null)
+        {
+            CalcButtonGeometry(label, in size_arg, out var label_size, out var rectStart, out var rectEnd, out var size);
+            uint id = string.IsNullOrEmpty(idStr) ? ImGuiAPI.GetID("#AccentButton" + label) : ImGuiAPI.GetID(idStr);
+
+            bool hovered = false, held = false;
+            var pressed = ImGuiAPI.ButtonBehavior(in rectStart, in rectEnd, id, ref hovered, ref held, false, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
+            var bg = (held && hovered) ? bgActiveColor : (hovered ? bgHoveredColor : bgColor);
+
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            const float rounding = 4.0f;
+            drawList.AddRectFilled(in rectStart, in rectEnd, bg, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in rectStart, in rectEnd, borderColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+            var pos = rectStart + (size - label_size) * 0.5f;
+            drawList.AddText(in pos, 0xFFFFFFFFu, label, null);
 
             return pressed;
         }
         public unsafe static bool ToolButton(string label, in Vector2 size_arg, uint hightLightColor, string idStr = null)
         {
-            var rectStart = ImGuiAPI.GetCursorScreenPos();
-            var label_size = ImGuiAPI.CalcTextSize(label, false, 0);
+            CalcButtonGeometry(label, in size_arg, out var label_size, out var rectStart, out var rectEnd, out var size);
             uint id;
             if (string.IsNullOrEmpty(idStr))
                 id = ImGuiAPI.GetID("#Button" + label);
             else
                 id = ImGuiAPI.GetID(idStr);
-            var style = ImGuiAPI.GetStyle();
-            Vector2 size = size_arg;
-            size = ImGuiAPI.CalcItemSize(ref size, label_size.X + style->FramePadding.X * 2.0f, label_size.Y + style->FramePadding.Y * 2.0f);
-            var rectEnd = rectStart + size;
 
             bool hovered = false, held = false;
             var pressed = ImGuiAPI.ButtonBehavior(in rectStart, in rectEnd, id, ref hovered, ref held, false, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
-            var color = StyleConfig.Instance.ToolButtonTextColor;
-            if (pressed)
+            var cfg = StyleConfig.Instance;
+            var color = cfg.ToolButtonTextColor;
+            var bgColor = cfg.ToolbarButtonBg;
+            var borderColor = cfg.BorderColor;
+            if (pressed || (held && hovered))
+            {
                 color = hightLightColor;
+                bgColor = cfg.ToolbarButtonActiveBg;
+                borderColor = hightLightColor;
+            }
             else if (hovered)
+            {
                 color = hightLightColor;
+                bgColor = cfg.ToolbarButtonHoveredBg;
+                borderColor = cfg.BorderActiveColor;
+            }
 
             var drawList = ImGuiAPI.GetWindowDrawList();
+            drawList.AddRectFilled(in rectStart, in rectEnd, bgColor, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in rectStart, in rectEnd, borderColor, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
             var pos = rectStart + (size - label_size) * 0.5f;
             drawList.AddText(in pos, color, label, null);
 
@@ -311,23 +386,18 @@ namespace EngineNS.EGui.UIProxy
             ImDrawFlags_ backgroundDrawFlags = ImDrawFlags_.ImDrawFlags_None,
             string idStr = null)
         {
-            var rectStart = ImGuiAPI.GetCursorScreenPos();
-            var label_size = ImGuiAPI.CalcTextSize(label, false, 0);
+            CalcButtonGeometry(label, in size_arg, out var label_size, out var rectStart, out var rectEnd, out var size);
             uint id;
             if (string.IsNullOrEmpty(idStr))
                 id = ImGuiAPI.GetID("#Button" + label);
             else
                 id = ImGuiAPI.GetID(idStr);
-            var style = ImGuiAPI.GetStyle();
-            Vector2 size = size_arg;
-            size = ImGuiAPI.CalcItemSize(ref size, label_size.X + style->FramePadding.X * 2.0f, label_size.Y + style->FramePadding.Y * 2.0f);
-            var rectEnd = rectStart + size;
 
             bool hovered = false, held = false;
             var pressed = ImGuiAPI.ButtonBehavior(in rectStart, in rectEnd, id, ref hovered, ref held, false, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
             var color = textColor;
             var bgColor = backgroundColor;
-            if (pressed)
+            if (pressed || (held && hovered))
             {
                 color = textPressedColor;
                 bgColor = backgroundPressedColor;
@@ -339,7 +409,11 @@ namespace EngineNS.EGui.UIProxy
             }
 
             var drawList = ImGuiAPI.GetWindowDrawList();
-            drawList.AddRectFilled(rectStart, rectEnd, bgColor, backgroundRounding, backgroundDrawFlags);
+            var drawFlags = backgroundDrawFlags == ImDrawFlags_.ImDrawFlags_None
+                ? ImDrawFlags_.ImDrawFlags_RoundCornersAll
+                : backgroundDrawFlags;
+            drawList.AddRectFilled(rectStart, rectEnd, bgColor, backgroundRounding, drawFlags);
+            drawList.AddRect(rectStart, rectEnd, StyleConfig.Instance.BorderActiveColor, backgroundRounding, drawFlags, 1.0f);
             var pos = rectStart + (size - label_size) * 0.5f;
             drawList.AddText(in pos, color, label, null);
 
@@ -347,33 +421,49 @@ namespace EngineNS.EGui.UIProxy
         }
         public unsafe static bool ToggleButton(string label, in Vector2 size_arg, ref bool toggle, string idStr = null)
         {
-            var rectStart = ImGuiAPI.GetCursorScreenPos();
-            var label_size = ImGuiAPI.CalcTextSize(label, false, 0);
+            CalcButtonGeometry(label, in size_arg, out var label_size, out var rectStart, out var rectEnd, out var size);
             uint id;
             if (string.IsNullOrEmpty(idStr))
                 id = ImGuiAPI.GetID("#Button" + label);
             else
                 id = ImGuiAPI.GetID(idStr);
-            var style = ImGuiAPI.GetStyle();
-            Vector2 size = size_arg;
-            size = ImGuiAPI.CalcItemSize(ref size, label_size.X + style->FramePadding.X * 2.0f, label_size.Y + style->FramePadding.Y * 2.0f);
-            var rectEnd = rectStart + size;
 
             bool hovered = false, held = false;
             var pressed = ImGuiAPI.ButtonBehavior(in rectStart, in rectEnd, id, ref hovered, ref held, false, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
             if(pressed)
                 toggle = !toggle;
-            var color = StyleConfig.Instance.ToolButtonTextColor;
+
+            var cfg = StyleConfig.Instance;
+            uint bgColor;
+            uint borderColor;
+            uint textColor;
             if (toggle)
-                color = StyleConfig.Instance.ToolButtonTextColor_Press;
-            else if (hovered)
-                color = StyleConfig.Instance.ToolButtonTextColor_Hover;
+            {
+                bgColor = hovered ? cfg.ToggleActiveHoveredBg : cfg.ToggleActiveBg;
+                borderColor = cfg.ToggleActiveBorder;
+                textColor = 0xFFFFFFFFu;
+            }
+            else
+            {
+                bgColor = (held && hovered) ? cfg.ToolbarButtonActiveBg : (hovered ? cfg.ToolbarButtonHoveredBg : cfg.ToolbarButtonBg);
+                borderColor = hovered ? cfg.BorderActiveColor : cfg.BorderColor;
+                textColor = hovered ? cfg.ToolButtonTextColor_Hover : cfg.ToolButtonTextColor;
+            }
 
             var drawList = ImGuiAPI.GetWindowDrawList();
+            const float rounding = 4.0f;
+            drawList.AddRectFilled(in rectStart, in rectEnd, bgColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in rectStart, in rectEnd, borderColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
             var pos = rectStart + (size - label_size) * 0.5f;
-            drawList.AddText(in pos, color, label, null);
+            drawList.AddText(in pos, textColor, label, null);
 
             return pressed;
+        }
+
+        public unsafe static bool ToggleButton(string icon, string label, in Vector2 size_arg, ref bool toggle, string idStr = null)
+        {
+            var display = EditorIcons.WithIcon(icon, label);
+            return ToggleButton(display, in size_arg, ref toggle, string.IsNullOrEmpty(idStr) ? ("#Toggle" + label) : idStr);
         }
     }
 }

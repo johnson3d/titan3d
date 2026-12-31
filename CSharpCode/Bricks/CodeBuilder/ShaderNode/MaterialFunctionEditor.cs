@@ -306,17 +306,20 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
         }
         protected void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##MatFuncSave"))
             {
                 var noused = Save();
             }
             ImGuiAPI.SameLine(0, -1);
             var isRawHLSL = MaterialFunction.EditMode == Graphics.Pipeline.Shader.EMaterialFunctionEditMode.RawHLSL;
-            var modeLabel = isRawHLSL ? "Mode: RawHLSL" : "Mode: Graph";
-            if (EGui.UIProxy.CustomButton.ToolButton(modeLabel, in btSize))
+            var modeLabel = isRawHLSL ? "RawHLSL" : "Graph";
+            if (EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.Code, modeLabel, in btSize, ref isRawHLSL, "##MatFuncMode"))
             {
-                if (isRawHLSL)
+                if (!isRawHLSL)
                 {
                     MaterialFunction.EditMode = Graphics.Pipeline.Shader.EMaterialFunctionEditMode.Graph;
                 }
@@ -329,8 +332,16 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                 }
                 mDockInitialized = false;
             }
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Compile", in btSize))
+            if (EGui.UIProxy.CustomButton.AccentButton(
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Bolt, TtLocalization.Tr("Compile")),
+                in btSize,
+                cfg.AccentColor,
+                cfg.AccentHoveredColor,
+                cfg.AccentActiveColor,
+                cfg.ToggleActiveBorder,
+                "##MatFuncCompile"))
             {
                 if (MaterialFunction.EditMode == Graphics.Pipeline.Shader.EMaterialFunctionEditMode.Graph)
                 {
@@ -358,6 +369,7 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                     System.Diagnostics.Trace.WriteLine(MaterialFunction.HLSLCode);
                 }
             }
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
         bool ShowNodeGraph = true;
         protected void DrawShaderGraph()

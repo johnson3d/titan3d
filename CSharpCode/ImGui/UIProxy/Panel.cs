@@ -130,6 +130,11 @@ namespace EngineNS.EGui.UIProxy
             var borderColor = focused ? StyleConfig.Instance.AssetEditorActiveBorder : StyleConfig.Instance.AssetEditorInactiveBorder;
             var drawList = ImGuiAPI.GetWindowDrawList();
             drawList.AddRect(in pos, in end, borderColor, 0.0f, ImDrawFlags_.ImDrawFlags_None, focused ? 1.5f : 1.0f);
+            if (focused)
+            {
+                var topLineEnd = new Vector2(end.X, pos.Y + 2.0f);
+                drawList.AddRectFilled(in pos, in topLineEnd, StyleConfig.Instance.AccentHoveredColor, 0.0f, ImDrawFlags_.ImDrawFlags_None);
+            }
 
             var percent = editor.LoadingPercent;
             if (percent < 0.0f)

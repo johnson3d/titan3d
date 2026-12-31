@@ -884,6 +884,8 @@ namespace EngineNS.Editor.Forms
         {
             if (ImGuiAPI.BeginMenuBar())
             {
+                var cur = ImGuiAPI.GetCursorPos();
+                ImGuiAPI.SetCursorPos(new Vector2(cur.X + 6.0f, cur.Y));
                 var drawList = ImGuiAPI.GetWindowDrawList();
                 for (int i = 0; i < mMenuItems.Count; i++)
                     mMenuItems[i].OnDraw(in drawList, in Support.TtAnyPointer.Default);
@@ -970,6 +972,7 @@ namespace EngineNS.Editor.Forms
             mWorldOutliner = new TtSceneEditorOutliner(PreviewViewport, false);
             PreviewViewport.HostEditor = this;
         }
+        public TtWorldOutliner WorldOutliner => mWorldOutliner;
         ~TtSceneEditor()
         {
             Dispose();
@@ -1240,36 +1243,37 @@ namespace EngineNS.Editor.Forms
         protected virtual void DrawToolBar()
         {
             var drawList = ImGuiAPI.GetWindowDrawList();
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
             EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Open Macross", in btSize,
-                EGui.UIProxy.StyleConfig.Instance.ToolButtonTextColor,
-                EGui.UIProxy.StyleConfig.Instance.ToolButtonTextColor_Press,
-                EGui.UIProxy.StyleConfig.Instance.ToolButtonTextColor_Hover,
-                EGui.UIProxy.StyleConfig.Instance.PGCreateButtonBGColor,
-                EGui.UIProxy.StyleConfig.Instance.PGCreateButtonBGActiveColor,
-                EGui.UIProxy.StyleConfig.Instance.PGCreateButtonBGHoverColor
-                ))
+            if (EGui.UIProxy.CustomButton.AccentButton(
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Code, TtLocalization.Tr("Open Macross")),
+                in btSize,
+                cfg.PGCreateButtonBGColor,
+                cfg.PGCreateButtonBGHoverColor,
+                cfg.PGCreateButtonBGActiveColor,
+                cfg.PassStringColor,
+                "##SceneOpenMacross"))
             {
                 Editor.TtAssetEditorManager.TryOpenEditor(Scene.MacrossEditor, AssetName, null, true).AddWaitTask();
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##SceneSave"))
             {
                 Save();
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Snapshot", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Snapshot"), in btSize, false, "##SceneSnapshot"))
             {
                 Snapshot();
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Reload", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Reload, TtLocalization.Tr("Reload"), in btSize, false, "##SceneReload"))
             {
                 Reload();
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Bake Lightmap", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Sun, TtLocalization.Tr("Bake Lightmap"), in btSize, false, "##SceneBake"))
             {
                 StartLightmapBake();
             }
@@ -1340,19 +1344,30 @@ namespace EngineNS.Editor.Forms
             }
 
             ImGuiAPI.SameLine(0, -1);
-            ImGuiAPI.Text(TtLocalization.Tr("Mode:"));
+            var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+            var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+            var comboH = ImGuiAPI.GetFrameHeight();
+            var cur = ImGuiAPI.GetCursorScreenPos();
+            var centeredY = barTop + MathF.Max(0.0f, (barH - comboH) * 0.5f);
+            var labelPos = new Vector2(cur.X, centeredY);
+            ImGuiAPI.SetCursorScreenPos(in labelPos);
+            ImGuiAPI.AlignTextToFramePadding();
+            var muted = EGui.UIProxy.StyleConfig.ToColor4(EGui.UIProxy.StyleConfig.Instance.TextSecondaryColor);
+            ImGuiAPI.TextColored(in muted, TtLocalization.Tr("Mode:"));
             ImGuiAPI.SameLine(0, -1);
+            var comboPos = new Vector2(ImGuiAPI.GetCursorScreenPos().X, centeredY);
+            ImGuiAPI.SetCursorScreenPos(in comboPos);
 
             var current = PreviewViewport.CurrentIntercativeMode;
-            var currentName = current != null ? current.GetType().Name : "None";
-            const float comboWidth = 200.0f;
+            var currentName = FormatInteractiveModeName(current);
+            const float comboWidth = 170.0f;
             ImGuiAPI.SetNextItemWidth(comboWidth);
             if (ImGuiAPI.BeginCombo("##SceneEditorInteractiveMode", currentName, ImGuiComboFlags_.ImGuiComboFlags_None))
             {
                 for (int i = 0; i < modes.Count; i++)
                 {
                     var mode = modes[i];
-                    var modeName = mode.GetType().Name;
+                    var modeName = FormatInteractiveModeName(mode);
                     var isSelected = (mode == current);
                     if (ImGuiAPI.Selectable(modeName, isSelected, ImGuiSelectableFlags_.ImGuiSelectableFlags_None, in Vector2.Zero))
                     {
@@ -1361,6 +1376,18 @@ namespace EngineNS.Editor.Forms
                 }
                 ImGuiAPI.EndCombo();
             }
+        }
+        static string FormatInteractiveModeName(object mode)
+        {
+            if (mode == null)
+                return "None";
+            var name = mode.GetType().Name;
+            if (name.StartsWith("Tt", StringComparison.Ordinal) && name.Length > 2 && char.IsUpper(name[2]))
+                name = name.Substring(2);
+            const string suffix = "InteractiveMode";
+            if (name.EndsWith(suffix, StringComparison.Ordinal) && name.Length > suffix.Length)
+                name = name.Substring(0, name.Length - suffix.Length);
+            return name;
         }
         EGui.UIProxy.MenuItemProxy mDrawSceneDetailsShow = new EGui.UIProxy.MenuItemProxy()
         {

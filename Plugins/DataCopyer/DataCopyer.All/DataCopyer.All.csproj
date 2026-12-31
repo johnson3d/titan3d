@@ -26,12 +26,11 @@
 	  </Reference>
   </ItemGroup>
 
-  <!-- VS 允许单独生成插件。仅补齐缺失的反射输入，插件自身仍由当前构建编译。 -->
+  <!-- VS 允许单独生成插件。按内容和输入检查是否需要刷新反射源码与状态（空文件也算过期）；插件自身仍由当前构建编译。 -->
   <Target Name="TitanEnsureDataCopyerSourcesForVS" BeforeTargets="TitanValidateDataCopyerGenerated"
           Condition="'$(BuildingInsideVisualStudio)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND
-                     '$(TitanPlatform)' == 'Windows' AND '$(SkipTitanDataCopyerGen)' != 'true' AND
-                     (!Exists('$(TitanDataCopyerGenerated)') OR !Exists('$(TitanDataCopyerReferences)'))">
-    <MSBuild Projects="$(TitanEngineProject)" Targets="TitanRunDataCopyerStage"
+                     '$(TitanPlatform)' == 'Windows' AND '$(SkipTitanDataCopyerGen)' != 'true'">
+    <MSBuild Projects="$(TitanEngineProject)" Targets="TitanEnsureDataCopyerCurrent"
              Properties="Configuration=$(Configuration);Platform=AnyCPU;TitanDataCopyerSourcesOnly=true" />
   </Target>
 

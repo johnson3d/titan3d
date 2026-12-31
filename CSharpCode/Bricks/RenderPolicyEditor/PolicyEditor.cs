@@ -137,8 +137,11 @@ namespace EngineNS.Bricks.RenderPolicyEditor
         }
         protected void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##PolicyEdSave"))
             {
                 var noused = Save();
             }
@@ -146,16 +149,25 @@ namespace EngineNS.Bricks.RenderPolicyEditor
             // mEditorHistory为null时按钮/快捷键均为空操作
             EngineNS.Editor.Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
             EngineNS.Editor.Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Compile", in btSize))
+            if (EGui.UIProxy.CustomButton.AccentButton(
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Bolt, TtLocalization.Tr("Compile")),
+                in btSize,
+                cfg.AccentColor,
+                cfg.AccentHoveredColor,
+                cfg.AccentActiveColor,
+                cfg.ToggleActiveBorder,
+                "##PolicyEdCompile"))
             {
                 var noused = Compile();
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Set", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.CheckCircle, TtLocalization.Tr("Set Active"), in btSize, false, "##PolicyEdSet"))
             {
                 var noused = SetCurrentPolicy();
             }
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
         bool mDockInitialized = false;
         protected void ResetDockspace(bool force = false)

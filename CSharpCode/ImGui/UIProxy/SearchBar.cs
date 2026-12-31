@@ -47,44 +47,59 @@ namespace EngineNS.EGui.UIProxy
 
         public unsafe static bool OnDraw(ref bool focused, in ImDrawList drawList, string infoText, ref string searchText, float width)
         {
+            if (searchText == null)
+                searchText = "";
             bool retValue = false;
-            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FramePadding, in StyleConfig.Instance.PGSearchBoxFramePadding);
+            var cfg = StyleConfig.Instance;
+            var hasText = !string.IsNullOrEmpty(searchText);
+            var padding = cfg.PGSearchBoxFramePadding;
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FramePadding, in padding);
             ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameBorderSize, 1.0f);
-            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameRounding, 12.0f);
+            ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_FrameRounding, 4.0f);
 
+            ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_FrameBg, cfg.SecondPanelBackground);
             if (focused)
-                ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Border, EGui.UIProxy.StyleConfig.Instance.PGSearchBoxFocusBorderColor);
+                ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Border, cfg.PGSearchBoxFocusBorderColor);
+            else
+                ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Border, cfg.BorderColor);
 
             ImGuiAPI.SetNextItemWidth(width);
-            //using (var buffer = BigStackBuffer.CreateInstance(64))
-            //{
-            //    buffer.SetTextUtf8("Ch:中");
-            //    ImGuiAPI.TextAsPointer((sbyte*)buffer.GetBuffer());
-            //}
             retValue = ImGuiAPI.InputText("##PropertyGridFilterString", ref searchText);
 
             var itemMin = ImGuiAPI.GetItemRectMin();
             var itemMax = ImGuiAPI.GetItemRectMax();
+            var itemHeight = itemMax.Y - itemMin.Y;
 
-            //Bricks.Input.UInputSystem.StartTextInput();
-            //Bricks.Input.UInputSystem.IMEHandler.SetIMEStatus(true, itemMin);
+            var iconCenter = new Vector2(itemMin.X + 14.0f, itemMin.Y + itemHeight * 0.5f);
+            var iconColor = focused ? cfg.AccentHoveredColor : cfg.TextSecondaryColor;
+            EditorIcons.DrawSearchIcon(in drawList, in iconCenter, 12.0f, iconColor);
 
-            var icon = TtEngine.Instance.UIProxyManager[SearchBarIconKey] as ImageProxy;
-            if (icon != null)
-            {
-                var pos = new Vector2(itemMin.X + 6, itemMin.Y + (itemMax.Y - itemMin.Y - icon.ImageSize.Y) * 0.5f);
-                icon.OnDraw(in drawList, in pos);
-            }
-
-            if (focused)
-                ImGuiAPI.PopStyleColor(1);
+            ImGuiAPI.PopStyleColor(2);
             focused = ImGuiAPI.IsItemFocused();
 
-            if (string.IsNullOrEmpty(searchText))
+            if (!hasText && !string.IsNullOrEmpty(infoText))
             {
                 var textSize = ImGuiAPI.CalcTextSize(infoText, false, 0);
-                var pos = new Vector2(itemMin.X + StyleConfig.Instance.PGSearchBoxFramePadding.X, itemMin.Y + (itemMax.Y - itemMin.Y - textSize.Y) * 0.5f);
-                drawList.AddText(in pos, StyleConfig.Instance.PGSearchBoxInfoTextColor, infoText, null);
+                var pos = new Vector2(itemMin.X + padding.X, itemMin.Y + (itemHeight - textSize.Y) * 0.5f);
+                drawList.AddText(in pos, cfg.PGSearchBoxInfoTextColor, infoText, null);
+            }
+            else if (hasText && width > 56.0f)
+            {
+                var clearSize = Math.Min(16.0f, itemHeight - 4.0f);
+                var clearMin = new Vector2(itemMax.X - clearSize - 6.0f, itemMin.Y + (itemHeight - clearSize) * 0.5f);
+                var clearMax = clearMin + new Vector2(clearSize, clearSize);
+                var clearHover = ImGuiAPI.IsMouseHoveringRect(in clearMin, in clearMax, true);
+                var clearCenter = (clearMin + clearMax) * 0.5f;
+                if (clearHover)
+                {
+                    drawList.AddCircleFilled(in clearCenter, clearSize * 0.5f, cfg.FrameBackgroundHovered, 14);
+                }
+                EditorIcons.DrawClearIcon(in drawList, in clearCenter, 10.0f, clearHover ? cfg.TextHoveredColor : cfg.TextSecondaryColor);
+                if (clearHover && ImGuiAPI.IsMouseClicked(ImGuiMouseButton_.ImGuiMouseButton_Left, false))
+                {
+                    searchText = "";
+                    retValue = true;
+                }
             }
 
             ImGuiAPI.PopStyleVar(3);

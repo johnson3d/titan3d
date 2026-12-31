@@ -628,8 +628,10 @@ namespace EngineNS.Editor.Forms
         }
         protected unsafe void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##VmsSave"))
             {
                 Mesh.SaveAssetTo(Mesh.AssetName);
                 mEditorHistory?.SetSavePoint();
@@ -638,7 +640,7 @@ namespace EngineNS.Editor.Forms
                 //USnapshot.Save(Mesh.AssetName, Mesh.GetAMeta(), PreviewViewport.RenderPolicy.GetFinalShowRSV(), TtEngine.Instance.GfxDevice.RenderContext.mCoreObject.GetImmCommandList());
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Reload", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Reload, TtLocalization.Tr("Reload"), in btSize, false, "##VmsReload"))
             {
 
             }
@@ -646,6 +648,7 @@ namespace EngineNS.Editor.Forms
             // mEditorHistory为null时按钮/快捷键均为空操作, 与旧行为一致
             Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
             Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             //ImGuiAPI.SameLine(0, -1);
             //if (EGui.UIProxy.CustomButton.ToolButton("BuildCluster", in btSize))
             //{
@@ -661,15 +664,21 @@ namespace EngineNS.Editor.Forms
             //    Mesh.LoadClusterMesh();
             //}
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("N", ref mShowNormal, in btSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("Normal", in btSize, ref mShowNormal, "##VmsNormal"))
             {
                 DebugShowTool.ShowNormal = mShowNormal;
             }
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("T", ref mShowTangent, in btSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("Tangent", in btSize, ref mShowTangent, "##VmsTangent"))
             {
                 DebugShowTool.ShowTangent = mShowTangent;
             }
+            ImGuiAPI.SameLine(0, -1);
+            if (EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.Grid, TtLocalization.Tr("Wireframe"), in btSize, ref mWireframe, "##VmsWireframe"))
+            {
+                SetMeshWireFrame(mWireframe);
+            }
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             ImGuiAPI.SameLine(0, -1);
             if (EGui.UIProxy.CustomButton.ToolButton("BuildMeshlets", in btSize))
             {
@@ -708,19 +717,15 @@ namespace EngineNS.Editor.Forms
                 Mesh?.ComputeAndApplyTexelFactor();
             }
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.Checkbox(TtLocalization.Tr("Wireframe"), ref mWireframe))
-            {
-                SetMeshWireFrame(mWireframe);
-            }
-            ImGuiAPI.SameLine(0, -1);
             if (EGui.UIProxy.CustomButton.ToolButton("BuildQuarkDAG", in btSize))
             {
                 BuildQuarkDAG();
             }
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("DAG", ref mShowQuarkDAGPanel, in btSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("DAG", in btSize, ref mShowQuarkDAGPanel, "##VmsDAG"))
             {
             }
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
         bool mWireframe = false;
 

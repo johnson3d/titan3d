@@ -917,7 +917,7 @@ namespace EngineNS.EGui.Controls
         public unsafe void DrawFiles(RName dir, in Vector2 size)
         {
             var cmdlist = ImGuiAPI.GetWindowDrawList();
-            var itemSize = new Vector2(100, 150);
+            var itemSize = new Vector2(114, 154);
 
             var imViewPort = ImGuiAPI.GetWindowViewport();
             var dpiScale = imViewPort->DpiScale;
@@ -1271,11 +1271,6 @@ namespace EngineNS.EGui.Controls
             var rounding = style.ContentBrowserTileRounding;
             cmdlist.AddRectFilled(in itemMin, in itemMax, bgColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
             cmdlist.AddRect(in itemMin, in itemMax, borderColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersAll, borderThickness);
-            if (hovered || selected)
-            {
-                var accentEnd = new Vector2(itemMax.X, itemMin.Y + 2.0f);
-                cmdlist.AddRectFilled(in itemMin, in accentEnd, selected ? style.AccentHoveredColor : style.BorderActiveColor, rounding, ImDrawFlags_.ImDrawFlags_RoundCornersTop);
-            }
         }
 
         enum EViewType
@@ -1400,24 +1395,12 @@ namespace EngineNS.EGui.Controls
             ImGuiAPI.PopStyleColor(2);
             ImGuiAPI.PopStyleVar(2);
         }
-        bool mIsPreFolderMouseDown = false;
-        bool mIsPreFolderMouseHover = false;
-        bool mIsNextFolderMouseDown = false;
-        bool mIsNextFolderMouseHover = false;
-        bool mIsFilterMouseDown = false;
-        bool mIsFilterMouseHover = false;
         bool[] mIsDirMouseDown = new bool[256];
         bool[] mIsDirMouseHover = new bool[256];
-        bool[] mIsDirSplitMouseDown = new bool[256];
-        bool[] mIsDirSplitMouseHover = new bool[256];
         void DrawToolbar(in ImDrawList cmd)
         {
             EGui.UIProxy.Toolbar.BeginToolbar(cmd);
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(cmd,
-                ref mIsPreFolderMouseDown,
-                ref mIsPreFolderMouseHover,
-                TtEngine.Instance.UIProxyManager[FolderView.PreFolderImgName] as EGui.UIProxy.ImageProxy,
-                "", mFolderView.IsPreFolderDisable))
+            if (DrawVectorToolbarNavButton(in cmd, "##CBPrevDir", true, mFolderView.IsPreFolderDisable))
             {
                 mFolderView.CurrentDirHistoryIdx--;
                 if (mFolderView.CurrentDirHistoryIdx <= 0)
@@ -1429,11 +1412,8 @@ namespace EngineNS.EGui.Controls
                 if (mFolderView.CurrentDirHistoryIdx < mFolderView.DirHistory.Count - 1)
                     mFolderView.IsNextFolderDisable = false;
             }
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(cmd,
-                ref mIsNextFolderMouseDown,
-                ref mIsNextFolderMouseHover,
-                TtEngine.Instance.UIProxyManager[FolderView.NextFolderImgName] as EGui.UIProxy.ImageProxy,
-                "", mFolderView.IsNextFolderDisable))
+            ImGuiAPI.SameLine(0, 3);
+            if (DrawVectorToolbarNavButton(in cmd, "##CBNextDir", false, mFolderView.IsNextFolderDisable))
             {
                 mFolderView.CurrentDirHistoryIdx++;
                 if (mFolderView.CurrentDirHistoryIdx >= mFolderView.DirHistory.Count - 1)
@@ -1445,6 +1425,7 @@ namespace EngineNS.EGui.Controls
                 if (mFolderView.CurrentDirHistoryIdx > 0)
                     mFolderView.IsPreFolderDisable = false;
             }
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in cmd);
             if (mFolderView.CurrentDir != null)
             {
                 if(LastDir != mFolderView.CurrentDir)
@@ -1461,6 +1442,8 @@ namespace EngineNS.EGui.Controls
                 {
                     if (i >= mIsDirMouseDown.Length)
                         break;
+                    if (string.IsNullOrEmpty(dirSplits[i]))
+                        continue;
                     if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(cmd,
                         ref mIsDirMouseDown[i], ref mIsDirMouseHover[i], null, dirSplits[i]))
                     {
@@ -1478,19 +1461,46 @@ namespace EngineNS.EGui.Controls
                             }
                         }
                     }
-                    if (i < dirSplits.Length - 1)
+                    if (i < dirSplits.Length - 1 && !string.IsNullOrEmpty(dirSplits[i + 1]))
                     {
-                        if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(cmd,
-                            ref mIsDirSplitMouseDown[i], ref mIsDirSplitMouseHover[i], null, ">"))
-                        {
-
-                        }
+                        ImGuiAPI.SameLine(0, 2);
+                        var sepPos = ImGuiAPI.GetCursorScreenPos();
+                        var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+                        var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+                        var slashSize = ImGuiAPI.CalcTextSize("/", false, -1);
+                        var drawPos = new Vector2(sepPos.X + 2.0f, barTop + (barH - slashSize.Y) * 0.5f);
+                        cmd.AddText(in drawPos, UIProxy.StyleConfig.Instance.TextDisableColor, "/", null);
+                        var dummySz = new Vector2(slashSize.X + 4.0f, 1.0f);
+                        ImGuiAPI.Dummy(in dummySz);
                     }
                 }
             }
             DrawToolbarSummary(cmd);
             DrawRootSettingsButton(cmd);
             EGui.UIProxy.Toolbar.EndToolbar();
+        }
+        bool DrawVectorToolbarNavButton(in ImDrawList cmd, string id, bool left, bool disabled)
+        {
+            var cfg = UIProxy.StyleConfig.Instance;
+            var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+            var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+            const float btnSize = 24.0f;
+            var cur = ImGuiAPI.GetCursorScreenPos();
+            var min = new Vector2(cur.X, barTop + (barH - btnSize) * 0.5f);
+            var max = min + new Vector2(btnSize, btnSize);
+            var sz = new Vector2(btnSize, btnSize);
+            ImGuiAPI.SetCursorScreenPos(in min);
+            bool clicked = ImGuiAPI.InvisibleButton(id, in sz, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft);
+            bool hovered = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            if (!disabled && hovered)
+            {
+                cmd.AddRectFilled(in min, in max, cfg.ToolbarButtonHoveredBg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+                cmd.AddRect(in min, in max, cfg.BorderActiveColor, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+            }
+            var center = (min + max) * 0.5f;
+            var color = disabled ? cfg.ToolbarButtonTextColor_Disable : (hovered ? cfg.ToolbarButtonTextColor_Hover : cfg.ToolbarButtonTextColor);
+            EGui.UIProxy.EditorIcons.DrawNavArrowIcon(in cmd, in center, 13.0f, color, left);
+            return clicked && !disabled;
         }
 
         const string RootSettingsPopupName = "ContentBrowserRootSettings";
@@ -1793,10 +1803,11 @@ namespace EngineNS.EGui.Controls
 
                 if (mFolderView.CurrentDir != null)
                 {
+                    ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 4.0f);
                     //var cmdlist = ImGuiAPI.GetWindowDrawList();
                     if (mSearchBar != null)
                     {
-                        mSearchBar.Width = ImGuiAPI.GetColumnWidth(1) - (style->WindowPadding.X) * 2 - 24;
+                        mSearchBar.Width = MathF.Max(80.0f, ImGuiAPI.GetColumnWidth(1) - (style->WindowPadding.X) * 2 - 40.0f);
                         if (mSearchBar.OnDraw(in cmd, in Support.TtAnyPointer.Default))
                         {
                             if (FilterText != mSearchBar.SearchText)
@@ -1808,20 +1819,32 @@ namespace EngineNS.EGui.Controls
                     {
                         SureSearchBar();
                     }
-                    var frameHeight = ImGuiAPI.GetFrameHeight() + style->FramePadding.Y;
-                    if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(cmd,
-                        ref mIsFilterMouseDown,
-                        ref mIsFilterMouseHover,
-                        TtEngine.Instance.UIProxyManager[FilterImgName] as EGui.UIProxy.ImageProxy,
-                        "", false, frameHeight))
+                    ImGuiAPI.SameLine(0, 6);
+                    var filterBtnSize = new Vector2(26.0f, ImGuiAPI.GetFrameHeight() + 2.0f);
+                    if (ImGuiAPI.InvisibleButton("##AssetFilterBtn", in filterBtnSize, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft))
                     {
                         ImGuiAPI.OpenPopup("AssetFilterMenus", ImGuiPopupFlags_.ImGuiPopupFlags_None);
                     }
+                    var fMin = ImGuiAPI.GetItemRectMin();
+                    var fMax = ImGuiAPI.GetItemRectMax();
+                    var fHovered = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+                    var fCfg = UIProxy.StyleConfig.Instance;
+                    var fBg = mActiveFiltersCount > 0
+                        ? (fHovered ? fCfg.ToggleActiveHoveredBg : fCfg.ToggleActiveBg)
+                        : (fHovered ? fCfg.ToolbarButtonHoveredBg : fCfg.ToolbarButtonBg);
+                    var fBorder = mActiveFiltersCount > 0 ? fCfg.ToggleActiveBorder : (fHovered ? fCfg.BorderActiveColor : fCfg.BorderColor);
+                    cmd.AddRectFilled(in fMin, in fMax, fBg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+                    cmd.AddRect(in fMin, in fMax, fBorder, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+                    var fCenter = (fMin + fMax) * 0.5f;
+                    EGui.UIProxy.EditorIcons.DrawFilterIcon(in cmd, in fCenter, 13.0f,
+                        mActiveFiltersCount > 0 ? 0xFFFFFFFFu : (fHovered ? fCfg.TextHoveredColor : fCfg.TextColor));
                     if(mActiveFiltersCount > 0)
                     {
-                        var pos = ImGuiAPI.GetItemRectMin() + new Vector2(16, 20);
-                        cmd.AddCircleFilled(pos, 5, 0xff0000ff, 16);
+                        var dotPos = new Vector2(fMax.X - 4.0f, fMin.Y + 4.0f);
+                        cmd.AddCircleFilled(in dotPos, 3.5f, fCfg.WarningStringColor, 12);
                     }
+                    if (fHovered)
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Filter Assets & View Mode"));
                     DrawFilterMenu();
 
                     ImGuiAPI.PushStyleVar(ImGuiStyleVar_.ImGuiStyleVar_WindowPadding, new Vector2(8, 8));

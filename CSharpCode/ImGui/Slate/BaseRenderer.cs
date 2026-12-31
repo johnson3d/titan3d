@@ -186,13 +186,16 @@ namespace EngineNS.EGui.Slate
             var iconFont = ResolveFont(TtEngine.Instance.Config.EditorEffectFont, "fonts/fa-solid-900.ttf");
 
             var defaultFont = CreateFontSlot(fontAtlas, editorFont, 15.0f, textRanges);
-            MergeFontInto(fontAtlas, defaultFont, iconFont, 15.0f, iconRanges, true);
+            MergeFontInto(fontAtlas, defaultFont, iconFont, 13.5f, iconRanges, true);
 
-            CreateFontSlot(fontAtlas, editorFont, 13.0f, textRanges);
-            CreateFontSlot(fontAtlas, smallFont, 13.0f, textRanges);
+            var bold13Font = CreateFontSlot(fontAtlas, editorFont, 13.0f, textRanges);
+            MergeFontInto(fontAtlas, bold13Font, iconFont, 11.5f, iconRanges, true);
+            var small13Font = CreateFontSlot(fontAtlas, smallFont, 13.0f, textRanges);
+            MergeFontInto(fontAtlas, small13Font, iconFont, 11.5f, iconRanges, true);
 
             CreateFontSlot(fontAtlas, iconFont, 18.0f, iconRanges);
-            CreateFontSlot(fontAtlas, editorFont, 18.0f, textRanges);
+            var large18Font = CreateFontSlot(fontAtlas, editorFont, 18.0f, textRanges);
+            MergeFontInto(fontAtlas, large18Font, iconFont, 16.0f, iconRanges, true);
 
             if (rendererHasTextures == false)
             {
@@ -318,8 +321,9 @@ namespace EngineNS.EGui.Slate
             if (iconFont)
             {
                 fontConfig.PixelSnapH = true;
-                fontConfig.GlyphMinAdvanceX = sizePixels;
-                fontConfig.GlyphMaxAdvanceX = sizePixels;
+                fontConfig.GlyphMinAdvanceX = sizePixels + 1.0f;
+                fontConfig.GlyphMaxAdvanceX = sizePixels + 2.0f;
+                fontConfig.GlyphOffset = new Vector2(0.0f, 0.5f);
             }
             fontAtlas.AddFontFromFileTTF(fontFile, sizePixels, &fontConfig, glyphRanges);
         }

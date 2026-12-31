@@ -626,11 +626,13 @@ namespace EngineNS.Editor
             {
                 if (PreviewAsset != null)
                 {
-                    ImGuiAPI.SameLine(0, -1);
-                    if (EGui.UIProxy.CustomButton.ToolButton("S", in Vector2.Zero))
+                    ImGuiAPI.SameLine(0, 6);
+                    if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Snapshot"), in Vector2.Zero, false, "##PreviewSnap"))
                     {
                         Editor.TtSnapshot.Save(PreviewAsset, TtEngine.Instance.AssetMetaManager.GetAssetMeta(PreviewAsset), RenderPolicy.GetFinalShowRSV());
                     }
+                    if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        ImGuiAPI.SetTooltip(TtLocalization.Tr("Save Asset Thumbnail Snapshot"));
                     else if (HasAssetSnap == false)
                     {
                         var tm = System.DateTime.Now;

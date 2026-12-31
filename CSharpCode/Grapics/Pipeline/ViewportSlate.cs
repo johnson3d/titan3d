@@ -154,20 +154,35 @@ namespace EngineNS.Graphics.Pipeline
         // 默认 true 保持原有行为; 当宿主 (例如 SceneEditor) 已经把切换 UI
         // 自己画到工具栏上时, 把它设为 false 可避免视口内出现重复的下拉框。
         public bool ShowInteractiveModeCombo { get; set; } = true;
+        static string FormatViewportInteractiveModeName(object mode)
+        {
+            if (mode == null)
+                return "None";
+            var name = mode.GetType().Name;
+            if (name.StartsWith("Tt", StringComparison.Ordinal) && name.Length > 2 && char.IsUpper(name[2]))
+                name = name.Substring(2);
+            const string suffix = "InteractiveMode";
+            if (name.EndsWith(suffix, StringComparison.Ordinal) && name.Length > suffix.Length)
+                name = name.Substring(0, name.Length - suffix.Length);
+            const string vpSuffix = "Viewport";
+            if (name.EndsWith(vpSuffix, StringComparison.Ordinal) && name.Length > vpSuffix.Length)
+                name = name.Substring(0, name.Length - vpSuffix.Length);
+            return name;
+        }
         public virtual Vector2 OnDrawViewportUI(in Vector2 startDrawPos) 
         {
             var usedSize = Vector2.Zero;
             if (ShowInteractiveModeCombo && InteractiveModes != null && InteractiveModes.Count > 1)
             {
-                var currentModeName = CurrentIntercativeMode != null ? CurrentIntercativeMode.GetType().Name : "None";
-                var comboWidth = 150.0f;
+                var currentModeName = FormatViewportInteractiveModeName(CurrentIntercativeMode);
+                var comboWidth = 136.0f;
                 ImGuiAPI.SetNextItemWidth(comboWidth);
                 if (ImGuiAPI.BeginCombo("##InteractiveMode", currentModeName, ImGuiComboFlags_.ImGuiComboFlags_None))
                 {
                     for (int i = 0; i < InteractiveModes.Count; i++)
                     {
                         var mode = InteractiveModes[i];
-                        var modeName = mode.GetType().Name;
+                        var modeName = FormatViewportInteractiveModeName(mode);
                         var isSelected = (mode == CurrentIntercativeMode);
                         if (ImGuiAPI.Selectable(modeName, isSelected, ImGuiSelectableFlags_.ImGuiSelectableFlags_None, in Vector2.Zero))
                         {
@@ -382,15 +397,36 @@ namespace EngineNS.Graphics.Pipeline
             v2Z.Y *= -1;
 
             var v2Center = new Vector2(WorldAxis.X, this.ClientSize.Y - WorldAxis.Y) + DrawOffset;
-            cmdlst.AddLine(in v2Center, v2Center + v2X, (uint)Color4b.Red.ToR8G8B8A8(), 1);
-            cmdlst.AddLine(in v2Center, v2Center + v2Y, (uint)Color4b.Green.ToR8G8B8A8(), 1);
-            cmdlst.AddLine(in v2Center, v2Center + v2Z, (uint)Color4b.Blue.ToR8G8B8A8(), 1);
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var colX = EGui.UIProxy.StyleConfig.Rgb(0xE05252);
+            var colY = EGui.UIProxy.StyleConfig.Rgb(0x52B86A);
+            var colZ = EGui.UIProxy.StyleConfig.Rgb(0x4A9AF5);
+            var endX = v2Center + v2X * 0.72f;
+            var endY = v2Center + v2Y * 0.72f;
+            var endZ = v2Center + v2Z * 0.72f;
 
-            cmdlst.AddText(v2Center + v2X, (uint)Color4b.Red.ToR8G8B8A8(), "x", null);
-            cmdlst.AddText(v2Center + v2Y, (uint)Color4b.Green.ToR8G8B8A8(), "y", null);
-            cmdlst.AddText(v2Center + v2Z, (uint)Color4b.Blue.ToR8G8B8A8(), "z", null);
+            cmdlst.AddLine(in v2Center, in endX, colX, 1.8f);
+            cmdlst.AddLine(in v2Center, in endY, colY, 1.8f);
+            cmdlst.AddLine(in v2Center, in endZ, colZ, 1.8f);
+            cmdlst.AddCircleFilled(in endX, 2.5f, colX, 10);
+            cmdlst.AddCircleFilled(in endY, 2.5f, colY, 10);
+            cmdlst.AddCircleFilled(in endZ, 2.5f, colZ, 10);
+            cmdlst.AddCircleFilled(in v2Center, 2.5f, cfg.TextColor, 10);
 
-            cmdlst.AddText(v2Center, Color4b.LightPink.ToR8G8B8A8(), string.Format("fps={0:F2}", TtEngine.Instance.FPS), null);
+            cmdlst.AddText(endX + new Vector2(4, -6), colX, "X", null);
+            cmdlst.AddText(endY + new Vector2(4, -6), colY, "Y", null);
+            cmdlst.AddText(endZ + new Vector2(4, -6), colZ, "Z", null);
+
+            var fpsText = $"{TtEngine.Instance.FPS:F1} FPS";
+            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_13px);
+            var fpsSize = ImGuiAPI.CalcTextSize(fpsText, false, -1);
+            var pillMin = new Vector2(DrawOffset.X + 10.0f, DrawOffset.Y + this.ClientSize.Y - fpsSize.Y - 14.0f);
+            var pillMax = pillMin + new Vector2(fpsSize.X + 14.0f, fpsSize.Y + 6.0f);
+            cmdlst.AddRectFilled(in pillMin, in pillMax, cfg.ViewportHudBg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            cmdlst.AddRect(in pillMin, in pillMax, cfg.ViewportHudBorder, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+            var fpsPos = new Vector2(pillMin.X + 7.0f, pillMin.Y + 3.0f);
+            cmdlst.AddText(in fpsPos, cfg.TextColor, fpsText, null);
+            TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
         }
         protected virtual void OnViewportClosed()
         {

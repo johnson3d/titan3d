@@ -530,6 +530,9 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Collision", "NativeCode\Bricks\Collision\Collision.vcxitems", "{579066EA-1563-47F7-B50E-ACAEA875DDF6}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataCopyer.All", "Plugins\DataCopyer\DataCopyer.All\DataCopyer.All.csproj", "{00A1A3B9-646E-AA8D-E763-B2604D487775}"
+	ProjectSection(ProjectDependencies) = postProject
+		{0D4FC498-20F3-445F-8F8A-43CBE8891938} = {0D4FC498-20F3-445F-8F8A-43CBE8891938}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CloudWeb", "App\CloudWeb\CloudWeb.csproj", "{27777FC3-83F1-4A42-940E-8E9BA5FEE2AE}"
 EndProject

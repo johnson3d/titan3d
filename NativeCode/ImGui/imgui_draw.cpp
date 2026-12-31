@@ -5968,29 +5968,40 @@ void ImGui::RenderArrow(ImDrawList* draw_list, ImVec2 pos, ImU32 col, ImGuiDir d
     float r = h * 0.40f * scale;
     ImVec2 center = pos + ImVec2(h * 0.50f, h * 0.50f * scale);
 
-    ImVec2 a, b, c;
+    ImVec2 p0, tip, p1;
     switch (dir)
     {
     case ImGuiDir_Up:
+        p0  = ImVec2(-0.76f, +0.34f) * r;
+        tip = ImVec2(+0.00f, -0.42f) * r;
+        p1  = ImVec2(+0.76f, +0.34f) * r;
+        break;
     case ImGuiDir_Down:
-        if (dir == ImGuiDir_Up) r = -r;
-        a = ImVec2(+0.000f, +0.750f) * r;
-        b = ImVec2(-0.866f, -0.750f) * r;
-        c = ImVec2(+0.866f, -0.750f) * r;
+        p0  = ImVec2(-0.76f, -0.34f) * r;
+        tip = ImVec2(+0.00f, +0.42f) * r;
+        p1  = ImVec2(+0.76f, -0.34f) * r;
         break;
     case ImGuiDir_Left:
+        p0  = ImVec2(+0.34f, -0.76f) * r;
+        tip = ImVec2(-0.42f, +0.00f) * r;
+        p1  = ImVec2(+0.34f, +0.76f) * r;
+        break;
     case ImGuiDir_Right:
-        if (dir == ImGuiDir_Left) r = -r;
-        a = ImVec2(+0.750f, +0.000f) * r;
-        b = ImVec2(-0.750f, +0.866f) * r;
-        c = ImVec2(-0.750f, -0.866f) * r;
+        p0  = ImVec2(-0.34f, -0.76f) * r;
+        tip = ImVec2(+0.42f, +0.00f) * r;
+        p1  = ImVec2(-0.34f, +0.76f) * r;
         break;
     case ImGuiDir_None:
     case ImGuiDir_COUNT:
         IM_ASSERT(0);
-        break;
+        return;
     }
-    draw_list->AddTriangleFilled(center + a, center + b, center + c, col);
+    const float thickness = ImClamp(h * 0.105f * scale, 1.35f, 2.15f);
+    draw_list->PathClear();
+    draw_list->PathLineTo(center + p0);
+    draw_list->PathLineTo(center + tip);
+    draw_list->PathLineTo(center + p1);
+    draw_list->PathStroke(col, ImDrawFlags_None, thickness);
 }
 
 void ImGui::RenderBullet(ImDrawList* draw_list, ImVec2 pos, ImU32 col)

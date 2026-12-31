@@ -2570,9 +2570,179 @@ namespace EngineNS.Editor
             return $"pie: running {target} title={game.WorldViewportSlate?.Title} playMode={TtEngine.Instance.PlayMode}";
         }
 
+        // ---------- open_asset / select_scene_node / focus_panel / set_theme ----------
+
+        static volatile int mAssetOpenState = 0;
+        static string mAssetOpenError = null;
+
+        static async Thread.Async.TtTask OpenAssetAsync(string assetName, RName.ERNameType rnameType)
+        {
+            try
+            {
+                var rname = RName.GetRName(assetName, rnameType);
+                var ameta = TtEngine.Instance.AssetMetaManager.GetAssetMeta(rname);
+                if (ameta == null)
+                {
+                    mAssetOpenError = $"asset meta not found: {rname}";
+                    mAssetOpenState = 3;
+                    return;
+                }
+                var type = Rtti.TtTypeDesc.TypeOf(ameta.TypeStr)?.SystemType;
+                var attrs = type?.GetCustomAttributes(typeof(Editor.TtAssetEditorAttribute), false);
+                if (attrs == null || attrs.Length == 0)
+                {
+                    mAssetOpenError = $"no TtAssetEditorAttribute on type: {ameta.TypeStr}";
+                    mAssetOpenState = 3;
+                    return;
+                }
+                var editorAttr = attrs[0] as Editor.TtAssetEditorAttribute;
+                var ok = await TtAssetEditorManager.TryOpenEditor(editorAttr.EditorType, rname, null, true);
+                if (!ok)
+                {
+                    mAssetOpenError = $"TryOpenEditor returned false for {rname}";
+                    mAssetOpenState = 3;
+                    return;
+                }
+                TtMainEditorApplication.NeedFocusWindowName = rname.Name;
+                mAssetOpenState = 2;
+            }
+            catch (Exception ex)
+            {
+                mAssetOpenError = ex.ToString();
+                mAssetOpenState = 3;
+            }
+        }
+
+        static string ToolOpenAsset(JsonElement args)
+        {
+            string name = null;
+            string scope = "Game";
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String)
+                    name = n.GetString();
+                if (args.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String)
+                    scope = t.GetString();
+            }
+            if (string.IsNullOrEmpty(name))
+                return "missing required arg: name";
+            if (GetMainEditor() == null)
+                return "main editor application not ready";
+            if (!Enum.TryParse<RName.ERNameType>(scope, true, out var rnameType))
+                rnameType = RName.ERNameType.Game;
+
+            mAssetOpenError = null;
+            mAssetOpenState = 1;
+            TtEngine.Instance.EventPoster.RunOn((state) =>
+            {
+                OpenAssetAsync(name, rnameType).AddWaitTask();
+                return true;
+            }, Thread.Async.EAsyncTarget.Main);
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (mAssetOpenState == 1)
+            {
+                if (sw.ElapsedMilliseconds > 60000)
+                    return $"open_asset timed out: {name}";
+                System.Threading.Thread.Sleep(50);
+            }
+            if (mAssetOpenState != 2)
+                return $"open_asset failed: {mAssetOpenError ?? "unknown"}";
+            System.Threading.Thread.Sleep(350);
+            return $"asset opened: {name}:{rnameType}";
+        }
+
+        static GamePlay.Scene.TtNode FindNodeByName(GamePlay.Scene.TtNode root, string targetName)
+        {
+            if (root == null)
+                return null;
+            if (string.Equals(root.NodeName, targetName, StringComparison.OrdinalIgnoreCase))
+                return root;
+            for (int i = 0; i < root.Children.Count; i++)
+            {
+                var found = FindNodeByName(root.Children[i], targetName);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
+        static string ToolSelectSceneNode(JsonElement args)
+        {
+            string nodeName = null;
+            string sceneName = null;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String)
+                    nodeName = n.GetString();
+                if (args.TryGetProperty("scene", out var s) && s.ValueKind == JsonValueKind.String)
+                    sceneName = s.GetString();
+            }
+            if (string.IsNullOrEmpty(nodeName))
+                return "missing required arg: node";
+
+            string result = null;
+            var err = RunOnMainAndWait(() =>
+            {
+                var se = FindSceneEditor(sceneName);
+                if (se == null) { result = "no open scene editor"; return; }
+                var target = FindNodeByName(se.PreviewViewport?.World?.Root, nodeName);
+                if (target == null) { result = $"node not found: {nodeName}"; return; }
+                se.PreviewViewport.OnHitproxySelectedMulti(true, target);
+                TtMainEditorApplication.NeedFocusPanelName = EGui.UIProxy.DockProxy.GetDockWindowName("NodeDetails", se.DockKeyClass);
+                result = $"selected node: {target.NodeName} ({target.GetType().Name})";
+            }, 10000);
+            return err ?? result;
+        }
+
+        static string ToolFocusPanel(JsonElement args)
+        {
+            string windowName = null;
+            string panelName = null;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("window", out var w) && w.ValueKind == JsonValueKind.String)
+                    windowName = w.GetString();
+                if (args.TryGetProperty("panel", out var p) && p.ValueKind == JsonValueKind.String)
+                    panelName = p.GetString();
+            }
+            var err = RunOnMainAndWait(() =>
+            {
+                if (!string.IsNullOrEmpty(windowName))
+                    TtMainEditorApplication.NeedFocusWindowName = windowName;
+                if (!string.IsNullOrEmpty(panelName))
+                {
+                    var active = GetMainEditor()?.AssetEditorManager?.CurrentActiveEditor?.GetRootForm();
+                    if (active != null && active.DockKeyClass.m_ClassId != 0)
+                        TtMainEditorApplication.NeedFocusPanelName = EGui.UIProxy.DockProxy.GetDockWindowName(panelName, active.DockKeyClass);
+                    else
+                        TtMainEditorApplication.NeedFocusPanelName = panelName;
+                }
+            }, 5000);
+            return err ?? $"focused window={windowName ?? "-"} panel={panelName ?? "-"}";
+        }
+
+        static string ToolSetTheme(JsonElement args)
+        {
+            string presetName = null;
+            if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("preset", out var p) && p.ValueKind == JsonValueKind.String)
+                presetName = p.GetString();
+            if (string.IsNullOrEmpty(presetName) || !Enum.TryParse<EGui.UIProxy.ETitanThemePreset>(presetName, true, out var preset))
+                return "invalid preset; expected StudioDark | GraphiteDark | TitanSlateDark";
+            var err = RunOnMainAndWait(() =>
+            {
+                EGui.UIProxy.StyleConfig.Instance.ThemePreset = preset;
+            }, 5000);
+            return err ?? $"theme set to {preset}";
+        }
+
         public static void RegisterAndStartup()
         {
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("open_scene", ToolOpenScene);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("open_asset", ToolOpenAsset);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("select_scene_node", ToolSelectSceneNode);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("focus_panel", ToolFocusPanel);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("set_theme", ToolSetTheme);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("pie", ToolPie);
                         Bricks.AIGC.TtEngineMCPServer.RegisterTool("renderdoc_capture", ToolRenderDocCapture);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("goto_level", ToolGotoLevel);

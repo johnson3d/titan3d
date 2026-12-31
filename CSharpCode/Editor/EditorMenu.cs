@@ -595,6 +595,8 @@ namespace EngineNS.Editor
 
                 PluginMenuManager.DrawPluginsMenu();
 
+                DrawMainMenuRightBadges(in drawList);
+
                 ImGuiAPI.EndMenuBar();
             }
             DrawCommandDialog();
@@ -606,6 +608,47 @@ namespace EngineNS.Editor
                 RunLakeHotfix(hash);
             }
 #endif
+        }
+        private unsafe void DrawMainMenuRightBadges(in ImDrawList drawList)
+        {
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var themeLabel = EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Palette, cfg.ThemePreset.ToString());
+            var projectLabel = $"{TtEngine.Instance.Config.ConfigName}  /  Titan";
+
+            var themeSize = ImGuiAPI.CalcTextSize(themeLabel, false, -1);
+            var projectSize = ImGuiAPI.CalcTextSize(projectLabel, false, -1);
+            var pillW = themeSize.X + 16.0f;
+            var totalRightW = projectSize.X + 14.0f + pillW + 8.0f;
+            var avail = ImGuiAPI.GetContentRegionAvail().X;
+            if (avail <= totalRightW + 12.0f)
+                return;
+
+            var cur = ImGuiAPI.GetCursorScreenPos();
+            var barHeight = ImGuiAPI.GetFrameHeight();
+            var rightStart = cur.X + avail - totalRightW;
+
+            var projPos = new Vector2(rightStart, cur.Y + (barHeight - projectSize.Y) * 0.5f);
+            drawList.AddText(in projPos, cfg.TextSecondaryColor, projectLabel, null);
+
+            var pillMin = new Vector2(rightStart + projectSize.X + 12.0f, cur.Y + 2.0f);
+            var pillH = Math.Max(16.0f, barHeight - 4.0f);
+            var pillMax = new Vector2(pillMin.X + pillW, pillMin.Y + pillH);
+            var pillSize = new Vector2(pillW, pillH);
+
+            ImGuiAPI.SetCursorScreenPos(in pillMin);
+            if (ImGuiAPI.InvisibleButton("##MainMenuThemeSwitch", in pillSize, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft))
+            {
+                cfg.CycleThemePreset();
+            }
+            bool hovered = ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None);
+            var bg = hovered ? cfg.ToolbarButtonHoveredBg : cfg.ToolbarButtonBg;
+            var border = hovered ? cfg.BorderActiveColor : cfg.BorderColor;
+            drawList.AddRectFilled(in pillMin, in pillMax, bg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in pillMin, in pillMax, border, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+            var themePos = new Vector2(pillMin.X + 8.0f, pillMin.Y + (pillH - themeSize.Y) * 0.5f);
+            drawList.AddText(in themePos, hovered ? cfg.TextHoveredColor : cfg.TextColor, themeLabel, null);
+            if (hovered)
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Click to switch editor theme preset (StudioDark / GraphiteDark / TitanSlateDark)"));
         }
 
 #if PWindow

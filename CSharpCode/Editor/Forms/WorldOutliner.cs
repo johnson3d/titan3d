@@ -79,6 +79,86 @@ namespace EngineNS.Editor.Forms
         public uint DockId { get; set; }
         public ImGuiWindowClass DockKeyClass { get; }
         public ImGuiCond_ DockCond { get; set; } = ImGuiCond_.ImGuiCond_FirstUseEver;
+        string mSearchFilter = "";
+        bool mSearchFocused = false;
+
+        static string GetFriendlyNodeTypeName(GamePlay.Scene.TtNode node)
+        {
+            if (node == null)
+                return string.Empty;
+            var typeName = node.GetType().Name;
+            if (typeName.StartsWith("Tt", StringComparison.Ordinal) && typeName.Length > 2 && char.IsUpper(typeName[2]))
+                typeName = typeName.Substring(2);
+            if (typeName.EndsWith("Node", StringComparison.Ordinal) && typeName.Length > 4)
+                typeName = typeName.Substring(0, typeName.Length - 4);
+            return typeName;
+        }
+        static string GetNodeTypeIcon(string friendlyType)
+        {
+            if (string.IsNullOrEmpty(friendlyType))
+                return EGui.UIProxy.EditorIcons.Cube;
+            if (friendlyType.IndexOf("Sun", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                friendlyType.IndexOf("Light", StringComparison.OrdinalIgnoreCase) >= 0)
+                return EGui.UIProxy.EditorIcons.Sun;
+            if (friendlyType.IndexOf("Camera", StringComparison.OrdinalIgnoreCase) >= 0)
+                return EGui.UIProxy.EditorIcons.Camera;
+            if (friendlyType.IndexOf("Scene", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                friendlyType.IndexOf("Sky", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                friendlyType.IndexOf("Cloud", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                friendlyType.IndexOf("Fog", StringComparison.OrdinalIgnoreCase) >= 0)
+                return EGui.UIProxy.EditorIcons.Layers;
+            if (friendlyType.IndexOf("Grid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                friendlyType.IndexOf("Terrain", StringComparison.OrdinalIgnoreCase) >= 0)
+                return EGui.UIProxy.EditorIcons.Grid;
+            if (friendlyType.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                friendlyType.IndexOf("Particle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                friendlyType.IndexOf("Nebula", StringComparison.OrdinalIgnoreCase) >= 0)
+                return EGui.UIProxy.EditorIcons.Bolt;
+            return EGui.UIProxy.EditorIcons.Cube;
+        }
+
+        static bool MatchesFilterRecursive(INodeUIProvider provider, string filter)
+        {
+            if (provider == null)
+                return false;
+            if (string.IsNullOrEmpty(filter))
+                return true;
+            if (!string.IsNullOrEmpty(provider.NodeName) && provider.NodeName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            if (provider is GamePlay.Scene.TtNode node)
+            {
+                if (node.IsShowInOutliner == false)
+                    return false;
+                var friendlyType = GetFriendlyNodeTypeName(node);
+                if (friendlyType.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            int count = provider.NumOfChildUI();
+            for (int i = 0; i < count; i++)
+            {
+                if (MatchesFilterRecursive(provider.GetChildUI(i), filter))
+                    return true;
+            }
+            return false;
+        }
+
+        static int CountVisibleNodes(INodeUIProvider provider)
+        {
+            if (provider == null)
+                return 0;
+            int total = 0;
+            if (provider is GamePlay.Scene.TtNode node)
+            {
+                if (node.IsShowInOutliner == false)
+                    return 0;
+                total = 1;
+            }
+            int count = provider.NumOfChildUI();
+            for (int i = 0; i < count; i++)
+                total += CountVisibleNodes(provider.GetChildUI(i));
+            return total;
+        }
+
         public virtual unsafe void DrawAsChildWindow(in Vector2 size)
         {
             EGui.UIProxy.StyleConfig.Instance.PushPanelChildStyle(EGui.UIProxy.StyleConfig.Instance.SecondPanelBackground);
@@ -120,6 +200,41 @@ namespace EngineNS.Editor.Forms
         {
             if (World == null)
                 return;
+
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            var availWidth = ImGuiAPI.GetContentRegionAvail().X;
+
+            ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 4.0f);
+            ImGuiAPI.Indent(6.0f);
+            EGui.UIProxy.SearchBarProxy.OnDraw(ref mSearchFocused, in drawList,
+                TtLocalization.Tr("Search name or type..."), ref mSearchFilter, MathF.Max(80.0f, availWidth - 12.0f));
+            ImGuiAPI.Unindent(6.0f);
+
+            // Column header strip (Name / Type + node count)
+            var headerMin = ImGuiAPI.GetCursorScreenPos() + new Vector2(0.0f, 3.0f);
+            const float headerH = 22.0f;
+            var headerMax = new Vector2(headerMin.X + availWidth, headerMin.Y + headerH);
+            drawList.AddRectFilled(in headerMin, in headerMax, cfg.PGHeadColor, 0.0f, ImDrawFlags_.ImDrawFlags_None);
+            var lineA = new Vector2(headerMin.X, headerMax.Y - 1.0f);
+            var lineB = new Vector2(headerMax.X, headerMax.Y - 1.0f);
+            drawList.AddLine(in lineA, in lineB, cfg.BorderColor, 1.0f);
+
+            TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_13px);
+            var nameLabel = TtLocalization.Tr("Object Name");
+            var nameSize = ImGuiAPI.CalcTextSize(nameLabel, false, -1);
+            var namePos = new Vector2(headerMin.X + 8.0f, headerMin.Y + (headerH - nameSize.Y) * 0.5f);
+            drawList.AddText(in namePos, cfg.TextSecondaryColor, nameLabel, null);
+
+            int nodeCount = CountVisibleNodes(World.Root);
+            var typeLabel = $"{TtLocalization.Tr("Type")} ({nodeCount})";
+            var typeSize = ImGuiAPI.CalcTextSize(typeLabel, false, -1);
+            var typePos = new Vector2(headerMax.X - typeSize.X - 8.0f, headerMin.Y + (headerH - typeSize.Y) * 0.5f);
+            drawList.AddText(in typePos, cfg.TextSecondaryColor, typeLabel, null);
+            TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
+
+            var headerDummy = new Vector2(availWidth, headerH + 4.0f);
+            ImGuiAPI.Dummy(in headerDummy);
 
             ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Header, EGui.UIProxy.StyleConfig.Instance.TVHeader);
             ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_HeaderActive, EGui.UIProxy.StyleConfig.Instance.TVHeaderActive);
@@ -173,6 +288,8 @@ namespace EngineNS.Editor.Forms
             var node = provider as GamePlay.Scene.TtNode;
             if (node?.IsShowInOutliner == false)
                 return false;
+            if (!string.IsNullOrEmpty(mSearchFilter) && !MatchesFilterRecursive(provider, mSearchFilter))
+                return false;
 
             if (ShouldDrawEditorVisibilityToggle(node))
             {
@@ -187,7 +304,72 @@ namespace EngineNS.Editor.Forms
             }
             try
             {
-                return provider.DrawNode(parent,this, index, NumOfChild);
+                if (!string.IsNullOrEmpty(mSearchFilter))
+                    ImGuiAPI.SetNextItemOpen(true, ImGuiCond_.ImGuiCond_Always);
+                else if (parent == null)
+                    ImGuiAPI.SetNextItemOpen(true, ImGuiCond_.ImGuiCond_FirstUseEver);
+                var opened = provider.DrawNode(parent, this, index, NumOfChild);
+                if (node != null)
+                {
+                    var friendlyType = GetFriendlyNodeTypeName(node);
+                    if (!string.IsNullOrEmpty(friendlyType))
+                    {
+                        var cfg = EGui.UIProxy.StyleConfig.Instance;
+                        var drawList = ImGuiAPI.GetWindowDrawList();
+                        var rowMin = ImGuiAPI.GetItemRectMin();
+                        var rowMax = ImGuiAPI.GetItemRectMax();
+                        var winRight = ImGuiAPI.GetWindowPos().X + ImGuiAPI.GetWindowContentRegionMax().X;
+
+                        var displayNodeName = string.IsNullOrEmpty(provider.NodeName) ? "EmptyName" : provider.NodeName;
+                        var nodeNameWidth = ImGuiAPI.CalcTextSize(displayNodeName, false, -1).X;
+                        var treeArrowAdvance = ImGuiAPI.GetFontSize() + cfg.PanelFramePadding.X * 2.0f + 8.0f;
+                        var labelEndX = rowMin.X + treeArrowAdvance + nodeNameWidth + 14.0f;
+                        var availTypeW = (winRight - 8.0f) - labelEndX;
+
+                        TtEngine.Instance.GfxDevice.SlateRenderer.PushFont((int)EGui.Slate.TtBaseRenderer.enFont.Font_13px);
+                        var typeIcon = GetNodeTypeIcon(friendlyType);
+                        var fullDisplay = EGui.UIProxy.EditorIcons.WithIcon(typeIcon, friendlyType);
+                        var fullSize = ImGuiAPI.CalcTextSize(fullDisplay, false, -1);
+                        var iconOnlySize = ImGuiAPI.CalcTextSize(typeIcon, false, -1);
+                        var iconPrefixWidth = ImGuiAPI.CalcTextSize(typeIcon + "  ", false, -1).X;
+
+                        string drawDisplay = null;
+                        bool clipped = false;
+                        if (availTypeW >= fullSize.X)
+                        {
+                            drawDisplay = fullDisplay;
+                        }
+                        else if (availTypeW >= iconPrefixWidth + 28.0f)
+                        {
+                            var shortType = EGui.UIProxy.EditorIcons.TruncateToWidth(friendlyType, availTypeW - iconPrefixWidth);
+                            drawDisplay = EGui.UIProxy.EditorIcons.WithIcon(typeIcon, shortType);
+                            clipped = true;
+                        }
+                        else if (availTypeW >= iconOnlySize.X)
+                        {
+                            drawDisplay = typeIcon;
+                            clipped = true;
+                        }
+                        else
+                        {
+                            clipped = true;
+                        }
+
+                        if (!string.IsNullOrEmpty(drawDisplay))
+                        {
+                            var tSize = ImGuiAPI.CalcTextSize(drawDisplay, false, -1);
+                            var tPos = new Vector2(winRight - tSize.X - 8.0f, rowMin.Y + ((rowMax.Y - rowMin.Y) - tSize.Y) * 0.5f);
+                            drawList.AddText(in tPos, node.Selected ? cfg.TextColor : cfg.TextSecondaryColor, drawDisplay, null);
+                        }
+                        TtEngine.Instance.GfxDevice.SlateRenderer.PopFont();
+
+                        if (clipped && ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                        {
+                            ImGuiAPI.SetTooltip($"{displayNodeName}  ({friendlyType})");
+                        }
+                    }
+                }
+                return opened;
             }
             finally
             {
@@ -217,7 +399,10 @@ namespace EngineNS.Editor.Forms
         protected virtual void DrawEditorVisibilityToggle(GamePlay.Scene.TtNode node)
         {
             var visible = node.IsEditorVisible;
-            var buttonSize = new Vector2(18, 18);
+            var rowHeight = ImGuiAPI.GetTextLineHeight() + 4.0f;
+            var cursor = ImGuiAPI.GetCursorPos();
+            ImGuiAPI.SetCursorPos(new Vector2(cursor.X + 4.0f, cursor.Y));
+            var buttonSize = new Vector2(18.0f, rowHeight);
             var id = $"##OutlinerEditorVisible_{GetEditorVisibilityButtonId(node)}";
             if (ImGuiAPI.InvisibleButton(id, in buttonSize, ImGuiButtonFlags_.ImGuiButtonFlags_MouseButtonLeft))
             {

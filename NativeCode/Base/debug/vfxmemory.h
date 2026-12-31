@@ -59,7 +59,7 @@ namespace	VFX_Memory
 
 	enum
 	{
-		__align_size = 8,
+		__align_size = 16,
 		__pool_size = 128,
 		__max_bytes = 256
 	};
@@ -122,7 +122,9 @@ namespace	VFX_Memory
 		size_t			id;
 		LPCSTR			debuginfo;
 		size_t			size;
-		#define DCCCNUM 1
+		// Two guard words keep the anonymous union (and its data member)
+		// at offset 64 on x64, and make the trailing area a multiple of 16.
+		#define DCCCNUM 2
 		size_t			dccc[DCCCNUM];
 		inline void SetDCCC(size_t cc)
 		{
@@ -156,8 +158,15 @@ namespace	VFX_Memory
 		_large_cookie * prev;
 		_large_cookie * next;
 		size_t			dccc;
+		size_t			cookieAlignmentPad;
 		_small_cookie	cookie;
 	};
+	static_assert(__align_size == 16, "Allocator alignment must cover max_align_t");
+	// Payload starts at sizeof(cookie) - sizeof(void*) because the trailing
+	// union is pointer-sized. Avoid offsetof here: CppWeaving's libclang pass
+	// does not constant-evaluate offsetof on the anonymous union member.
+	static_assert((sizeof(_small_cookie) - sizeof(void*)) % __align_size == 0, "small cookie header stride must be 16-byte aligned");
+	static_assert((sizeof(_large_cookie) - sizeof(void*)) % __align_size == 0, "large cookie header stride must be 16-byte aligned");
 
 	class __memory_init;
 

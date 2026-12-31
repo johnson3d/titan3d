@@ -11,7 +11,7 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
     {
         public static TtMaterialEditorStyles Instance = new TtMaterialEditorStyles();
         public EGui.TtUVAnim FunctionIcon = new EGui.TtUVAnim(0xFF00FF00, 25);
-        public uint FunctionTitleColor = 0xFF204020;
+        public uint FunctionTitleColor = EGui.UIProxy.StyleConfig.Rgb(0x285A42);
         public uint FunctionBGColor = 0x80808080;
         public LinkDesc NewInOutPinDesc(string linkType = "Value")
         {
@@ -24,8 +24,8 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
             result.DisconnectIcon.Size = new Vector2(15, 11);
 
             result.ExtPadding = 0;
-            result.LineThinkness = 3;
-            result.LineColor = 0xFFFF0000;
+            result.LineThinkness = 2.5f;
+            result.LineColor = EGui.UIProxy.StyleConfig.Rgb(0x4EA1F3);
             result.CanLinks.Add(linkType);
             return result;
         }
@@ -373,8 +373,11 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
         }
         protected void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##MatEdSave"))
             {
                 var noused = Save();
             }
@@ -382,8 +385,16 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
             // mEditorHistory为null时按钮/快捷键均为空操作
             EngineNS.Editor.Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
             EngineNS.Editor.Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Compile", in btSize))
+            if (EGui.UIProxy.CustomButton.AccentButton(
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Bolt, TtLocalization.Tr("Compile")),
+                in btSize,
+                cfg.AccentColor,
+                cfg.AccentHoveredColor,
+                cfg.AccentActiveColor,
+                cfg.ToggleActiveBorder,
+                "##MatEdCompile"))
             {
                 var xml = new System.Xml.XmlDocument();
                 var xmlRoot = xml.CreateElement($"Root", xml.NamespaceURI);
@@ -406,7 +417,7 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                 //Material.SerialId++;
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Test", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Play, TtLocalization.Tr("Test"), in btSize, false, "##MatEdTest"))
             {
                 Graphics.Pipeline.Shader.TtMaterial.GetTextureSpaceResult(this.Material).AddWaitTask((task) =>
                 {
@@ -424,6 +435,7 @@ namespace EngineNS.Bricks.CodeBuilder.ShaderNode
                     result.Buffer.FreeBuffer();
                 });
             }
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
         bool ShowNodeGraph = true;
         protected void DrawShaderGraph()

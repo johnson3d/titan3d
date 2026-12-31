@@ -1131,22 +1131,35 @@ namespace EngineNS
 #if PWindow
                             var code = TtDataCopyer.GenCode(hash);
                             var file = this.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource) + "codegen/Windows/DataCopyer/Copyer.gen.cs";
-                            TtFileManager.WriteAllText(file, code);
-
-                            Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Warning, $"Plugin DataCopyer need build");
-
-                            mDataCopyer = null;
-                            var path = TtEngine.Instance.FileManager.GetRoot(TtFileManager.ERootDir.PluginSource);
-                            var proj = TtFileManager.CombinePath(path, "DataCopyer/DataCopyer.All/DataCopyer.All.csproj");
-                            if (Bricks.AssemblyLoader.TtPluginModule.BuildProject(proj))
+                            if (string.IsNullOrEmpty(code))
                             {
-                                serverPlugin.ForceReload();
-                                mDataCopyer = serverPlugin.GetPluginObject<TtDataCopyer>();
+                                Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Error, $"Plugin DataCopyer generated empty code for {file}");
+                                TtNativeWindow.MessageBoxA(IntPtr.Zero, "Plugin DataCopyer generated empty code", "DataCopyer", 0);
+                                TtEngine.Instance.PostQuitMessage();
                             }
                             else
                             {
-                                TtNativeWindow.MessageBoxA(IntPtr.Zero, "Plugin DataCopyer built failed, Please compile the plugin and its dependencies", "DataCopyer", 0);
-                                TtEngine.Instance.PostQuitMessage();
+                                // 先写临时文件再原子替换：生成物约 10MB，直接截断写入中途异常会留下 0 字节文件。
+                                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
+                                var tempFile = file + "." + System.Guid.NewGuid().ToString("N") + ".tmp";
+                                System.IO.File.WriteAllText(tempFile, code, new System.Text.UTF8Encoding(false));
+                                System.IO.File.Move(tempFile, file, true);
+
+                                Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Warning, $"Plugin DataCopyer need build");
+
+                                mDataCopyer = null;
+                                var path = TtEngine.Instance.FileManager.GetRoot(TtFileManager.ERootDir.PluginSource);
+                                var proj = TtFileManager.CombinePath(path, "DataCopyer/DataCopyer.All/DataCopyer.All.csproj");
+                                if (Bricks.AssemblyLoader.TtPluginModule.BuildProject(proj))
+                                {
+                                    serverPlugin.ForceReload();
+                                    mDataCopyer = serverPlugin.GetPluginObject<TtDataCopyer>();
+                                }
+                                else
+                                {
+                                    TtNativeWindow.MessageBoxA(IntPtr.Zero, "Plugin DataCopyer built failed, Please compile the plugin and its dependencies", "DataCopyer", 0);
+                                    TtEngine.Instance.PostQuitMessage();
+                                }
                             }
 #else
                             Profiler.Log.WriteLine<Profiler.TtIOCategory>(Profiler.ELogTag.Warning, $"Plugin DataCopyer is null");

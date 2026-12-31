@@ -73,8 +73,8 @@ namespace EngineNS.Bricks.NodeGraph
     {
         public EGui.TtUVAnim Icon { get; set; } = new EGui.TtUVAnim();
         public EGui.TtUVAnim DisconnectIcon { get; set; } = new EGui.TtUVAnim();
-        public uint LineColor { get; set; } = 0xFFFF0000; // 0xFF00FFFF
-        public float LineThinkness { get; set; } = 3.0f;
+        public uint LineColor { get; set; } = EGui.UIProxy.StyleConfig.Rgb(0x4EA1F3);
+        public float LineThinkness { get; set; } = 2.5f;
         public float ExtPadding { get; set; } = 10;
         
         public List<string> CanLinks { get; } = new List<string>();
@@ -352,7 +352,7 @@ namespace EngineNS.Bricks.NodeGraph
             ParentGraph = null;
             TitleHeight = 0;
             BackColor = 0xFF808080;
-            TitleColor = 0xFF800000;
+            TitleColor = UNodeGraphStyles.DefaultStyles?.DefaultTitleColor ?? EGui.UIProxy.StyleConfig.Rgb(0x2B5B84);
             Position.SetValue(0, 0);
             Size.SetValue(0, 0);
             PrevSize.SetValue(0, 0);

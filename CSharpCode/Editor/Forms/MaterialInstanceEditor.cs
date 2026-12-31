@@ -295,8 +295,10 @@ namespace EngineNS.Editor.Forms
 
         protected unsafe void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##MatInstSave"))
             {
                 Material.SaveAssetTo(Material.AssetName);
                 Material.SerialId++;
@@ -309,7 +311,7 @@ namespace EngineNS.Editor.Forms
                 //USnapshot.Save(Material.AssetName, Material.GetAMeta(), PreviewViewport.RenderPolicy.GetFinalShowRSV(), TtEngine.Instance.GfxDevice.RenderContext.mCoreObject.GetImmCommandList());
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("Reload", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Reload, TtLocalization.Tr("Reload"), in btSize, false, "##MatInstReload"))
             {
                 
             }
@@ -317,6 +319,7 @@ namespace EngineNS.Editor.Forms
             // mEditorHistory为null时按钮/快捷键均为空操作
             Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
             Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
         
         public void OnEvent(in Bricks.Input.Event e)

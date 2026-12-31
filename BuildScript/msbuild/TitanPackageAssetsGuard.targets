@@ -87,11 +87,26 @@
     <Message Condition="'$(_TitanAssetsClosureLost)' == 'true'" Importance="high"
              Text="TitanPackageAssets: $(MSBuildProjectName) 的 $(_TitanAssetsPath) 里有 Engine.Window 却缺 $(_TitanEngineClosureProbe) —— ProjectReference 的传递闭包丢了（VS 隐式还原的退化产物，deps.json 会因此没有 runtimeTargets，DllImport(&quot;SDL3&quot;) 运行时找不到），改用 MSBuild 还原路径重新还原。" />
 
-    <MSBuild Condition="'$(_TitanNeedsRestore)' == 'true'"
-             Projects="$(MSBuildProjectFullPath)"
-             Targets="Restore"
-             BuildInParallel="false"
-             Properties="RestoreForce=true" />
+    <!--
+      自愈还原起独立进程，不用进程内 <MSBuild Targets="Restore">：VS 里守卫跑在 IDE 进程内的 MSBuild 中，
+      进程内再对同一工程求值会继承宿主/缓存状态，实测 Engine.Window 这类重型工程会报 NU1010
+      （PackageReference 在缓存求值里找不到对应 PackageVersion），而同样参数另起 MSBuild 进程还原完全正常。
+      独立进程重新求值，首次失败再重试一次（还原是幂等的）。
+    -->
+    <PropertyGroup Condition="'$(_TitanNeedsRestore)' == 'true'">
+      <_TitanRestoreFileName Condition="Exists('$(MSBuildToolsPath)\MSBuild.exe')">&quot;$(MSBuildToolsPath)\MSBuild.exe&quot;</_TitanRestoreFileName>
+      <_TitanRestoreFileName Condition="'$(_TitanRestoreFileName)' == '' and '$(DOTNET_HOST_PATH)' != ''">&quot;$(DOTNET_HOST_PATH)&quot;</_TitanRestoreFileName>
+      <_TitanRestoreFileName Condition="'$(_TitanRestoreFileName)' == ''">dotnet</_TitanRestoreFileName>
+      <_TitanRestoreArgs Condition="Exists('$(MSBuildToolsPath)\MSBuild.exe')">-t:Restore -p:RestoreForce=true -m:1 -v:m -nologo -nodeReuse:false -p:Configuration=$(Configuration) &quot;-p:Platform=$(Platform)&quot; &quot;$(MSBuildProjectFullPath)&quot;</_TitanRestoreArgs>
+      <_TitanRestoreArgs Condition="!Exists('$(MSBuildToolsPath)\MSBuild.exe')">restore &quot;$(MSBuildProjectFullPath)&quot; --force -v m --disable-parallel</_TitanRestoreArgs>
+    </PropertyGroup>
+    <Exec Condition="'$(_TitanNeedsRestore)' == 'true'"
+          Command="$(_TitanRestoreFileName) $(_TitanRestoreArgs)"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_TitanRestoreExitCode" />
+    </Exec>
+    <Exec Condition="'$(_TitanNeedsRestore)' == 'true' and '$(_TitanRestoreExitCode)' != '0'"
+          Command="$(_TitanRestoreFileName) $(_TitanRestoreArgs)" />
 
     <PropertyGroup Condition="'$(_TitanNeedsRestore)' == 'true'">
       <_TitanAssetsText>$([System.IO.File]::ReadAllText('$(_TitanAssetsPath)'))</_TitanAssetsText>

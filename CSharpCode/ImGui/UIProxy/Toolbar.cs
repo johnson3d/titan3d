@@ -64,23 +64,32 @@ namespace EngineNS.EGui.UIProxy
         }
 
         public static Vector2 RectMax;
+        public static Vector2 RectMin;
+        public static bool IsInToolbar;
         public static unsafe void BeginToolbar(in ImDrawList drawList, bool drawSplitline = true)
         {
             var style = ImGuiAPI.GetStyle();
             var cursorPos = ImGuiAPI.GetCursorScreenPos();
             var windowWidth = ImGuiAPI.GetWindowContentRegionWidth();
-            RectMax = cursorPos + new Vector2(windowWidth, EGui.UIProxy.StyleConfig.Instance.ToolbarHeight);
-            drawList.AddRectFilled(in cursorPos, in RectMax, EGui.UIProxy.StyleConfig.Instance.ToolbarBG, 0.0f, ImDrawFlags_.ImDrawFlags_None);
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            RectMin = cursorPos;
+            RectMax = cursorPos + new Vector2(windowWidth, cfg.ToolbarHeight);
+            IsInToolbar = true;
+            drawList.AddRectFilled(in cursorPos, in RectMax, cfg.ToolbarBG, 0.0f, ImDrawFlags_.ImDrawFlags_None);
             if (drawSplitline)
             {
-                var thickness = 1;
-                drawList.AddLine(new Vector2(cursorPos.X, RectMax.Y - thickness), new Vector2(RectMax.X, RectMax.Y - thickness), EGui.UIProxy.StyleConfig.Instance.WindowBackground, thickness);
+                var thickness = 1.0f;
+                drawList.AddLine(new Vector2(cursorPos.X, RectMax.Y - thickness), new Vector2(RectMax.X, RectMax.Y - thickness), cfg.BorderColor, thickness);
             }
+            var startCursor = new Vector2(cursorPos.X + 8.0f, cursorPos.Y);
+            ImGuiAPI.SetCursorScreenPos(in startCursor);
             ImGuiAPI.BeginGroup();
         }
         public static void EndToolbar()
         {
-            ImGuiAPI.SetCursorScreenPos(in RectMax);
+            IsInToolbar = false;
+            var endCursor = new Vector2(RectMin.X, RectMax.Y);
+            ImGuiAPI.SetCursorScreenPos(in endCursor);
             ImGuiAPI.Dummy(in Vector2.Zero);
             ImGuiAPI.EndGroup();
         }
@@ -132,66 +141,80 @@ namespace EngineNS.EGui.UIProxy
         {
             ImGuiAPI.SameLine(itemOffset, itemSpacing);
 
+            var cfg = StyleConfig.Instance;
             if (parentHeight < 0)
-                parentHeight = StyleConfig.Instance.ToolbarHeight;
+                parentHeight = cfg.ToolbarHeight;
 
             bool retValue = false;
             var cursorScrPos = ImGuiAPI.GetCursorScreenPos();
-            ImGuiAPI.BeginGroup(); 
-            var tempScrPos = cursorScrPos;
-            var clickDelta = 0.0f;
-            if(isMouseDown)
+            if (Toolbar.IsInToolbar)
+                cursorScrPos.Y = Toolbar.RectMin.Y;
+
+            const float padX = 7.0f;
+            const float padY = 4.0f;
+            float contentWidth = 0.0f;
+            float contentHeight = 0.0f;
+            Vector2 textSize = Vector2.Zero;
+            if (icon != null)
             {
-                clickDelta = 2.0f * ImGuiAPI.GetWindowDpiScale();
+                contentWidth += icon.ImageSize.X;
+                contentHeight = Math.Max(contentHeight, icon.ImageSize.Y);
+            }
+            if (!string.IsNullOrEmpty(name))
+            {
+                textSize = ImGuiAPI.CalcTextSize(name, false, -1);
+                if (icon != null)
+                    contentWidth += cfg.ToolbarButtonIconTextSpacing;
+                contentWidth += textSize.X;
+                contentHeight = Math.Max(contentHeight, textSize.Y);
+            }
+            var pillHeight = Math.Min(parentHeight - 6.0f, contentHeight + padY * 2.0f);
+            if (pillHeight < contentHeight + 2.0f)
+                pillHeight = contentHeight + 2.0f;
+            var pillWidth = Math.Max(contentWidth + padX * 2.0f, pillHeight);
+            var pillMin = new Vector2(cursorScrPos.X, cursorScrPos.Y + (parentHeight - pillHeight) * 0.5f);
+            var pillMax = new Vector2(pillMin.X + pillWidth, pillMin.Y + pillHeight);
+
+            if (!disable && (isMouseDown || isMouseHover))
+            {
+                var bg = isMouseDown ? cfg.ToolbarButtonActiveBg : cfg.ToolbarButtonHoveredBg;
+                drawList.AddRectFilled(in pillMin, in pillMax, bg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+                drawList.AddRect(in pillMin, in pillMax, cfg.BorderActiveColor, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
             }
 
-            Vector2 hitRectMin = new Vector2(float.MaxValue, float.MaxValue);
-            Vector2 hitRectMax = new Vector2(float.MinValue, float.MinValue);
+            ImGuiAPI.BeginGroup(); 
+            var tempScrPos = new Vector2(pillMin.X + (pillWidth - contentWidth) * 0.5f, cursorScrPos.Y);
+            Vector4 color = ImGuiAPI.ColorConvertU32ToFloat4(cfg.ToolbarButtonTextColor);
+            if (disable)
+                color = ImGuiAPI.ColorConvertU32ToFloat4(cfg.ToolbarButtonTextColor_Disable);
+            else if (isMouseDown)
+                color = ImGuiAPI.ColorConvertU32ToFloat4(cfg.ToolbarButtonTextColor_Press);
+            else if (isMouseHover)
+                color = ImGuiAPI.ColorConvertU32ToFloat4(cfg.ToolbarButtonTextColor_Hover);
+
             if(icon != null)
             {
-                tempScrPos.Y = cursorScrPos.Y + (parentHeight - icon.ImageSize.Y) * 0.5f + clickDelta;
-                hitRectMin.X = cursorScrPos.X;
-                hitRectMin.Y = tempScrPos.Y;
+                icon.Color = ImGuiAPI.ColorConvertFloat4ToU32(in color);
+                tempScrPos.Y = cursorScrPos.Y + (parentHeight - icon.ImageSize.Y) * 0.5f;
                 icon.OnDraw(in drawList, in tempScrPos);
-
-                tempScrPos.X = cursorScrPos.X + icon.ImageSize.X + StyleConfig.Instance.ToolbarButtonIconTextSpacing;
-                hitRectMax.X = tempScrPos.X;
-                hitRectMax.Y = tempScrPos.Y + icon.ImageSize.Y;
+                tempScrPos.X += icon.ImageSize.X + cfg.ToolbarButtonIconTextSpacing;
             }
 
             if(!string.IsNullOrEmpty(name))
             {
-                var textSize = ImGuiAPI.CalcTextSize(name, false, -1);
-                tempScrPos.Y = cursorScrPos.Y + (parentHeight - textSize.Y) * 0.5f + clickDelta;
-                hitRectMin.X = System.Math.Min(hitRectMin.X, tempScrPos.X);
-                hitRectMin.Y = System.Math.Min(hitRectMin.Y, tempScrPos.Y);
-                hitRectMax.X = System.Math.Max(hitRectMax.X, tempScrPos.X + textSize.X);
-                hitRectMax.Y = System.Math.Max(hitRectMax.Y, tempScrPos.Y + textSize.Y);
+                var textPos = new Vector2(tempScrPos.X, cursorScrPos.Y + (parentHeight - textSize.Y) * 0.5f);
+                drawList.AddText(in textPos, ImGuiAPI.ColorConvertFloat4ToU32(in color), name, null);
             }
-            ImGuiAPI.ItemAdd(cursorScrPos, tempScrPos, 0, (int)ImGuiItemFlags_.ImGuiItemFlags_None);
-            ImGuiAPI.SetCursorScreenPos(in tempScrPos);
-            ImGuiAPI.Dummy(in Vector2.Zero);
-            Vector4 color = ImGuiAPI.ColorConvertU32ToFloat4(StyleConfig.Instance.ToolbarButtonTextColor);
-            if(disable)
-                color = ImGuiAPI.ColorConvertU32ToFloat4(StyleConfig.Instance.ToolbarButtonTextColor_Disable);
-            else if (isMouseDown)
-                color = ImGuiAPI.ColorConvertU32ToFloat4(StyleConfig.Instance.ToolbarButtonTextColor_Press);
-            else if(isMouseHover)
-                color = ImGuiAPI.ColorConvertU32ToFloat4(StyleConfig.Instance.ToolbarButtonTextColor_Hover);
-
-            if (!string.IsNullOrEmpty(name))
-            {
-                ImGuiAPI.TextColored(in color, name);
-            }
-            if (icon != null)
-                icon.Color = ImGuiAPI.ColorConvertFloat4ToU32(in color);
+            ImGuiAPI.SetCursorScreenPos(in pillMin);
+            var pillSize = new Vector2(pillWidth, pillHeight);
+            ImGuiAPI.Dummy(in pillSize);
 
             ImGuiAPI.EndGroup();
+            isMouseHover = ImGuiAPI.IsMouseHoveringRect(in pillMin, in pillMax, true);
             if (ImGuiAPI.IsMouseClicked(ImGuiMouseButton_.ImGuiMouseButton_Left, false) && isMouseHover)
             {
                 retValue = true;
             }
-            isMouseHover = ImGuiAPI.IsMouseHoveringRect(in hitRectMin, in hitRectMax, true);
             isMouseDown = ImGuiAPI.IsMouseDown(ImGuiMouseButton_.ImGuiMouseButton_Left) && isMouseHover;
 
             return retValue && !disable;
@@ -279,9 +302,16 @@ namespace EngineNS.EGui.UIProxy
             ImGuiAPI.SameLine(itemOffset, itemSpacing);
 
             var cursorScrPos = ImGuiAPI.GetCursorScreenPos();
-            cursorScrPos.X += StyleConfig.Instance.ToolbarSeparatorThickness * 0.5f;
-            var maxPos = cursorScrPos + new Vector2(0, StyleConfig.Instance.ToolbarHeight);
-            drawList.AddLine(in cursorScrPos, in maxPos, StyleConfig.Instance.SeparatorColor, StyleConfig.Instance.ToolbarSeparatorThickness);
+            var cfg = StyleConfig.Instance;
+            var barTop = Toolbar.IsInToolbar ? Toolbar.RectMin.Y : cursorScrPos.Y;
+            var barHeight = Toolbar.IsInToolbar ? (Toolbar.RectMax.Y - Toolbar.RectMin.Y) : cfg.ToolbarHeight;
+            const float insetY = 8.0f;
+            var lineX = cursorScrPos.X + 4.0f;
+            var lineStart = new Vector2(lineX, barTop + insetY);
+            var lineEnd = new Vector2(lineX, barTop + Math.Max(insetY + 4.0f, barHeight - insetY));
+            drawList.AddLine(in lineStart, in lineEnd, cfg.BorderActiveColor, cfg.ToolbarSeparatorThickness);
+            var dummySize = new Vector2(8.0f + cfg.ToolbarSeparatorThickness, 1.0f);
+            ImGuiAPI.Dummy(in dummySize);
             return true;
         }
     }

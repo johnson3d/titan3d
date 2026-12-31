@@ -281,9 +281,23 @@
       <_TitanManagedInputs>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'titan-managed.inputs'))</_TitanManagedInputs>
     </PropertyGroup>
     <Error Condition="!Exists('$(_CSharpCodeToolsDll)')" Text="缺少轻量源码工具：$(_CSharpCodeToolsDll)" />
-    <Exec Command="dotnet &quot;$(_CSharpCodeToolsDll)&quot; ValidateOutputs=true SourceOwner=&quot;$(_TitanSourceOwner)&quot; Compiler=CSharp SourcesList=&quot;$(_TitanManagedInputs)&quot; TitanRoot=&quot;$(_TitanConsumeRoot).&quot; Platform=$(TitanPlatform) Configuration=$(_TitanCodeGenConfiguration) csproj=&quot;$(MSBuildProjectFullPath)&quot; RpcCallers=$(TitanConsumeRpcCallers)"
+    <!--
+      设计时构建只是 VS(CPS) 为 IntelliSense 与 NuGet 还原收集项目信息（PackageReference/PackageVersion 等）的求值，
+      不编译也不产生产物。清单按 jscfg 的 native 配置分目录，工程路径调整、切换 NativeDll 或尚未跑过生成时都会缺失/过期；
+      这里一旦 Exec 硬失败，CPS 设计时求值中断，NuGet 拿不到中央包版本，整个方案还原会报 NU1010 并标成生成失败。
+      因此设计时降级为告警并跳过生成源码接入；普通构建仍保持严格校验。
+    -->
+    <Exec Condition="'$(DesignTimeBuild)' != 'true'"
+          Command="dotnet &quot;$(_CSharpCodeToolsDll)&quot; ValidateOutputs=true SourceOwner=&quot;$(_TitanSourceOwner)&quot; Compiler=CSharp SourcesList=&quot;$(_TitanManagedInputs)&quot; TitanRoot=&quot;$(_TitanConsumeRoot).&quot; Platform=$(TitanPlatform) Configuration=$(_TitanCodeGenConfiguration) csproj=&quot;$(MSBuildProjectFullPath)&quot; RpcCallers=$(TitanConsumeRpcCallers)"
           WorkingDirectory="$(_TitanConsumeRoot)" LogStandardErrorAsError="true" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8" />
-    <ReadLinesFromFile File="$(_TitanManagedInputs)">
+    <Exec Condition="'$(DesignTimeBuild)' == 'true'"
+          Command="dotnet &quot;$(_CSharpCodeToolsDll)&quot; ValidateOutputs=true SourceOwner=&quot;$(_TitanSourceOwner)&quot; Compiler=CSharp SourcesList=&quot;$(_TitanManagedInputs)&quot; TitanRoot=&quot;$(_TitanConsumeRoot).&quot; Platform=$(TitanPlatform) Configuration=$(_TitanCodeGenConfiguration) csproj=&quot;$(MSBuildProjectFullPath)&quot; RpcCallers=$(TitanConsumeRpcCallers)"
+          WorkingDirectory="$(_TitanConsumeRoot)" IgnoreExitCode="true" LogStandardErrorAsError="false" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8">
+      <Output TaskParameter="ExitCode" PropertyName="_TitanManagedValidateExitCode" />
+    </Exec>
+    <Warning Condition="'$(DesignTimeBuild)' == 'true' AND '$(_TitanManagedValidateExitCode)' != '0'"
+             Text="TitanCodeGen: 设计时源码清单校验失败（codegen/$(TitanPlatform) 生成物缺失或过期），已跳过生成源码接入；请运行 dotnet build App\Platform\Engine.Window\Engine.Window.csproj 刷新生成物。" />
+    <ReadLinesFromFile File="$(_TitanManagedInputs)" Condition="'$(DesignTimeBuild)' != 'true' OR '$(_TitanManagedValidateExitCode)' == '0'">
       <Output TaskParameter="Lines" ItemName="_TitanOwnedManagedInputs" />
     </ReadLinesFromFile>
     <ItemGroup>

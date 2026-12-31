@@ -352,8 +352,10 @@ namespace EngineNS.Editor.Forms
         }
         protected unsafe void DrawToolBar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            EGui.UIProxy.Toolbar.BeginToolbar(drawList);
             var btSize = Vector2.Zero;
-            if (EGui.UIProxy.CustomButton.ToolButton("Save", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##MeshEdSave"))
             {
                 Mesh.SaveAssetTo(Mesh.AssetName);
                 var unused = TtEngine.Instance.GfxDevice.MaterialMeshManager.ReloadMaterialMesh(Mesh.AssetName);
@@ -362,7 +364,7 @@ namespace EngineNS.Editor.Forms
                 //USnapshot.Save(Mesh.AssetName, Mesh.GetAMeta(), PreviewViewport.RenderPolicy.GetFinalShowRSV(), TtEngine.Instance.GfxDevice.RenderContext.mCoreObject.GetImmCommandList());
             }
             ImGuiAPI.SameLine(0, -1);
-            if (EGui.UIProxy.CustomButton.ToolButton("ApplySubMeshes", in btSize))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Layers, TtLocalization.Tr("ApplySubMeshes"), in btSize, false, "##MeshEdSubMesh"))
             {
                 Mesh.UpdateSubMeshes();
             }
@@ -370,22 +372,24 @@ namespace EngineNS.Editor.Forms
             // mEditorHistory为null时按钮/快捷键均为空操作, 与旧行为一致
             Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
             Infrastructure.EditorUndoUtils.HandleUndoShortcut(mEditorHistory);
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("N", ref mShowNormal, in btSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("Normal", in btSize, ref mShowNormal, "##MeshEdNormal"))
             {
                 DebugShowTool.ShowNormal = mShowNormal;
             }
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("T", ref mShowTangent, in btSize, 0))
+            if (EGui.UIProxy.CustomButton.ToggleButton("Tangent", in btSize, ref mShowTangent, "##MeshEdTangent"))
             {
                 DebugShowTool.ShowTangent = mShowTangent;
             }
             ImGuiAPI.SameLine(0, -1);
-            if (ImGuiAPI.ToggleButton("TestAuto", ref mShowTangent, in btSize, 0))
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Camera, "Snapshot", in btSize, false, "##MeshEdAutoSnap"))
             {
                 var ameta = TtEngine.Instance.AssetMetaManager.GetAssetMeta(AssetName);
                 ameta.AutoGenSnapshot().AddWaitTask();
             }
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
 
         bool mShowMorphPanel = true;
