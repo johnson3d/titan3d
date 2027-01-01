@@ -64,8 +64,6 @@ namespace EngineNS.Bricks.AIGC
                 Name = "EngineMCPServer",
             };
             mThread.Start();
-            Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Info,
-                $"EngineMCPServer listening on 127.0.0.1:{Port}");
         }
 
         static void OnReportLog(Profiler.ELogTag tag, string category, string memberName, string sourceFilePath, int sourceLineNumber, string info)
@@ -89,8 +87,27 @@ namespace EngineNS.Bricks.AIGC
         {
             try
             {
-                mListener = new TcpListener(IPAddress.Loopback, Port);
-                mListener.Start();
+                // 端口被占用(例如同时开着另一个编辑器实例)时依次往后尝试, 哪个先绑上就用哪个
+                var boundPort = Port;
+                for (int attempt = 0; attempt < 8; attempt++)
+                {
+                    try
+                    {
+                        mListener = new TcpListener(IPAddress.Loopback, Port + attempt);
+                        mListener.Start();
+                        boundPort = Port + attempt;
+                        break;
+                    }
+                    catch (System.Net.Sockets.SocketException)
+                    {
+                        mListener = null;
+                    }
+                }
+                if (mListener == null)
+                    throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.AddressAlreadyInUse);
+                Port = boundPort;
+                Profiler.Log.WriteLine<Profiler.TtCoreGategory>(Profiler.ELogTag.Info,
+                    $"EngineMCPServer listening on 127.0.0.1:{Port}");
                 while (mRunning)
                 {
                     var client = mListener.AcceptTcpClient();

@@ -62,6 +62,13 @@ namespace EngineNS.GamePlay
                 mDirLight.SunLightIntensity = value;
             }
         }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Option")]
+        public Graphics.Pipeline.Shader.TtMaterial.ELightChannels LightChannels
+        {
+            get => Graphics.Pipeline.Shader.TtMaterial.RenderFlagsToLightChannels((Graphics.Pipeline.Shader.TtMaterial.ERenderFlags)mDirLight.LightChannels);
+            set => mDirLight.LightChannels = (uint)Graphics.Pipeline.Shader.TtMaterial.LightChannelsToRenderFlags(value);
+        }
 
         public TtDirectionLight()
         {
@@ -71,6 +78,7 @@ namespace EngineNS.GamePlay
 
             mDirLight.SunLightColor = new Vector3(1, 1, 1);
             mDirLight.SunLightIntensity = 2.5f;
+            mDirLight.LightChannels = (uint)Graphics.Pipeline.Shader.TtMaterial.ERenderFlags.LightChannel0;
 
             /*
              Sky 永远比 Ground 亮，通常亮 3~5 倍

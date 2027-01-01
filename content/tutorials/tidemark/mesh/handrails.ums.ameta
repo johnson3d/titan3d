@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Mesh.TtMaterialMeshAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="28f37fab-785e-404d-9b08-289b03997434" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mesh/handrails.ums,28f37fab-785e-404d-9b08-289b03997434" />
+  <Description Type="System.String@Unknown" Value="Tidemark yellow/black safety handrails&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="3">
+    <e_0 Value="Game,tutorials/tidemark/mesh/handrails.vms,d8280e05-eacc-4a66-88bf-5d71504d2ce4" />
+    <e_1 Value="Game,tutorials/tidemark/mat/hazard_yellow.uminst,11c4a7b7-237e-4dbf-bd8b-499955931fe4" />
+    <e_2 Value="Game,tutorials/tidemark/mat/dark_iron.uminst,bd994cbc-4f50-4710-86e8-19d658ce0b2c" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Mesh.TtMaterialMesh@EngineCore" />
+</Root>

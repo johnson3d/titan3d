@@ -1060,8 +1060,7 @@ namespace EngineNS.Editor.Forms
             // 切回 SceneEditor 专属的 TtSceneEditorInteractiveMode。
             PreviewViewport.SetDefaultInteractiveMode<TtSceneEditorInteractiveMode>();
 
-            var camPos = new DVector3(10, 10, 10);
-            PreviewViewport.CameraController.Camera?.LookAtLH(in camPos, in DVector3.Zero, in Vector3.Up);
+            ApplySavedCameraPose();
 
             PreviewViewport.Axis.RootNode.Parent = Scene;
             PreviewViewport.World.Root = Scene;
@@ -1107,10 +1106,42 @@ namespace EngineNS.Editor.Forms
             if (CpuCullNode != null)
             {
                 CpuCullNode.VisParameter.UseEditorVisibilityFilter = true;
-                CullFilters = TtWorld.TtVisParameter.EVisCullFilter.UtilityEditor | TtWorld.TtVisParameter.EVisCullFilter.LightDebug;
+                ApplySavedCullFilters();
             }
             //System.Diagnostics.Debug.Assert(CpuCullNode != null);
             return true;
+        }
+        void ApplySavedCameraPose()
+        {
+            var cam = PreviewViewport?.CameraController?.Camera;
+            if (cam == null)
+                return;
+            if (Scene?.SceneData?.TryApplyCameraPose(cam) != true)
+            {
+                var camPos = new DVector3(10, 10, 10);
+                var camLookAt = DVector3.Zero;
+                cam.LookAtLH(in camPos, in camLookAt, in Vector3.Up);
+            }
+        }
+        void ApplySavedCullFilters()
+        {
+            if (CpuCullNode == null)
+                return;
+            if (Scene?.SceneData != null && Scene.SceneData.HasSavedCullFilters)
+                CullFilters = (TtWorld.TtVisParameter.EVisCullFilter)Scene.SceneData.SavedCullFilters;
+            else
+                CullFilters = TtWorld.TtVisParameter.EVisCullFilter.UtilityEditor | TtWorld.TtVisParameter.EVisCullFilter.LightDebug;
+        }
+        void CaptureViewportStateToSceneData()
+        {
+            if (Scene?.SceneData == null)
+                return;
+            Scene.SceneData.SaveCameraPose(PreviewViewport?.CameraController?.Camera);
+            if (CpuCullNode != null)
+            {
+                Scene.SceneData.HasSavedCullFilters = true;
+                Scene.SceneData.SavedCullFilters = (uint)CullFilters;
+            }
         }
         public virtual void OnCloseEditor()
         {
@@ -1218,6 +1249,7 @@ namespace EngineNS.Editor.Forms
         }
         protected virtual void Save()
         {
+            CaptureViewportStateToSceneData();
             this.GetAsset().SaveAssetTo(AssetName);
             mEditorHistory?.SetSavePoint();
         }
@@ -1234,9 +1266,18 @@ namespace EngineNS.Editor.Forms
             {
                 var saved = Scene;
                 Scene = await AssetName.GetAsset<TtScene>(PreviewViewport.World); // TtEngine.Instance.SceneManager.CreateScene(PreviewViewport.World, AssetName);
-                Scene.Parent = PreviewViewport.World.Root;
+                if (Scene != null)
+                {
+                    PreviewViewport.Axis.RootNode.Parent = Scene;
+                    PreviewViewport.World.Root = Scene;
+                    var gridNode = await GamePlay.Scene.TtGridNode.AddGridNode(Scene.World, Scene);
+                    gridNode.ViewportSlate = this.PreviewViewport;
+                    ScenePropGrid.Target = Scene;
+                    ApplySavedCameraPose();
+                    ApplySavedCullFilters();
+                }
 
-                saved.Dispose();
+                saved?.Dispose();
             };
             action();
         }
@@ -1299,28 +1340,7 @@ namespace EngineNS.Editor.Forms
 
             if (CpuCullNode != null)
             {
-                for (int i = 0; i < (int)GamePlay.TtWorld.TtVisParameter.EVisCullFilter.FilterTypeCount; i++)
-                {
-                    var type = (GamePlay.TtWorld.TtVisParameter.EVisCullFilter)(1 << i);
-                    ImGuiAPI.SameLine(0, -1);
-                    bool checkValue = (CullFilters & type) != 0;
-                    var name = type.ToString();
-                    if (name == "FilterTypeCount")
-                    {
-                        name = GamePlay.TtWorld.TtVisParameter.FilterTypeCountAs;
-                    }
-                    if (EGui.UIProxy.CustomButton.ToggleButton(name, in btSize, ref checkValue))
-                    {
-                        if (checkValue)
-                        {
-                            CullFilters |= type;
-                        }
-                        else
-                        {
-                            CullFilters &= (~type);
-                        }
-                    }
-                }
+                DrawShowFlagsDropdown(in btSize);
             }
             else
             {
@@ -1328,6 +1348,85 @@ namespace EngineNS.Editor.Forms
             }
             //ImGuiAPI.EndGroup();
             EGui.UIProxy.Toolbar.EndToolbar();
+        }
+        void DrawShowFlagsDropdown(in Vector2 btSize)
+        {
+            const string showPopupId = "##SceneShowFlagsPopup";
+            int filterCount = (int)GamePlay.TtWorld.TtVisParameter.EVisCullFilter.FilterTypeCount;
+            int enabledCount = 0;
+            for (int i = 0; i < filterCount; i++)
+            {
+                var type = (GamePlay.TtWorld.TtVisParameter.EVisCullFilter)(1 << i);
+                if ((CullFilters & type) != 0)
+                    enabledCount++;
+            }
+
+            ImGuiAPI.SameLine(0, -1);
+            bool popupOpen = ImGuiAPI.IsPopupOpen(showPopupId, ImGuiPopupFlags_.ImGuiPopupFlags_None);
+            bool toggleState = popupOpen;
+            string label = enabledCount > 0
+                ? $"{TtLocalization.Tr("Show")} ({enabledCount})"
+                : TtLocalization.Tr("Show");
+            if (EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.Eye, label, in btSize, ref toggleState, "##SceneShowFlagsBtn"))
+            {
+                if (!popupOpen)
+                    ImGuiAPI.OpenPopup(showPopupId, ImGuiPopupFlags_.ImGuiPopupFlags_None);
+            }
+            var btnMin = ImGuiAPI.GetItemRectMin();
+            var btnMax = ImGuiAPI.GetItemRectMax();
+            if (ImGuiAPI.IsItemHovered(ImGuiHoveredFlags_.ImGuiHoveredFlags_None))
+                ImGuiAPI.SetTooltip(TtLocalization.Tr("Viewport Visibility & Debug Show Flags"));
+
+            var popupPos = new Vector2(btnMin.X, btnMax.Y + 5.0f);
+            ImGuiAPI.SetNextWindowPos(in popupPos, ImGuiCond_.ImGuiCond_Always, in Vector2.Zero);
+            ImGuiAPI.SetNextWindowSize(new Vector2(224.0f, 0.0f), ImGuiCond_.ImGuiCond_Always);
+            EGui.UIProxy.StyleConfig.Instance.PushPopupStyle();
+            if (ImGuiAPI.BeginPopup(showPopupId,
+                ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar |
+                ImGuiWindowFlags_.ImGuiWindowFlags_AlwaysAutoResize |
+                ImGuiWindowFlags_.ImGuiWindowFlags_NoMove))
+            {
+                ImGuiAPI.AlignTextToFramePadding();
+                ImGuiAPI.Text(EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Eye, TtLocalization.Tr("Show Flags")));
+                ImGuiAPI.SameLine(0, 0);
+                var availX = ImGuiAPI.GetContentRegionAvail().X;
+                const float quickBtnW = 42.0f;
+                const float totalQuickW = quickBtnW * 2.0f + 4.0f;
+                if (availX > totalQuickW)
+                    ImGuiAPI.SetCursorPosX(ImGuiAPI.GetCursorPosX() + availX - totalQuickW);
+                if (EGui.UIProxy.CustomButton.ToolButton(TtLocalization.Tr("All"), new Vector2(quickBtnW, 0.0f), false, "##ShowFlagsAll"))
+                {
+                    GamePlay.TtWorld.TtVisParameter.EVisCullFilter all = 0;
+                    for (int i = 0; i < filterCount; i++)
+                        all |= (GamePlay.TtWorld.TtVisParameter.EVisCullFilter)(1 << i);
+                    CullFilters = all;
+                }
+                ImGuiAPI.SameLine(0, 4);
+                if (EGui.UIProxy.CustomButton.ToolButton(TtLocalization.Tr("None"), new Vector2(quickBtnW, 0.0f), false, "##ShowFlagsNone"))
+                {
+                    CullFilters = 0;
+                }
+                ImGuiAPI.Separator();
+                ImGuiAPI.Dummy(new Vector2(0, 2));
+
+                for (int i = 0; i < filterCount; i++)
+                {
+                    var type = (GamePlay.TtWorld.TtVisParameter.EVisCullFilter)(1 << i);
+                    bool checkValue = (CullFilters & type) != 0;
+                    var name = type.ToString();
+                    if (name == "FilterTypeCount")
+                        name = GamePlay.TtWorld.TtVisParameter.FilterTypeCountAs;
+                    if (ImGuiAPI.Checkbox($"{name}##ShowFlag_{i}", ref checkValue))
+                    {
+                        if (checkValue)
+                            CullFilters |= type;
+                        else
+                            CullFilters &= (~type);
+                    }
+                }
+                ImGuiAPI.EndPopup();
+            }
+            EGui.UIProxy.StyleConfig.Instance.PopPopupStyle();
         }
         // 在工具栏画 InteractiveMode 切换下拉框。
         // 列表内容来自 PreviewViewport.InteractiveModes (由 ReCreateInteractiveModes 填充),

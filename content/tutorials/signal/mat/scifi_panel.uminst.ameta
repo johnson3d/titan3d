@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstanceAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="0a04746b-8c30-4a96-a75f-5772803c6d5a" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/signal/mat/scifi_panel.uminst,0a04746b-8c30-4a96-a75f-5772803c6d5a" />
+  <Description Type="System.String@Unknown" Value="Procedural PBR MaterialInstance&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="4">
+    <e_0 Value="Engine,material/pbr.material,95d0c6ba-5ec5-497b-8738-03c2d2965cba" />
+    <e_1 Value="Game,tutorials/signal/tex/scifi_panel_d.srv,3c039d8b-d860-478b-ad11-4019f4684ced" />
+    <e_2 Value="Game,tutorials/signal/tex/scifi_panel_n.srv,02d8963d-854c-48f6-ab10-6880afe524aa" />
+    <e_3 Value="Game,tutorials/signal/tex/scifi_panel_mra.srv,df6c7cf2-98d5-450a-afb9-6df638fd6ebc" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstance@EngineCore" />
+</Root>

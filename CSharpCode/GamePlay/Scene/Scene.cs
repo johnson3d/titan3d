@@ -98,6 +98,68 @@ namespace EngineNS.GamePlay.Scene
         public RName RPolicyName { get; set; }
         [Rtti.Meta("")]
         public int NumOfNodes { get; set; }
+        [Rtti.Meta("")]
+        public bool UseInitialCamera { get; set; } = false;
+        [Rtti.Meta("")]
+        public DVector3 InitialCameraPosition { get; set; } = new DVector3(10, 10, 10);
+        [Rtti.Meta("")]
+        public DVector3 InitialCameraLookAt { get; set; } = DVector3.Zero;
+        [Rtti.Meta("")]
+        public Vector3 InitialCameraUp { get; set; } = Vector3.Up;
+        [Rtti.Meta("")]
+        public bool HasSavedCullFilters { get; set; } = false;
+        [Rtti.Meta("")]
+        public uint SavedCullFilters { get; set; } = 0;
+
+        public void SaveCameraPose(Graphics.Pipeline.TtCamera camera)
+        {
+            if (camera == null)
+                return;
+
+            var camPos = camera.GetPosition();
+            var camLookAt = camera.GetLookAt();
+            var camUp = camera.GetUp();
+            if (!double.IsFinite(camPos.X) || !double.IsFinite(camPos.Y) || !double.IsFinite(camPos.Z) ||
+                !double.IsFinite(camLookAt.X) || !double.IsFinite(camLookAt.Y) || !double.IsFinite(camLookAt.Z))
+                return;
+            if ((camLookAt - camPos).LengthSquared() <= 1e-8)
+                return;
+
+            UseInitialCamera = true;
+            InitialCameraPosition = camPos;
+            InitialCameraLookAt = camLookAt;
+            if (float.IsFinite(camUp.X) && float.IsFinite(camUp.Y) && float.IsFinite(camUp.Z) && camUp.LengthSquared() > 1e-6f)
+            {
+                camUp.Normalize();
+                InitialCameraUp = camUp;
+            }
+            else
+            {
+                InitialCameraUp = Vector3.Up;
+            }
+        }
+
+        public bool TryApplyCameraPose(Graphics.Pipeline.TtCamera camera)
+        {
+            if (camera == null || UseInitialCamera == false)
+                return false;
+            if (!double.IsFinite(InitialCameraPosition.X) || !double.IsFinite(InitialCameraPosition.Y) || !double.IsFinite(InitialCameraPosition.Z) ||
+                !double.IsFinite(InitialCameraLookAt.X) || !double.IsFinite(InitialCameraLookAt.Y) || !double.IsFinite(InitialCameraLookAt.Z))
+                return false;
+            if ((InitialCameraLookAt - InitialCameraPosition).LengthSquared() <= 1e-8)
+                return false;
+
+            var camUp = InitialCameraUp;
+            if (!float.IsFinite(camUp.X) || !float.IsFinite(camUp.Y) || !float.IsFinite(camUp.Z) || camUp.LengthSquared() <= 1e-6f)
+                camUp = Vector3.Up;
+            else
+                camUp.Normalize();
+
+            var camPos = InitialCameraPosition;
+            var camLookAt = InitialCameraLookAt;
+            camera.LookAtLH(in camPos, in camLookAt, in camUp);
+            return true;
+        }
     }
     [TtScene.SceneCreateAttribute]
     [IO.AssetCreateMenu(MenuName = "Scene")]

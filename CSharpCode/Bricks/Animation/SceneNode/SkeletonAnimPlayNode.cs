@@ -59,11 +59,41 @@ namespace EngineNS.Animation.SceneNode
         {
             System.Diagnostics.Debug.Assert(meshNode != null);
             //var animatablePose = meshNode?.RenderMesh?.MaterialMesh?.SubMeshes[0].Mesh?.PartialSkeleton?.CreatePose() as SkeletonAnimation.AnimatablePose.TtAnimatableSkeletonPose;
-            var animatablePose = meshNode?.RenderMesh?.MaterialMesh?.GetSkeletonAsset().GetResultUntilCompleted().Skeleton.CreatePose() as SkeletonAnimation.AnimatablePose.TtAnimatableSkeletonPose;
+            var matMesh = meshNode?.RenderMesh?.MaterialMesh;
+            var sklAsset = matMesh?.GetSkeletonAsset().GetResultUntilCompleted();
+            var skeleton = sklAsset?.Skeleton ?? matMesh?.GetMainSkeleton();
+            if (skeleton == null)
+                return;
+            var animatablePose = skeleton.CreatePose() as SkeletonAnimation.AnimatablePose.TtAnimatableSkeletonPose;
+            if (animatablePose == null)
+                return;
             var skinMDfQueue = meshNode.RenderMesh.MdfQueue as Graphics.Mesh.TtMdfSkinMesh;
             mAnimatedPose = SkeletonAnimation.Runtime.Pose.TtRuntimePoseUtility.CreateLocalSpaceRuntimePose(animatablePose);
             meshNode.RuntimePose = mAnimatedPose;
             Player.BindingPose(animatablePose);
+        }
+        bool mAutoBindingStarted = false;
+        async Thread.Async.TtTask AutoBindAsync(TtMeshNode meshNode)
+        {
+            try
+            {
+                var matMesh = meshNode?.RenderMesh?.MaterialMesh;
+                if (matMesh == null)
+                    return;
+                var sklAsset = await matMesh.GetSkeletonAsset();
+                var skeleton = sklAsset?.Skeleton ?? matMesh.GetMainSkeleton();
+                if (skeleton == null || Player == null)
+                    return;
+                var animatablePose = skeleton.CreatePose() as SkeletonAnimation.AnimatablePose.TtAnimatableSkeletonPose;
+                if (animatablePose == null)
+                    return;
+                mAnimatedPose = SkeletonAnimation.Runtime.Pose.TtRuntimePoseUtility.CreateLocalSpaceRuntimePose(animatablePose);
+                meshNode.RuntimePose = mAnimatedPose;
+                Player.BindingPose(animatablePose);
+            }
+            catch
+            {
+            }
         }
         public override Profiler.TimeScope GetScopeTickLogic()
         {
@@ -90,6 +120,13 @@ namespace EngineNS.Animation.SceneNode
             }
             try
             {
+                if (mAnimatedPose == null && !mAutoBindingStarted && Parent is TtMeshNode parentMesh && parentMesh.RenderMesh != null)
+                {
+                    mAutoBindingStarted = true;
+                    AutoBindAsync(parentMesh).AddWaitTask();
+                }
+                if (mAnimatedPose == null || Player == null)
+                    return true;
                 Player.RootMotionMode = mRootMotionMode;
                 Player.Update(args.World.DeltaTimeSecond);
                 Player.Evaluate();

@@ -20,29 +20,13 @@ namespace EngineNS.Bricks.AdvanceShadow
         private uint mCurrentFrame;
 
         /// <summary>
-        /// The physical atlas depth texture (D16_UNORM, PoolTextureResolution x PoolTextureResolution).
-        /// All shadow pages are rendered into sub-regions of this single large texture.
-        /// </summary>
-        public TtTexture PhysicalPoolTexture;
-
-        /// <summary>
-        /// SRV for sampling the physical pool in projection shaders.
-        /// </summary>
-        public TtSrView PhysicalPoolSRV;
-
-        /// <summary>
-        /// DSV for rendering depth into the physical pool (used during shadow rendering).
-        /// </summary>
-        public TtDepthStencilView PhysicalPoolDSV;
-
-        /// <summary>
         /// GPU-side page table buffer (StructuredBuffer&lt;FVSMPageTableEntry&gt;).
         /// Consumed by the shadow projection shader to look up physical coordinates.
         /// </summary>
         public TtCpu2GpuBuffer<FVSMPageTableEntry> PageTableBuffer;
 
         /// <summary>
-        /// Maximum number of virtual pages this pool supports (= QTree total node count).
+        /// Maximum number of virtual pages this pool supports (Clipmap + Local Light faces).
         /// </summary>
         public int MaxVirtualPages => mPageTable?.Length ?? 0;
 
@@ -75,14 +59,6 @@ namespace EngineNS.Bricks.AdvanceShadow
         {
             PageTableBuffer?.Dispose();
             PageTableBuffer = null;
-
-            PhysicalPoolSRV?.Dispose();
-            PhysicalPoolSRV = null;
-
-            PhysicalPoolDSV?.Dispose();
-            PhysicalPoolDSV = null;
-
-            CoreSDK.DisposeObject(ref PhysicalPoolTexture);
         }
 
         /// <summary>
@@ -374,39 +350,6 @@ namespace EngineNS.Bricks.AdvanceShadow
 
         private void CreateGpuResources()
         {
-            var rc = TtEngine.Instance.GfxDevice.RenderContext;
-            int poolRes = mConfig.PoolTextureResolution;
-
-            // Create the physical pool depth texture (atlas)
-            var desc = new FTextureDesc();
-            desc.SetDefault();
-            desc.BindFlags = EBufferType.BFT_SRV | EBufferType.BFT_DSV;
-            desc.Width = (uint)poolRes;
-            desc.Height = (uint)poolRes;
-            desc.MipLevels = 1;
-            desc.Format = EPixelFormat.PXF_D16_UNORM;
-
-            PhysicalPoolTexture = rc.CreateTexture(in desc);
-            PhysicalPoolTexture.SetDebugName("VSM_PhysicalPagePool");
-
-            // Create SRV
-            var srvDesc = new FSrvDesc();
-            srvDesc.SetTexture2D();
-            srvDesc.Format = EPixelFormat.PXF_D16_UNORM;
-            srvDesc.Texture2D.MipLevels = 1;
-            srvDesc.Texture2D.MostDetailedMip = 0;
-            PhysicalPoolSRV = rc.CreateSRV(PhysicalPoolTexture, in srvDesc);
-
-            // Create DSV
-            var dsvDesc = new FDsvDesc();
-            dsvDesc.SetDefault();
-            dsvDesc.Type = EDsvType.DSV_Texture2D;
-            dsvDesc.Format = EPixelFormat.PXF_D16_UNORM;
-            dsvDesc.Width = (uint)poolRes;
-            dsvDesc.Height = (uint)poolRes;
-            dsvDesc.MipLevel = 0;
-            PhysicalPoolDSV = rc.CreateDSV(PhysicalPoolTexture, in dsvDesc);
-
             // Create GPU page table buffer
             PageTableBuffer = new TtCpu2GpuBuffer<FVSMPageTableEntry>();
             PageTableBuffer.Initialize(EBufferType.BFT_SRV);

@@ -414,7 +414,7 @@ void AccumulateLocalLight_Toon(half3 lightShading, inout FDeferredShadingResult 
 void AccumulateLocalLights(
 	float3 WorldPos, half3 V, half3 N,
 	half3 OptDiffShading, float3 OptSpecShading, half Roughness,
-	float2 uv, float rtDepth, int shadingMode,
+	float2 uv, float rtDepth, int shadingMode, uint meshLightChannels, bool acceptShadow,
 	inout FDeferredShadingResult shadingResult)
 {
 	float linearDepth = LinearFromDepth(rtDepth);
@@ -429,8 +429,19 @@ void AccumulateLocalLights(
 	{
 		uint lightIndex = PointGridDataIndices[header.DataStartOffset + i];
 		FPointLight light = GpuScene_PointLights[lightIndex];
+		uint plChannels = (light.LightChannels != 0) ? light.LightChannels : ERenderFlags_LightChannel0;
+		if ((meshLightChannels & plChannels) == 0)
+			continue;
 		half3 diffuse, specular;
 		PointLightShadingSeparated(light, WorldPos, V, N, OptDiffShading, OptSpecShading, Roughness, diffuse, specular);
+#if ENV_EShadowMode == EShadowMode_Advance
+		if (acceptShadow)
+		{
+			half plShadow = (half)GetPointLightShadow(WorldPos, (float3)N, light);
+			diffuse *= plShadow;
+			specular *= plShadow;
+		}
+#endif
 		switch (shadingMode)
 		{
 			case EShadingMode_Subsurface:
@@ -456,6 +467,9 @@ void AccumulateLocalLights(
 	{
 		uint spotIndex = SpotGridDataIndices[spotHeader.DataStartOffset + si];
 		FSpotLight spotLight = GpuScene_SpotLights[spotIndex];
+		uint slChannels = (spotLight.LightChannels != 0) ? spotLight.LightChannels : ERenderFlags_LightChannel0;
+		if ((meshLightChannels & slChannels) == 0)
+			continue;
 		half3 diffuse, specular;
 		SpotLightShadingSeparated(spotLight, WorldPos, V, N, OptDiffShading, OptSpecShading, Roughness, diffuse, specular);
 		switch (shadingMode)
@@ -521,6 +535,10 @@ PS_OUTPUT PS_Main(PS_INPUT input)
 	half3 Cground = (half3)DirLight.GroundLightColor;
     half DirLightLeak = (half) DirLight.SunLightLeak;
 
+	uint meshLightChannels = GBuffer.GetLightChannels();
+	uint dirChannels = (DirLight.LightChannels != 0) ? DirLight.LightChannels : ERenderFlags_LightChannel0;
+	bool dirLightMatches = (meshLightChannels & dirChannels) != 0;
+
 	//shadow;
 	half ShadowValue = 1.0h;
 	
@@ -536,6 +554,8 @@ PS_OUTPUT PS_Main(PS_INPUT input)
     //}
 
     output.RT0.a = 1.0h;
+	if (dirLightMatches)
+	{
 	// 烘焙 ShadowMask (单 bit 近似 UE 的静态阴影因子 PrecomputedShadowFactors, 1=受光):
 	// 只有带 ShadowMaskValid 标记的像素才参与; IsShadowMask()=true 表示处于烘焙阴影内。
 	// 烘焙阴影取“天光级别的最淡阴影”: 阴影因子 = 天光辐照度 / (太阳直射辐照度 + 天光辐照度),
@@ -614,47 +634,7 @@ PS_OUTPUT PS_Main(PS_INPUT input)
     }
     else
     {
-        // Try Clipmap first (directional light, near camera)
-        float clipmapShadow = GetClipmapShadow(WorldPos);
-        if (clipmapShadow < 1.0f || GetClipmapLevel(WorldPos.xz) >= 0)
-        {
-            // Clipmap handled this pixel
-            ShadowValue = (half)clipmapShadow;
-        }
-        else
-        {
-            // Fallback to QTree (local lights / outside clipmap range)
-            // QTree pages not rendered this frame -> stale node data/depth pages, treat as lit.
-            int nodeIndex = (QTreeValid == 0) ? -1 : GetPageNode(WorldPos.xz);
-            if (nodeIndex < 0)
-            {
-                ShadowValue = 1.0h;
-            }
-            else
-            {
-                FAdvShadowNodeData node = QTreeNodeBuffer[nodeIndex];
-                if (node.PageIndex < 0)
-                {
-                    ShadowValue = 1.0h;
-                }
-                else
-                {
-                    ShadowMapUV = mul(float4(WorldPos, 1.0f), node.ShadowMatrix);
-                    ShadowMapUV.z = ShadowMapUV.z / ShadowMapUV.w;
-                    if (ShadowMapUV.z > 1)
-                    {
-                        ShadowValue = 1.0h;
-                    }
-                    else
-                    {
-                        ShadowMapUV.z = max(ShadowMapUV.z, 0);
-                        float occluderDepth = GShadowMapArray.SampleLevel(Samp_GShadowMap, float3(ShadowMapUV.xy, node.PageIndex), 0).r;
-                        float esmValue = GetESMValue((ShadowMapUV.z - 0.003), node.ZNear, node.ZFar);
-                        ShadowValue = saturate(occluderDepth / esmValue);
-                    }
-                }
-            }
-        }
+        ShadowValue = (half)GetClipmapShadow(WorldPos);
     }
 #elif ENV_EShadowMode == EShadowMode_None
 	ShadowValue = 1.0h;
@@ -690,6 +670,7 @@ PS_OUTPUT PS_Main(PS_INPUT input)
 #endif
 	// 动态/接触阴影与烘焙 ShadowMask 取较暗者合并: 动态阴影可加深烘焙阴影, 不会把烘焙暗部重新拉亮
 	ShadowValue = min(ShadowValue, BakedShadowValue);
+	}
 
 	half Sdiff = 1.0h - Metallic;
 	half3 OptDiffShading = Sdiff * Albedo;
@@ -711,26 +692,29 @@ PS_OUTPUT PS_Main(PS_INPUT input)
 	// sky light; 
 	half SkyAtten = min(1.0h, 2.0h - NoL - ShadowValue);
 	//todo:��ǰ��SkyShading��Diffuse,Specularһ���AO���������֣����ǵ��������ױ�AOӰ�죬�������Կ��ǵ�����AO*AO����ʹ�ò�ͬ��AOֵ������SkyShading������
-	half3 SkyShading = lerp(Cground, Csky, 0.5h * N.y + 0.5h) * SkyAtten * SkyAtten * OptDiffShading * Ienv_light;
-	if (NoPixel)
-	{
-		SkyShading = 0;
-	}
+	half3 SkyShading = 0;
+	half3 DirLightDiffuseShading = 0;
+	half3 DirLightSpecShading = 0;
 
 	Roughness = max( Roughness, 0.02 );
-	half3 DirLightDiffuseShading = RetroDiffuseMobile(NoL, NoV, LoH, Roughness) * Idir * Cdir * OptDiffShading;
+	if (dirLightMatches)
+	{
+		SkyShading = lerp(Cground, Csky, 0.5h * N.y + 0.5h) * SkyAtten * SkyAtten * OptDiffShading * Ienv_light;
+		if (NoPixel)
+		{
+			SkyShading = 0;
+		}
+		DirLightDiffuseShading = RetroDiffuseMobile(NoL, NoV, LoH, Roughness) * Idir * Cdir * OptDiffShading;
 
-	// SphereMaxNoH
-	BxDFContext Context;
-    Context.Init(N, V, L);
-	// todo: calc SphereSinAlpha from light parameters
-	float AreaLightSphereSinAlpha = 0.00467f * (1-Pow2(Roughness));
-	// float AreaLightSphereSinAlpha = 0.405f;
-	SphereMaxNoH(Context, AreaLightSphereSinAlpha, true);
-	Context.NoV = saturate(abs( Context.NoV ) + 1e-5);
-    float SpecT;
-    half3 DirLightSpecShading = NoL * Idir * Cdir * SpecularGGX(Roughness, OptSpecShading, Context, NoL, AreaLightSphereSinAlpha, SpecT);
-	// half3 DirLightSpecShading = NoL * Idir * Cdir * SpecularGGX( Roughness, OptSpecShading, NoH, NoV, NoL, VoH );
+		// SphereMaxNoH
+		BxDFContext Context;
+		Context.Init(N, V, L);
+		float AreaLightSphereSinAlpha = 0.00467f * (1 - Pow2(Roughness));
+		SphereMaxNoH(Context, AreaLightSphereSinAlpha, true);
+		Context.NoV = saturate(abs(Context.NoV) + 1e-5);
+		float SpecT;
+		DirLightSpecShading = NoL * Idir * Cdir * SpecularGGX(Roughness, OptSpecShading, Context, NoL, AreaLightSphereSinAlpha, SpecT);
+	}
 
 	// env mapping;
     half3 R = 2 * dot(V, N) * N - V;
@@ -799,7 +783,7 @@ PS_OUTPUT PS_Main(PS_INPUT input)
 	if (NoPixel == false)
 	{
 		AccumulateLocalLights(WorldPos, V, N, OptDiffShading, OptSpecShading, Roughness,
-			uv, rtDepth, shadingMode, shadingResult);
+			uv, rtDepth, shadingMode, meshLightChannels, GBuffer.IsAcceptShadow(), shadingResult);
 	}
 #endif
 

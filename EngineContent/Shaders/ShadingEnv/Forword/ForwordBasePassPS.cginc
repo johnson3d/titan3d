@@ -195,11 +195,17 @@ PS_OUTPUT PS_MobileBasePass(PS_INPUT input)
                 float2 tileIdxF = (uv.xy * ViewportSizeAndRcp.xy) / TileSize;
                 uint2 tileIdx = (uint2) tileIdxF;
                 uint indexOfTile = GetTileIndex(tileIdx.x, tileIdx.y);
+                uint meshLightChannels = (MeshRenderFlags & ERenderFlags_LightChannelMask);
+                if (meshLightChannels == 0)
+                    meshLightChannels = ERenderFlags_LightChannel0;
                 uint NumOfLights = min(TilingBuffer[indexOfTile].NumPointLight, 32);
                 for (int i = 0; i < NumOfLights; i++)
                 {
                     uint lightIndex = TilingBuffer[indexOfTile].PointLights[i];
                     FPointLight light = GpuScene_PointLights[lightIndex];
+                    uint plChannels = (light.LightChannels != 0) ? light.LightChannels : ERenderFlags_LightChannel0;
+                    if ((meshLightChannels & plChannels) == 0)
+                        continue;
                     BaseShading += PointLightShading(light, WorldPos, V, N, OptDiffShading, OptSpecShading, Roughness);
                 }
 
@@ -207,6 +213,9 @@ PS_OUTPUT PS_MobileBasePass(PS_INPUT input)
                 for (uint si = 0; si < GpuScene_SpotLightNum; si++)
                 {
                     FSpotLight spotLight = GpuScene_SpotLights[si];
+                    uint slChannels = (spotLight.LightChannels != 0) ? spotLight.LightChannels : ERenderFlags_LightChannel0;
+                    if ((meshLightChannels & slChannels) == 0)
+                        continue;
                     BaseShading += SpotLightShading(spotLight, WorldPos, V, N, OptDiffShading, OptSpecShading, Roughness);
                 }
             }

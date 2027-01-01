@@ -24,21 +24,14 @@ namespace Survivor
         }
 
         public List<TtMeshNode> mMeshes = new List<TtMeshNode>();
-        EngineNS.Bricks.AdvanceShadow.TtAdvanceShadowNode AdvShadowNode = null;
         public override void Dispose()
         {
-            foreach(var i in mMeshes)
-            {
-                AdvShadowNode?.RemoveShadowNode(i);
-            }
-            
             base.Dispose();
         }
         protected override async TtTask<bool> InitializeNode(TtWorld world, TtNodeData data, EBoundVolumeType bvType, Type placementType)
         {
             await base.InitializeNode(world, data, bvType, placementType);
 
-            AdvShadowNode = world.Root.FindFirstChild<EngineNS.Bricks.AdvanceShadow.TtAdvanceShadowNode>();
             var creatorData = GetNodeData<TtSceneMeshCreatorData>();
             if (creatorData.MeshName == null)
             {
@@ -104,7 +97,6 @@ namespace Survivor
                     mesh.Placement.Scale = new Vector3(1, 3, 1);
                     mesh.IsCastShadow = true;
                     mesh.IsAcceptShadow = true;
-                    AdvShadowNode?.PushShadowNodes(mesh, false);
                     mMeshes.Add(mesh);
                 }
             }
@@ -114,7 +106,6 @@ namespace Survivor
                 for (int i = 0; i < count; i++)
                 {
                     var mesh = mMeshes[i];
-                    AdvShadowNode?.RemoveShadowNode(mesh);
                     mesh.Parent = null;
                     mMeshes.RemoveAt(i);
                     mesh.Dispose();

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_8009349068181413060 Type="EngineNS.GamePlay.TtDirectionLight@EngineCore">
+  <Direction Type="EngineNS.Vector3@EngineCore" Order="0" />
+  <GroundLightColor Type="EngineNS.Vector3@EngineCore" Order="0" />
+  <LightChannels Type="EngineNS.Graphics.Pipeline.Shader.TtMaterial.ELightChannels@EngineCore" Order="0" />
+  <SkyLightColor Type="EngineNS.Vector3@EngineCore" Order="0" />
+  <SunLightColor Type="EngineNS.Vector3@EngineCore" Order="0" />
+  <SunLightIntensity Type="System.Single@Unknown" Order="0" />
+</Hash_8009349068181413060>

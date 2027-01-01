@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstanceAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="c64543f6-d744-4d6c-976a-8f36e7635c02" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mat/pipe_white.uminst,c64543f6-d744-4d6c-976a-8f36e7635c02" />
+  <Description Type="System.String@Unknown" Value="Procedural PBR MaterialInstance&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="4">
+    <e_0 Value="Engine,material/pbr.material,95d0c6ba-5ec5-497b-8738-03c2d2965cba" />
+    <e_1 Value="Game,tutorials/tidemark/tex/pipe_white_d.srv,1a339bee-9fca-4092-b221-4fecdfba0fbb" />
+    <e_2 Value="Game,tutorials/tidemark/tex/pipe_white_n.srv,7ea80f5e-70ee-4de9-ae5b-50bbfb0d7312" />
+    <e_3 Value="Game,tutorials/tidemark/tex/pipe_white_mra.srv,d87ef452-787c-4af8-a77a-76f0f23dec5e" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstance@EngineCore" />
+</Root>

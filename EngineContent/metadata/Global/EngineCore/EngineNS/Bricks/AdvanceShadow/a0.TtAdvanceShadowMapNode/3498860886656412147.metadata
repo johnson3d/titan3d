@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Hash_3498860886656412147 Type="EngineNS.Bricks.AdvanceShadow.TtAdvanceShadowMapNode@EngineCore">
+  <ClipmapBaseHalfExtent Type="System.Single@Unknown" Order="0" />
+  <ClipmapLevelCount Type="System.Int32@Unknown" Order="0" />
+  <ClipmapPagesPerDim Type="System.Int32@Unknown" Order="0" />
+  <Enable Type="System.Boolean@Unknown" Order="0" />
+  <EnableDirLightShadow Type="System.Boolean@Unknown" Order="0" />
+  <EnableESM Type="System.Boolean@Unknown" Order="0" />
+  <EnableLocalLightShadow Type="System.Boolean@Unknown" Order="0" />
+  <EsmConstant Type="System.Single@Unknown" Order="0" />
+  <GaussSigma Type="System.Single@Unknown" Order="0" />
+  <IsDepth32 Type="System.Boolean@Unknown" Order="0" />
+  <MaxExp Type="System.Single@Unknown" Order="0" />
+  <MaxLocalShadowFacesPerFrame Type="System.Int32@Unknown" Order="0" />
+  <MaxLocalShadowLights Type="System.Int32@Unknown" Order="0" />
+  <PageMaxAge Type="System.UInt32@Unknown" Order="0" />
+  <PageResolution Type="System.Int32@Unknown" Order="0" />
+  <PcfDepthBias Type="System.Single@Unknown" Order="0" />
+  <PcfRadius Type="System.Int32@Unknown" Order="0" />
+  <PoolDimPages Type="System.Int32@Unknown" Order="0" />
+  <UniqueId Type="System.Guid@Unknown" Order="0" />
+</Hash_3498860886656412147>

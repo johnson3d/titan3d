@@ -131,6 +131,9 @@ namespace ProjectCooker
                 case "BakeSceneGen":
                     // TitanBaker 教程场景程序化生成：floor.vms + lightbacker.scene
                     return await new Command.TtBakeSceneGen().ExecuteCommand(args);
+                case "ShowcaseSceneGen":
+                    // 教程展示场景程序化生成：tutorials/tidemark 与 tutorials/signal
+                    return await new Command.TtShowcaseSceneGen().ExecuteCommand(args);
                 case "MakeSln":
                     return 0;
                 case "StartDS":

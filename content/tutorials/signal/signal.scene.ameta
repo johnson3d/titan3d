@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.GamePlay.Scene.TtSceneAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="2">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="009dcb1a5d3ab5d4b861dceb3e36913e486a7e408c019505665e9c1d6a3c2851" />
+      <Path Type="System.String@Unknown" Value="signal.scene/signal.scene" />
+    </e_0>
+    <e_1 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="bf4b33ad7a6842719f6e3a78af01365627b5e30f8a0a72f395ef288a83ebd460" />
+      <Path Type="System.String@Unknown" Value="signal.scene/class_graph.dat" />
+    </e_1>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="f7c48404-17bf-4489-83a4-2e86b5491ca1" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/signal/signal.scene,f7c48404-17bf-4489-83a4-2e86b5491ca1" />
+  <Description Type="System.String@Unknown" Value="Signal sci-fi portal character showcase scene&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="2">
+    <e_0 Value="Game,tutorials/signal/mesh/signal_bay.ums,586a630b-6723-4082-9c52-e3e98a9b30e7" />
+    <e_1 Value="Game,project_factory/belica/belica.ums,9835cb5f-f384-48c3-8a9c-f2e6f86ff3d5" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.GamePlay.Scene.TtScene@EngineCore" />
+</Root>

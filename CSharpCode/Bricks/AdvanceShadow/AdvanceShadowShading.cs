@@ -12,14 +12,6 @@ using System.ComponentModel;
 
 namespace EngineNS.Bricks.AdvanceShadow
 {
-    [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "FAdvShadowLayerData")]
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 16)]//align 16 for cbv
-    public struct FAdvShadowLayerData
-    {
-        public Vector2i mLayerStartAndSide;
-        public Vector2 mLayerGridSize;
-    }
-
     public class TtAdvanceShadowShading : Graphics.Pipeline.Shader.TtGraphicsShadingEnv
     {
         public TtAdvanceShadowShading()
@@ -59,6 +51,7 @@ namespace EngineNS.Bricks.AdvanceShadow
     public class TtESMShading : Graphics.Pipeline.Shader.TtGraphicsShadingEnv
     {
         public TtPermutationItem DisableESM { get; set; }
+        public TtPermutationItem LinearizeDepth { get; set; }
 
         public TtESMShading()
         {
@@ -67,6 +60,8 @@ namespace EngineNS.Bricks.AdvanceShadow
             this.BeginPermutaion();
             DisableESM = this.PushPermutation<EPermutation_Bool>("DISABLE_ESM", (int)EPermutation_Bool.BitWidth);
             DisableESM.SetValue((int)EPermutation_Bool.FalseValue);
+            LinearizeDepth = this.PushPermutation<EPermutation_Bool>("LINEARIZE_DEPTH", (int)EPermutation_Bool.BitWidth);
+            LinearizeDepth.SetValue((int)EPermutation_Bool.FalseValue);
         }
         public override NxRHI.EVertexStreamType[] GetNeedStreams()
         {
@@ -123,11 +118,19 @@ namespace EngineNS.Bricks.AdvanceShadow
         public bool EnableDirLightShadow { get; set; } = true;
 
         /// <summary>
-        /// Enable local light (point/spot/area) shadow via QTree.
+        /// Enable local point light cube-face shadows in the shared VSM page pool.
         /// </summary>
         [Rtti.Meta("")]
         [System.ComponentModel.Category("Option")]
-        public bool EnableLocalLightShadow { get; set; } = false;
+        public bool EnableLocalLightShadow { get; set; } = true;
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("LocalShadow")]
+        public int MaxLocalShadowLights { get; set; } = 24;
+
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("LocalShadow")]
+        public int MaxLocalShadowFacesPerFrame { get; set; } = 24;
 
         /// <summary>
         /// Enable Exponential Shadow Maps. When false, uses traditional depth comparison.
@@ -166,51 +169,17 @@ namespace EngineNS.Bricks.AdvanceShadow
         [System.ComponentModel.Category("Option")]
         public float PcfDepthBias { get; set; } = 0.005f;
 
-        // ---- QTree Configuration (moved from TtAdvanceShadowNode) ----
         [Rtti.Meta("")]
-        [System.ComponentModel.Category("QTree")]
-        public DVector2 BoxCenter { get; set; } = DVector2.Zero;
-
-        [Rtti.Meta("")]
-        [System.ComponentModel.Category("QTree")]
-        public double BoxExtent { get; set; } = 1024;
+        [System.ComponentModel.Category("ESM")]
+        public float EsmConstant { get; set; } = 80.0f;
 
         [Rtti.Meta("")]
-        [System.ComponentModel.Category("QTree")]
-        public int MaxDeepLevel { get; set; } = 8;
+        [System.ComponentModel.Category("ESM")]
+        public float MaxExp { get; set; } = 50.0f;
 
         [Rtti.Meta("")]
-        [System.ComponentModel.Category("QTree")]
-        public float MaxShadowDistance { get; set; } = 500.0f;
-
-        [Rtti.Meta("")]
-        [System.ComponentModel.Category("QTree")]
-        public int ShadowMapPage { get; set; } = 512;
-
-        [Rtti.Meta("")]
-        [System.ComponentModel.Category("QTree")]
-        public int MaxDirtyPagePerFrame { get; set; } = 3;
-
-        [System.ComponentModel.Category("QTree")]
-        public float EsmConstant
-        {
-            get => mShadowQTree?.EsmConstant ?? 80.0f;
-            set { if (mShadowQTree != null) mShadowQTree.EsmConstant = value; }
-        }
-
-        [System.ComponentModel.Category("QTree")]
-        public float MaxExp
-        {
-            get => mShadowQTree?.MaxExp ?? 50.0f;
-            set { if (mShadowQTree != null) mShadowQTree.MaxExp = value; }
-        }
-
-        [System.ComponentModel.Category("QTree")]
-        public float GaussSigma
-        {
-            get => mShadowQTree?.GaussSigma ?? 1.5f;
-            set { if (mShadowQTree != null) mShadowQTree.GaussSigma = value; }
-        }
+        [System.ComponentModel.Category("ESM")]
+        public float GaussSigma { get; set; } = 1.5f;
 
         // ---- Virtual Shadow Map Page Pool (Phase 1) ----
         public TtVSMPagePool PagePool { get; private set; }
@@ -287,11 +256,11 @@ namespace EngineNS.Bricks.AdvanceShadow
         public TtSrView PageDepthTextureSRV;
         public TtDepthStencilView PageDepthTextureDSV;
 
-        // ---- Replaced: DepthTextureArray → PagePool.PhysicalPoolTexture ----
         public NxRHI.TtTexture DepthTextureArray;
         public NxRHI.TtSrView DepthTextureArraySRV;
         public TtAdvanceShadowShading mShadowShading;
         public TtESMShading mEsmShading;
+        public TtESMShading mPointLinearShading;
         public NxRHI.TtGpuPipeline DepthRaster;
         public TtGraphicsBuffers mGBuffer;
         public TtRenderTargetView[] mRtViews;
@@ -304,7 +273,7 @@ namespace EngineNS.Bricks.AdvanceShadow
         public TtCpu2GpuBuffer<FVSMClipmapPageData> ClipmapPageDataBuffer;
 
         public Graphics.Mesh.TtRenderMesh ESMScreenMesh;
-        public Graphics.Mesh.TtRenderMesh BlurScreenMesh;
+        public Graphics.Mesh.TtRenderMesh PointLinearScreenMesh;
         public TtGraphicsBuffers mDrawScreenGBuffers { get; protected set; } = new TtGraphicsBuffers();
         public TtAdvanceShadowMapNode()
         {
@@ -317,6 +286,13 @@ namespace EngineNS.Bricks.AdvanceShadow
 
             PagePool?.Dispose();
             PagePool = null;
+
+            if (mPointFaceCameras != null)
+            {
+                foreach (var cam in mPointFaceCameras)
+                    cam?.Dispose();
+                mPointFaceCameras = null;
+            }
 
             if (mRtViews != null)
             {
@@ -337,13 +313,11 @@ namespace EngineNS.Bricks.AdvanceShadow
         }
         public override TtGraphicsShadingEnv GetPassShading(TtRenderMesh.TtAtom atom = null)
         {
-            var esm = atom.SubMesh.Mesh.Tag as TtESMShading;
-            if (esm != null)
-                return mEsmShading;
+            if (atom?.SubMesh?.Mesh?.Tag is TtESMShading esm)
+                return esm;
             else
                 return mShadowShading;
         }
-        public TtQTree mShadowQTree = null;
         public override async Thread.Async.TtTask Initialize(TtRenderPolicy policy, string debugName)
         {
             var rc = TtEngine.Instance.GfxDevice.RenderContext;
@@ -351,7 +325,14 @@ namespace EngineNS.Bricks.AdvanceShadow
             mEsmShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtESMShading>();
             {
                 mEsmShading.DisableESM.SetValue(this.EnableESM ? (uint)EPermutation_Bool.FalseValue : (uint)EPermutation_Bool.TrueValue);
+                mEsmShading.LinearizeDepth.SetValue((uint)EPermutation_Bool.FalseValue);
                 await mEsmShading.UpdatePermutation();
+            }
+            mPointLinearShading = await Graphics.Pipeline.Shader.TtShadingEnv.CreateShadingEnv<TtESMShading>();
+            {
+                mPointLinearShading.DisableESM.SetValue((uint)EPermutation_Bool.TrueValue);
+                mPointLinearShading.LinearizeDepth.SetValue((uint)EPermutation_Bool.TrueValue);
+                await mPointLinearShading.UpdatePermutation();
             }
 
             FTextureDesc desc = new FTextureDesc();
@@ -392,21 +373,19 @@ namespace EngineNS.Bricks.AdvanceShadow
 
             ESMScreenMesh = Graphics.Pipeline.Common.TtSceenSpaceNode.CreateScreenMesh(null);
             ESMScreenMesh.Tag = mEsmShading;
-
-            // Phase 1: Initialize Virtual Shadow Map Page Pool
-            // The pool will be fully connected after mShadowQTree is discovered in Tick.
-            // We defer actual pool creation to Tick because MaxPageCount depends on QTree config.
+            PointLinearScreenMesh = Graphics.Pipeline.Common.TtSceenSpaceNode.CreateScreenMesh(null);
+            PointLinearScreenMesh.Tag = mPointLinearShading;
 
             if (this.Enable)
                 this.Enable = true;
+
+            InitializePagePool();
+            InitializeDepthTextureArray();
         }
-        /// <summary>
-        /// Creates and initializes the PagePool once the QTree is available.
-        /// Called lazily from Tick when mShadowQTree is first discovered.
-        /// </summary>
+        private int LocalLightVirtualPageOffset => Clipmap?.TotalVirtualPages ?? 0;
         private void InitializePagePool()
         {
-            if (PagePool != null || mShadowQTree == null)
+            if (PagePool != null)
                 return;
 
             var config = new FVSMPoolConfig
@@ -415,21 +394,19 @@ namespace EngineNS.Bricks.AdvanceShadow
                 PoolDimPages = this.PoolDimPages,
             };
 
-            // Compute clipmap page count to reserve virtual index space for both QTree + Clipmap
-            int qtreeVirtualPages = mShadowQTree.QTreeBuilder.Nodes.Length;
             var clipConfig = FVSMClipmapConfig.CreateDefault();
             clipConfig.LevelCount = this.ClipmapLevelCount;
             clipConfig.BaseHalfExtent = this.ClipmapBaseHalfExtent;
             clipConfig.PagesPerDim = this.ClipmapPagesPerDim;
             clipConfig.PageResolution = this.PageResolution;
             int clipmapVirtualPages = clipConfig.TotalVirtualPages;
+            int localLightVirtualPages = Math.Max(0, MaxLocalShadowLights) * 6;
 
-            int maxVirtualPages = qtreeVirtualPages + clipmapVirtualPages;
+            int maxVirtualPages = clipmapVirtualPages + localLightVirtualPages;
             PagePool = new TtVSMPagePool();
             PagePool.Initialize(maxVirtualPages, in config);
 
-            // Phase 4: Initialize Clipmap for directional light
-            InitializeClipmap(qtreeVirtualPages);
+            InitializeClipmap(0);
         }
 
         /// <summary>
@@ -467,9 +444,7 @@ namespace EngineNS.Bricks.AdvanceShadow
         /// </summary>
         private void RebuildClipmap()
         {
-            // Nothing to rebuild if the QTree hasn't been created yet;
-            // InitializePagePool will pick up the latest property values when it runs.
-            if (mShadowQTree == null)
+            if (PagePool == null)
                 return;
 
             // Tear down Clipmap + its per-page data buffer
@@ -494,10 +469,11 @@ namespace EngineNS.Bricks.AdvanceShadow
         /// </summary>
         private void InitializeDepthTextureArray()
         {
-            if (DepthTextureArray != null || mShadowQTree == null)
+            if (DepthTextureArray != null || PagePool == null)
                 return;
 
             var rc = TtEngine.Instance.GfxDevice.RenderContext;
+            int totalSlices = PagePool.Config.TotalPhysicalPages;
 
             FTextureDesc desc = new FTextureDesc();
             desc.SetDefault();
@@ -505,7 +481,7 @@ namespace EngineNS.Bricks.AdvanceShadow
             desc.Width = (uint)PageResolution;
             desc.Height = (uint)PageResolution;
             desc.MipLevels = 1;
-            desc.ArraySize = (uint)mShadowQTree.MaxPageCount;
+            desc.ArraySize = (uint)totalSlices;
             desc.Format = DepthPinOut.Attachement.Format;
             DepthPinOut.Attachement.Width = desc.Width;
             DepthPinOut.Attachement.Height = desc.Height;
@@ -526,7 +502,7 @@ namespace EngineNS.Bricks.AdvanceShadow
                 foreach (var view in mDebuggerSRViews)
                     view.Dispose();
             }
-            mDebuggerSRViews = new TtSrView[mShadowQTree.MaxPageCount];
+            mDebuggerSRViews = new TtSrView[totalSlices];
             for (int i = 0; i < mDebuggerSRViews.Length; i++)
             {
                 var srvDesc1 = new FSrvDesc();
@@ -544,7 +520,7 @@ namespace EngineNS.Bricks.AdvanceShadow
                 foreach (var view in mRtViews)
                     view.Dispose();
             }
-            mRtViews = new TtRenderTargetView[mShadowQTree.MaxPageCount];
+            mRtViews = new TtRenderTargetView[totalSlices];
             for (int i = 0; i < mRtViews.Length; i++)
             {
                 var rtvDesc = new FRtvDesc();
@@ -597,6 +573,28 @@ namespace EngineNS.Bricks.AdvanceShadow
         }
         // Independent shadow caster list for Clipmap (rebuilt each frame)
         private List<GamePlay.Scene.TtNode> mShadowCasters = new List<GamePlay.Scene.TtNode>();
+        private List<GamePlay.Scene.TtPointLightNode> mShadowPointLights = new List<GamePlay.Scene.TtPointLightNode>();
+        private TtCamera[] mPointFaceCameras;
+        private readonly Dictionary<int, int> mLightCasterHashes = new Dictionary<int, int>();
+
+        private static readonly Vector3[] sCubeFaceDirs = new Vector3[]
+        {
+            new Vector3( 1,  0,  0), // +X
+            new Vector3(-1,  0,  0), // -X
+            new Vector3( 0,  1,  0), // +Y
+            new Vector3( 0, -1,  0), // -Y
+            new Vector3( 0,  0,  1), // +Z
+            new Vector3( 0,  0, -1), // -Z
+        };
+        private static readonly Vector3[] sCubeFaceUps = new Vector3[]
+        {
+            new Vector3(0,  1,  0), // +X
+            new Vector3(0,  1,  0), // -X
+            new Vector3(0,  0, -1), // +Y
+            new Vector3(0,  0,  1), // -Y
+            new Vector3(0,  1,  0), // +Z
+            new Vector3(0,  1,  0), // -Z
+        };
 
         /// <summary>
         /// True when clipmap dirty pages were actually rendered this frame.
@@ -606,31 +604,36 @@ namespace EngineNS.Bricks.AdvanceShadow
         /// </summary>
         public bool ClipmapRenderedThisFrame;
         /// <summary>
-        /// Same as ClipmapRenderedThisFrame but for the QTree (local light) path.
+        /// True when local point light shadows have valid cached/rendered pages in the pool.
         /// </summary>
-        public bool QTreeRenderedThisFrame;
+        public bool LocalLightShadowValidThisFrame;
         public GamePlay.TtWorld.TtVisParameter mVisParameter = new GamePlay.TtWorld.TtVisParameter();
+        private static TtMaterial.ELightChannels GetCasterLightChannels(GamePlay.Scene.TtNode node)
+        {
+            if (node is GamePlay.Scene.TtMeshNode mn)
+                return mn.LightChannels;
+            return TtMaterial.ELightChannels.Channel0;
+        }
+
         public override unsafe void Tick(GamePlay.TtWorld world, TtRenderPolicy policy, NxRHI.TtCommandList frameCmdList, bool bClear)
         {
             // Reset per-frame "did we render" flags before anything can early-out.
             // OnDirLightingDrawCall reads them later in the same frame.
             ClipmapRenderedThisFrame = false;
-            QTreeRenderedThisFrame = false;
-
-            // Lazy-init QTree on first Tick
-            if (mShadowQTree == null)
-            {
-                mShadowQTree = new TtQTree();
-                var aabb = new DBoundingBox2D(BoxCenter, BoxExtent);
-                mShadowQTree.Initialize(MaxDeepLevel, aabb, ShadowMapPage);
-                mShadowQTree.MaxShadowDistance = MaxShadowDistance;
-            }
+            LocalLightShadowValidThisFrame = false;
 
             // Collect shadow casters every frame (handles spawn/destroy)
             mShadowCasters.Clear();
+            mShadowPointLights.Clear();
             world.Root.IterateNodes(static (node, arg) =>
             {
                 var self = arg as TtAdvanceShadowMapNode;
+                if (node is GamePlay.Scene.TtPointLightNode pl)
+                {
+                    if (pl.IsCastShadow && pl.LightData != null && pl.LightData.Radius > 0.1f)
+                        self.mShadowPointLights.Add(pl);
+                    return true;
+                }
                 if (node.IsCastShadow)
                 {
                     self.mShadowCasters.Add(node);
@@ -638,24 +641,6 @@ namespace EngineNS.Bricks.AdvanceShadow
                 return true;
             }, this);
 
-            if (EnableLocalLightShadow)
-            {
-                // Update light direction from scene sun
-                mShadowQTree.UpdateLightDirection(world.DirectionLight.Direction);
-                foreach (var i in mShadowCasters)
-                {
-                    mShadowQTree.PushShadowNode(i, true);
-                }
-            
-                // Update QTree (LOD selection, dirty page collection)
-                var cullingNode = policy.FindFirstNode<Graphics.Pipeline.TtCpuCullingNode>();
-                if (cullingNode != null && cullingNode.VisParameter.CullCamera != null)
-                {
-                    mShadowQTree.UpdateQTree(world, cullingNode.VisParameter.CullCamera, MaxDirtyPagePerFrame);
-                }
-            }
-
-            // Initialize PagePool + DepthTextureArray on first valid QTree
             InitializePagePool();
             InitializeDepthTextureArray();
 
@@ -672,24 +657,10 @@ namespace EngineNS.Bricks.AdvanceShadow
             {
                 if (EnableDirLightShadow && Clipmap != null)
                 {
-                    // Force all pages dirty every frame to guarantee VP matrices in
-                    // ClipmapPageBuffer always match the current ClipmapCenter uploaded to shader.
-                    // This prevents stale VP from cached pages causing shadow offset/jitter.
-                    // Performance note: 128 pages × simple ortho depth is acceptable for now;
-                    // future optimization: scrolling clipmap (only invalidate border pages on move).
-                    //test!!!!
                     Clipmap.MarkAllPagesDirty();
 
                     if (policy.DefaultCamera != null)
                     {
-                        // The clipmap has to live in the same space the GPU works in: cbPerMesh.WorldMatrix
-                        // and the GBuffer-reconstructed WorldPos both have world.CameraOffset subtracted
-                        // (big-world origin relocation). Feeding the absolute camera position here put the
-                        // whole clipmap grid CameraOffset away from the geometry it is supposed to cover,
-                        // so casters were drawn into the wrong pages and receivers sampled empty
-                        // (ZFar<=0) pages = no directional shadow at all once a terrain/partition node
-                        // sets CameraOffset. Subtract world.CameraOffset (not the camera's own split
-                        // base) so this stays the exact space the caster/receiver matrices are in.
                         var camPos = policy.DefaultCamera.GetPosition() - world.CameraOffset;
                         Clipmap.Update(this, in camPos, world.DirectionLight.Direction);
                     }
@@ -710,25 +681,15 @@ namespace EngineNS.Bricks.AdvanceShadow
                     }
                 }
 
-                // ---- Local lights path: QTree (point/spot/area lights) ----
-                if (EnableLocalLightShadow)
+                // ---- Local lights path: PointLight cube faces in shared PagePool ----
+                if (EnableLocalLightShadow && policy.EnableLocalLights && PagePool != null)
                 {
-                    bool qtreeRendered = false;
-                    foreach (var i in mShadowQTree.UpdateShadowMapNodes)
-                    {
-                        // Allocate page in the pool for this node (ensures virtual→physical mapping exists)
-                        if (PagePool != null && i.NodeIndex >= 0)
-                        {
-                            PagePool.AllocatePage(i.NodeIndex);
-
-                            // Phase 3: Skip rendering for purely static-cached pages.
-                            if (PagePool.IsStaticCached(i.NodeIndex) && !i.Leaf.IsDirty)
-                                continue;
-                        }
-                        DrawShadowObjects(world, policy, i, i.ShadowObjects);
-                        qtreeRendered = true;
-                    }
-                    QTreeRenderedThisFrame = qtreeRendered;
+                    LocalLightShadowValidThisFrame = DrawLocalPointLightShadows(world, policy);
+                }
+                else
+                {
+                    for (int i = 0; i < mShadowPointLights.Count; i++)
+                        mShadowPointLights[i].ShadowVirtualPageBase = -1;
                 }
 
                 policy.QueueCmd((TtRCmdQueue queue, ref FRCmdInfo info) =>
@@ -740,16 +701,6 @@ namespace EngineNS.Bricks.AdvanceShadow
             // After rendering, mark pages as cached and flush page table to GPU
             if (PagePool != null)
             {
-                // Mark QTree pages cached
-                if (EnableLocalLightShadow)
-                {
-                    foreach (var i in mShadowQTree.UpdateShadowMapNodes)
-                    {
-                        if (i.NodeIndex >= 0)
-                            PagePool.MarkPageCached(i.NodeIndex);
-                    }
-                }
-
                 // Mark Clipmap pages cached
                 Clipmap?.MarkRenderedPagesCached();
 
@@ -758,11 +709,6 @@ namespace EngineNS.Bricks.AdvanceShadow
 
             mVisParameter.ClearVisibles();
         }
-
-        /// <summary>
-        /// Invalidate clipmap pages that contain dynamic shadow casters.
-        /// Scans all QTree nodes with dynamic objects and invalidates overlapping clipmap pages.
-        /// </summary>
 
         // Camera pool for clipmap page rendering (each dirty page needs its own CBuffer)
         
@@ -926,10 +872,15 @@ namespace EngineNS.Bricks.AdvanceShadow
             mergedAABB.InitEmptyBox();
 
             ref var wToLV = ref Clipmap.WorldToLightViewRotation;
+            var sunChannels = TtMaterial.RenderFlagsToLightChannels((TtMaterial.ERenderFlags)(mVisParameter.World?.DirectionLight?.mDirLight.LightChannels ?? (uint)TtMaterial.ERenderFlags.LightChannel0));
+            if (sunChannels == TtMaterial.ELightChannels.None)
+                sunChannels = TtMaterial.ELightChannels.Channel0;
 
             for (int i = 0; i < mShadowCasters.Count; i++)
             {
                 var caster = mShadowCasters[i];
+                if ((GetCasterLightChannels(caster) & sunChannels) == 0)
+                    continue;
                 ref var absAABB = ref caster.BoundVolume.AbsAABB;
                 var aabb = new DBoundingBox(absAABB.Minimum - cameraOffset, absAABB.Maximum - cameraOffset);
 
@@ -1084,127 +1035,214 @@ namespace EngineNS.Bricks.AdvanceShadow
             cmdlist.EndPass();
         }
 
-        #region Local light shadow drawing (QTree)
-        private void DrawShadowObjects(GamePlay.TtWorld world, TtRenderPolicy policy, TtQNode node, List<TtShadowObject> shadowObjects)
-        {
-            if (node.Leaf.IsDirty == false)
-                return;
-            node.Leaf.UpdateShadowMatrix(world);
-            mVisParameter.ClearVisibles();
-            mVisParameter.CullCamera = node.Leaf.ShadowCamera;
-            foreach (var j in shadowObjects)
-            {
-                j.SceneNode.OnGatherVisibleMeshes_OnRenderThread(mVisParameter);
-            }
-            var cmdlist = TtCommandList.GetCmdList();
-            using (new NxRHI.TtCmdListScope(cmdlist, "AdvShadow"))
-            {
-                mGBuffer.SetDepthStencil(PageDepthTextureDSV);
-                mGBuffer.FlushModify();
-                DrawDepth(cmdlist, world, policy);
-            
-                mDrawScreenGBuffers.SetRenderTarget(0, mRtViews[node.PageIndex]);
-                mDrawScreenGBuffers.FlushModify();
-                DrawESM(node, cmdlist, world, policy);
-                //DrawGaussion(cmdlist, world, policy);
-            }
-            policy.CommitCommandList(cmdlist, "AdvShadow");
-        }
         NxRHI.TtCmdRecorder mBasePassRecorder = new NxRHI.TtCmdRecorder();
-        private void DrawDepth(NxRHI.TtCommandList cmdlist, GamePlay.TtWorld world, TtRenderPolicy policy)
+
+        #region Local point light shadow drawing (shared PagePool + DepthTextureArray)
+        private TtCamera GetPointFaceCamera(int index)
         {
-            mBasePassRecorder.ResetGpuDraws();
-            foreach (var i in mVisParameter.VisibleMeshes)
+            int cap = Math.Max(6, MaxLocalShadowFacesPerFrame);
+            if (mPointFaceCameras == null || mPointFaceCameras.Length < cap)
             {
-                if (i.Mesh.IsCastShadow == false)
-                    continue;
-                if (i.DrawMode == FVisibleMesh.EDrawMode.Instance)
-                    continue;
-                foreach (var j in i.Mesh.SubMeshes)
+                if (mPointFaceCameras != null)
                 {
-                    foreach (var k in j.Atoms)
+                    foreach (var cam in mPointFaceCameras)
+                        cam?.Dispose();
+                }
+                mPointFaceCameras = new TtCamera[cap];
+                for (int i = 0; i < cap; i++)
+                    mPointFaceCameras[i] = new TtCamera();
+            }
+            return mPointFaceCameras[index];
+        }
+
+        private static bool AabbOverlapsSphere(in DBoundingBox aabb, in DVector3 center, double radius)
+        {
+            double dx = 0.0, dy = 0.0, dz = 0.0;
+            if (center.X < aabb.Minimum.X) dx = aabb.Minimum.X - center.X;
+            else if (center.X > aabb.Maximum.X) dx = center.X - aabb.Maximum.X;
+            if (center.Y < aabb.Minimum.Y) dy = aabb.Minimum.Y - center.Y;
+            else if (center.Y > aabb.Maximum.Y) dy = center.Y - aabb.Maximum.Y;
+            if (center.Z < aabb.Minimum.Z) dz = aabb.Minimum.Z - center.Z;
+            else if (center.Z > aabb.Maximum.Z) dz = center.Z - aabb.Maximum.Z;
+            return (dx * dx + dy * dy + dz * dz) <= (radius * radius);
+        }
+
+        private unsafe bool DrawLocalPointLightShadows(GamePlay.TtWorld world, TtRenderPolicy policy)
+        {
+            if (mShadowPointLights.Count == 0 || mRtViews == null)
+                return false;
+
+            var renderOffset = world.CameraOffset;
+            int maxLights = Math.Min(mShadowPointLights.Count, Math.Max(0, MaxLocalShadowLights));
+            int faceBudget = Math.Max(6, MaxLocalShadowFacesPerFrame);
+            int facesRendered = 0;
+            bool anyValid = false;
+
+            mVisParameter.CullType = GamePlay.TtWorld.TtVisParameter.EVisCull.Shadow;
+            mVisParameter.World = world;
+            mVisParameter.IsGatherVisibleNodes = false;
+
+            var gpuScene = policy.FindFirstNode<Graphics.Pipeline.Common.TtGpuSceneNode>();
+            bool gpuSceneUpdated = false;
+
+            for (int li = 0; li < mShadowPointLights.Count; li++)
+            {
+                var pl = mShadowPointLights[li];
+                if (li >= maxLights)
+                {
+                    pl.ShadowVirtualPageBase = -1;
+                    continue;
+                }
+
+                int vBase = LocalLightVirtualPageOffset + li * 6;
+                var lightPos = pl.Placement.AbsTransform.Position;
+                float radius = pl.LightData.Radius;
+                float zNear = Math.Max(0.08f, radius * 0.005f);
+                float zFar = Math.Max(zNear + 0.1f, radius);
+
+                if (pl.ShadowVirtualPageBase != vBase)
+                    pl.ShadowDirty = true;
+                pl.ShadowVirtualPageBase = vBase;
+                pl.ShadowZNear = zNear;
+                pl.ShadowZFar = zFar;
+                var plChannels = pl.LightChannels;
+
+                int casterHash = 17;
+                for (int ci = 0; ci < mShadowCasters.Count; ci++)
+                {
+                    var caster = mShadowCasters[ci];
+                    if ((GetCasterLightChannels(caster) & plChannels) == 0)
+                        continue;
+                    ref var absAABB = ref caster.BoundVolume.AbsAABB;
+                    if (!AabbOverlapsSphere(in absAABB, in lightPos, radius))
+                        continue;
+                    unchecked
                     {
-                        var drawcall = k.GetDrawCall(cmdlist.mCoreObject, mGBuffer, policy, this);
-
-                        if (drawcall != null)
-                        {
-                            drawcall.BindGBuffer(mVisParameter.CullCamera, mGBuffer);
-
-                            mBasePassRecorder.PushGpuDraw(drawcall);
-                        }
+                        casterHash = casterHash * 31 + caster.NodeId.GetHashCode();
+                        casterHash = casterHash * 31 + absAABB.Minimum.GetHashCode();
+                        casterHash = casterHash * 31 + absAABB.Maximum.GetHashCode();
                     }
+                }
+
+                bool lightMoved = (lightPos - pl.LastShadowPos).LengthSquared() > 1e-6 || Math.Abs(radius - pl.LastShadowRadius) > 1e-4f;
+                int prevHash;
+                bool castersChanged = !mLightCasterHashes.TryGetValue(li, out prevHash) || prevHash != casterHash;
+                if (lightMoved || castersChanged || pl.ShadowDirty)
+                {
+                    for (int f = 0; f < 6; f++)
+                        PagePool.InvalidatePage(vBase + f);
+                    pl.LastShadowPos = lightPos;
+                    pl.LastShadowRadius = radius;
+                    pl.ShadowDirty = false;
+                    mLightCasterHashes[li] = casterHash;
+                }
+
+                var posLocal = lightPos - renderOffset;
+
+                for (int face = 0; face < 6; face++)
+                {
+                    int vPage = vBase + face;
+                    int physIndex = PagePool.AllocatePage(vPage);
+                    if (physIndex < 0 || physIndex >= mRtViews.Length)
+                        continue;
+
+                    if (PagePool.NeedsRendering(vPage) && facesRendered < faceBudget)
+                    {
+                        var faceCam = GetPointFaceCamera(facesRendered++);
+                        faceCam.PerspectiveFovLH((float)(Math.PI * 0.5), 1.0f, 1.0f, zNear, zFar);
+                        var lookAt = posLocal + sCubeFaceDirs[face].AsDVector();
+                        faceCam.LookAtLH(in posLocal, in lookAt, in sCubeFaceUps[face]);
+                        faceCam.UpdateConstBufferData(TtEngine.Instance.GfxDevice.RenderContext, NxRHI.TtCbView.EUpdateMode.Immediately, true);
+
+                        mVisParameter.ClearVisibles();
+                        mVisParameter.CullCamera = faceCam;
+                        for (int ci = 0; ci < mShadowCasters.Count; ci++)
+                        {
+                            var caster = mShadowCasters[ci];
+                            if ((GetCasterLightChannels(caster) & plChannels) == 0)
+                                continue;
+                            ref var absAABB = ref caster.BoundVolume.AbsAABB;
+                            if (!AabbOverlapsSphere(in absAABB, in lightPos, radius))
+                                continue;
+                            if (faceCam.WhichContainTypeFast(world, in absAABB, true) == CONTAIN_TYPE.CONTAIN_TEST_OUTER)
+                                continue;
+                            caster.OnGatherVisibleMeshes_OnRenderThread(mVisParameter);
+                        }
+
+                        var cmdlist = TtCommandList.GetCmdList();
+                        using (new NxRHI.TtCmdListScope(cmdlist, "PointLightFace"))
+                        {
+                            mGBuffer.SetDepthStencil(PageDepthTextureDSV);
+                            mGBuffer.FlushModify();
+                            DrawClipmapDepth(cmdlist, world, policy, faceCam);
+
+                            mDrawScreenGBuffers.SetRenderTarget(0, mRtViews[physIndex]);
+                            mDrawScreenGBuffers.FlushModify();
+                            DrawPointFaceLinearDepth(cmdlist, world, policy, faceCam);
+                        }
+                        policy.CommitCommandList(cmdlist, "PointLightFace");
+                        PagePool.MarkPageCached(vPage);
+                    }
+
+                    if (PagePool.IsPageMapped(vPage))
+                        anyValid = true;
+                }
+
+                if (gpuScene != null && pl.IndexInGpuScene >= 0 && pl.IndexInGpuScene < gpuScene.PointLights.DataArray.Count)
+                {
+                    var gpuLight = gpuScene.PointLights.DataArray[pl.IndexInGpuScene];
+                    gpuLight.ShadowInfo = new Vector4(pl.ShadowVirtualPageBase, pl.ShadowZNear, pl.ShadowZFar, pl.LightData.ShadowBias);
+                    gpuScene.PointLights.UpdateData(pl.IndexInGpuScene, in gpuLight);
+                    gpuSceneUpdated = true;
                 }
             }
 
-            FViewPort Viewport = new FViewPort();
-            Viewport.MinDepth = mGBuffer.Viewport.MinDepth;
-            Viewport.MaxDepth = mGBuffer.Viewport.MaxDepth;
-            Viewport.TopLeftX = 0;
-            Viewport.TopLeftY = 0;
-            Viewport.Width = (mGBuffer.Viewport.Width);// GBuffers.Viewport.Width;
-            Viewport.Height = mGBuffer.Viewport.Height;
+            if (gpuSceneUpdated)
+                gpuScene.PointLights.Flush2GPU(null);
 
-            cmdlist.SetViewport(in Viewport);
+            return anyValid;
+        }
+
+        private void DrawPointFaceLinearDepth(NxRHI.TtCommandList cmdlist, GamePlay.TtWorld world, TtRenderPolicy policy, TtCamera pageCamera)
+        {
+            cmdlist.SetViewport(in mDrawScreenGBuffers.Viewport);
             var scissor = new NxRHI.FScissorRect();
             scissor.MinX = 0;
             scissor.MinY = 0;
-            scissor.MaxX = (int)Viewport.Width;
-            scissor.MaxY = (int)Viewport.Height;
+            scissor.MaxX = (int)mDrawScreenGBuffers.Viewport.Width;
+            scissor.MaxY = (int)mDrawScreenGBuffers.Viewport.Height;
             cmdlist.SetScissor(in scissor);
 
-            var passClear = new NxRHI.FRenderPassClears();
-            {
-                passClear.SetDefault();
-                passClear.ClearFlags = ERenderPassClearFlags.CLEAR_DEPTH;
-                passClear.SetClearColor(0, new Color4f(1, 1, 0, 0));
-            }
-            cmdlist.BeginPass(mGBuffer.FrameBuffers, in passClear, "AdvShadowDepth");
-            cmdlist.AppendDraws(mBasePassRecorder);
-            cmdlist.FlushDraws();
-            cmdlist.EndPass();
-            mBasePassRecorder.ResetGpuDraws();
-        }
-        private void DrawESM(TtQNode node, NxRHI.TtCommandList cmdlist, GamePlay.TtWorld world, TtRenderPolicy policy)
-        {
-            {
-                cmdlist.SetViewport(in mDrawScreenGBuffers.Viewport);
-                var scissor = new NxRHI.FScissorRect();
-                scissor.MinX = 0;
-                scissor.MinY = 0;
-                scissor.MaxX = (int)mDrawScreenGBuffers.Viewport.Width;
-                scissor.MaxY = (int)mDrawScreenGBuffers.Viewport.Height;
-                cmdlist.SetScissor(in scissor);
-                var passClears = new NxRHI.FRenderPassClears();
-                passClears.SetDefault();
-                passClears.ClearFlags = ERenderPassClearFlags.CLEAR_NONE;
-                passClears.SetClearColor(0, new Color4f(0, 0, 0, 0));
-                cmdlist.BeginPass(mDrawScreenGBuffers.FrameBuffers, in passClears, "ESM");
-                if (ESMScreenMesh != null)
-                {
-                    foreach (var i in ESMScreenMesh.SubMeshes)
-                    {
-                        foreach (var j in i.Atoms)
-                        {
-                            var drawcall = j.GetDrawCall(cmdlist.mCoreObject, mDrawScreenGBuffers, policy, this);
-                            if (drawcall == null)
-                                continue;
-                            drawcall.TagObject = this;
-                            drawcall.BindCBV(drawcall.Effect.BindIndexer.cbPerViewport, mDrawScreenGBuffers.PerViewportCBuffer);
-                            drawcall.BindCBV(drawcall.Effect.BindIndexer.cbPerCamera, node.Leaf.ShadowCamera.PerCameraCBuffer);
+            var passClears = new NxRHI.FRenderPassClears();
+            passClears.SetDefault();
+            passClears.ClearFlags = ERenderPassClearFlags.CLEAR_NONE;
+            passClears.SetClearColor(0, new Color4f(0, 0, 0, 0));
 
-                            cmdlist.PushGpuDraw(drawcall);
-                        }
+            cmdlist.BeginPass(mDrawScreenGBuffers.FrameBuffers, in passClears, "PointLightLinearDepth");
+            if (PointLinearScreenMesh != null)
+            {
+                foreach (var i in PointLinearScreenMesh.SubMeshes)
+                {
+                    foreach (var j in i.Atoms)
+                    {
+                        var drawcall = j.GetDrawCall(cmdlist.mCoreObject, mDrawScreenGBuffers, policy, this);
+                        if (drawcall == null)
+                            continue;
+                        drawcall.TagObject = this;
+                        drawcall.BindCBV(drawcall.Effect.BindIndexer.cbPerViewport, mDrawScreenGBuffers.PerViewportCBuffer);
+                        drawcall.BindCBV(drawcall.Effect.BindIndexer.cbPerCamera, pageCamera.PerCameraCBuffer);
+                        cmdlist.PushGpuDraw(drawcall);
                     }
                 }
-                cmdlist.FlushDraws();
-                cmdlist.EndPass();
             }
+            cmdlist.FlushDraws();
+            cmdlist.EndPass();
         }
         #endregion
 
         public override void OnDrawCall(TtGraphicsShadingEnv shading, ICommandList cmd, TtGraphicDraw drawcall, TtRenderPolicy policy, TtRenderMesh.TtAtom atom)
         {
-            if (shading == mEsmShading)
+            if (shading == mEsmShading || shading == mPointLinearShading)
             {
                 var index = drawcall.FindBinder("DepthBuffer");
                 if (index.IsValidPointer)
@@ -1225,7 +1263,7 @@ namespace EngineNS.Bricks.AdvanceShadow
         }
         public unsafe void OnDirLightingDrawCall(NxRHI.ICommandList cmd, NxRHI.TtGraphicDraw drawcall, TtRenderPolicy policy, Graphics.Mesh.TtRenderMesh.TtAtom atom)
         {
-            if (mShadowQTree == null)
+            if (PagePool == null)
                 return;
 
             var index = drawcall.FindBinder("GShadowMapArray");
@@ -1242,12 +1280,6 @@ namespace EngineNS.Bricks.AdvanceShadow
             if (index.IsValidPointer)
             {
                 drawcall.BindSampler(index, TtEngine.Instance.GfxDevice.SamplerStateManager.LinearClampState);
-            }
-            index = drawcall.FindBinder("QTreeNodeBuffer");
-            if (index.IsValidPointer)
-            {
-                mShadowQTree.AdvShadowNodeDatas.Flush2GPU(cmd);
-                drawcall.BindSRV(index, mShadowQTree.AdvShadowNodeDatas.Srv);
             }
 
             // Bind the PageTable buffer for virtual→physical page lookup in projection shader
@@ -1282,34 +1314,16 @@ namespace EngineNS.Bricks.AdvanceShadow
                     // 与上一帧的 PageTable/ClipmapPageData 不匹配 → 相机运动时阴影闪烁.
                     // DEFAULT 的更新走 staging 拷贝在 GPU 队列中排队, 与 cbPerCamera 同理由 (见 7a91aaa1b)
                     mDirLightingCBV = TtEngine.Instance.GfxDevice.RenderContext.CreateCBV(index, NxRHI.EGpuUsage.USAGE_DEFAULT);
-                    mDirLightingCBV.SetValue("BoxMin", mShadowQTree.Root.AABB.Minimum.AsSingleVector());
-                    mDirLightingCBV.SetValue("BoxMax", mShadowQTree.Root.AABB.Maximum.AsSingleVector());
-                    mDirLightingCBV.SetValue("NodeCount", mShadowQTree.QNodes.Length);
-                    mDirLightingCBV.SetValue("PageCount", mShadowQTree.MaxPageCount);
-                    mDirLightingCBV.SetValue("MaxShadowDistance", mShadowQTree.MaxShadowDistance);
-                    mDirLightingCBV.SetValue("MaxDeepLevel", mShadowQTree.MaxDeepLevel);
                     // Defaults for per-frame validity flags; real values are set every frame below.
                     mDirLightingCBV.SetValue("ClipmapValid", 0);
-                    mDirLightingCBV.SetValue("QTreeValid", 0);
-
-                    var indexLayerData = index.FindField("LayerData");
-                    for (int i = 0; i < mShadowQTree.QTreeBuilder.Layers.Length; i++)
-                    {
-                        var layer = mShadowQTree.QTreeBuilder.Layers[i];
-                        FAdvShadowLayerData layerData;
-                        layerData.mLayerStartAndSide.X = layer.LayerStartIndex;
-                        layerData.mLayerStartAndSide.Y = layer.Side;
-                        layerData.mLayerGridSize = layer.GridSize.AsSingleVector();
-
-                        mDirLightingCBV.SetValue(indexLayerData, i, in layerData); 
-                    }
+                    mDirLightingCBV.SetValue("LocalLightShadowValid", 0);
                     mDirLightingCBV.MarkDirty();
                     mDirLightingCBV.FlushDirty();
                 }
                 
-                mDirLightingCBV.SetValue("EsmConstant", mShadowQTree.EsmConstant);
-                mDirLightingCBV.SetValue("MaxExp", mShadowQTree.MaxExp);
-                mDirLightingCBV.SetValue("GaussSigma", mShadowQTree.GaussSigma);
+                mDirLightingCBV.SetValue("EsmConstant", EsmConstant);
+                mDirLightingCBV.SetValue("MaxExp", MaxExp);
+                mDirLightingCBV.SetValue("GaussSigma", GaussSigma);
 
                 // Page pool parameters
                 if (PagePool != null)
@@ -1341,9 +1355,9 @@ namespace EngineNS.Bricks.AdvanceShadow
                 mDirLightingCBV.SetValue("UseESM", mEnableESM ? 1 : 0);
                 mDirLightingCBV.SetValue("PcfRadius", PcfRadius);
                 mDirLightingCBV.SetValue("PcfDepthBias", PcfDepthBias);
+                mDirLightingCBV.SetValue("LocalLightShadowValid", LocalLightShadowValidThisFrame ? 1 : 0);
                 // Per-frame "did we actually render" flags: stale pages must read as lit.
                 mDirLightingCBV.SetValue("ClipmapValid", ClipmapRenderedThisFrame ? 1 : 0);
-                mDirLightingCBV.SetValue("QTreeValid", QTreeRenderedThisFrame ? 1 : 0);
                 if (mDirLightingCBV.IsDirty)
                     mDirLightingCBV.FlushDirty(false);
 

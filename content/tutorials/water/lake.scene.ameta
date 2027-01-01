@@ -2,7 +2,7 @@
 <Root Type="EngineNS.GamePlay.Scene.TtSceneAMeta@EngineCore">
   <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="2">
     <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
-      <Hash Type="System.String@Unknown" Value="b4a70912dc52fd6013f26fc4420fe3332ed99ddf7733b4ee1b993e9a78174499" />
+      <Hash Type="System.String@Unknown" Value="aee081c3dd4711a277b3ab33b4f4c5993f2371e9e700264ab639dbeb5ab59662" />
       <Path Type="System.String@Unknown" Value="lake.scene/lake.scene" />
     </e_0>
     <e_1 Type="EngineNS.IO.TtFileInfo@EngineCore">

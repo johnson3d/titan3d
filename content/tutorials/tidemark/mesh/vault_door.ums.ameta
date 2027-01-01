@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Mesh.TtMaterialMeshAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="776809cb-679b-4b52-8d7a-6ad245fd86fa" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mesh/vault_door.ums,776809cb-679b-4b52-8d7a-6ad245fd86fa" />
+  <Description Type="System.String@Unknown" Value="Tidemark Vault 07 circular blast door&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="5">
+    <e_0 Value="Game,tutorials/tidemark/mesh/vault_door.vms,fc598e02-69b3-4b8f-9f02-1884e6a5113d" />
+    <e_1 Value="Game,tutorials/tidemark/mat/vault_steel.uminst,33341d41-b0a6-4702-ac60-181ce67c1699" />
+    <e_2 Value="Game,tutorials/tidemark/mat/dark_iron.uminst,bd994cbc-4f50-4710-86e8-19d658ce0b2c" />
+    <e_3 Value="Game,tutorials/tidemark/mat/hazard_yellow.uminst,11c4a7b7-237e-4dbf-bd8b-499955931fe4" />
+    <e_4 Value="Game,tutorials/tidemark/mat/valve_red.uminst,0427771d-85f0-4d1f-b18a-0cf9c22930c0" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Mesh.TtMaterialMesh@EngineCore" />
+</Root>

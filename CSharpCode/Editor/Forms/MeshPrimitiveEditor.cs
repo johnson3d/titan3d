@@ -1007,8 +1007,8 @@ namespace EngineNS.Editor.Forms
 
                     }
                 }
-                MeshPropGrid.OnDraw(true, false, false, ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollbar, 
-                    ImGuiChildFlags_.ImGuiChildFlags_AlwaysAutoResize | ImGuiChildFlags_.ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_.ImGuiChildFlags_AutoResizeY);
+                // 与 EditorDetails 相同的默认子窗口: AutoResize 子窗口初始尺寸为 0 时首帧会被整块裁剪, 内容永远画不出来
+                MeshPropGrid.OnDraw(true, false, false);
             }
             EGui.UIProxy.DockProxy.EndPanel(show);
         }

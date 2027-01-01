@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Mesh.TtMaterialMeshAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="f7e95a95-1799-4cb1-8e20-10af4804ce79" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mesh/chamber_shell.ums,f7e95a95-1799-4cb1-8e20-10af4804ce79" />
+  <Description Type="System.String@Unknown" Value="Tidemark Vault 07 chamber shell&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="9">
+    <e_0 Value="Game,tutorials/tidemark/mesh/chamber_shell.vms,22a49f40-fc87-402c-8a7d-a7c38fb11d3a" />
+    <e_1 Value="Game,tutorials/tidemark/mat/floor_wet.uminst,29158b0d-a36d-4bfb-a844-b6d6f93c7c27" />
+    <e_2 Value="Game,tutorials/tidemark/mat/wall_bunker.uminst,9d990b25-cf77-4022-b1bc-ec5c59d80cfe" />
+    <e_3 Value="Game,tutorials/tidemark/mat/wall_07.uminst,62bfbb90-055f-43d6-bee8-3c9badae06ee" />
+    <e_4 Value="Game,tutorials/tidemark/mat/dark_iron.uminst,bd994cbc-4f50-4710-86e8-19d658ce0b2c" />
+    <e_5 Value="Game,tutorials/tidemark/mat/hazard_yellow.uminst,11c4a7b7-237e-4dbf-bd8b-499955931fe4" />
+    <e_6 Value="Game,tutorials/tidemark/mat/emissive_tube.uminst,379b3387-a472-4b06-8fd6-30286e4296fc" />
+    <e_7 Value="Game,tutorials/tidemark/mat/emissive_amber.uminst,4af6cb29-61d5-45df-97b4-1a1463042561" />
+    <e_8 Value="Game,tutorials/tidemark/mat/emissive_cyan.uminst,c6e42ce0-528d-4cd3-a86f-1a865f1c7e2d" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Mesh.TtMaterialMesh@EngineCore" />
+</Root>

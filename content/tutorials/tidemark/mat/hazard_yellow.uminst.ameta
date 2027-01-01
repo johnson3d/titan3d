@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstanceAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="11c4a7b7-237e-4dbf-bd8b-499955931fe4" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mat/hazard_yellow.uminst,11c4a7b7-237e-4dbf-bd8b-499955931fe4" />
+  <Description Type="System.String@Unknown" Value="Procedural PBR MaterialInstance&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="4">
+    <e_0 Value="Engine,material/pbr.material,95d0c6ba-5ec5-497b-8738-03c2d2965cba" />
+    <e_1 Value="Game,tutorials/tidemark/tex/hazard_yellow_d.srv,09215b98-8081-4f63-a011-380c17a3f731" />
+    <e_2 Value="Game,tutorials/tidemark/tex/hazard_yellow_n.srv,31ac26d5-19cd-4d0c-97e8-c5c5fe7e0cdc" />
+    <e_3 Value="Game,tutorials/tidemark/tex/hazard_yellow_mra.srv,ff7a6bfc-2e45-4657-aa76-93ac84cbb87c" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstance@EngineCore" />
+</Root>

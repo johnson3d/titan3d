@@ -278,7 +278,7 @@
         <Enable Type="System.Boolean@Unknown" Value="True" />
         <EnableDirLightShadow Type="System.Boolean@Unknown" Value="True" />
         <EnableESM Type="System.Boolean@Unknown" Value="False" />
-        <EnableLocalLightShadow Type="System.Boolean@Unknown" Value="False" />
+        <EnableLocalLightShadow Type="System.Boolean@Unknown" Value="True" />
         <IsDepth32 Type="System.Boolean@Unknown" Value="False" />
         <MaxDeepLevel Type="System.Int32@Unknown" Value="8" />
         <MaxDirtyPagePerFrame Type="System.Int32@Unknown" Value="3" />

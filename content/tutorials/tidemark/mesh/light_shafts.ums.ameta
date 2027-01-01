@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Mesh.TtMaterialMeshAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="b3bc75f2-02c7-4ce4-a229-25130d17917e" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mesh/light_shafts.ums,b3bc75f2-02c7-4ce4-a229-25130d17917e" />
+  <Description Type="System.String@Unknown" Value="Tidemark volumetric Tyndall light shafts&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="4">
+    <e_0 Value="Game,tutorials/tidemark/mesh/light_shafts.vms,cf162e8b-0df2-4a01-a266-19de50a25f3f" />
+    <e_1 Value="Game,tutorials/tidemark/mat/shaft_cool.uminst,a2e04fcb-4afe-4151-977b-85f53b7ef9b7" />
+    <e_2 Value="Game,tutorials/tidemark/mat/shaft_amber.uminst,023e2e56-a5ef-42ec-a741-d8375e38285e" />
+    <e_3 Value="Game,tutorials/tidemark/mat/shaft_cyan.uminst,528de06b-949f-4170-8f1f-d6d59ca7ce78" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Mesh.TtMaterialMesh@EngineCore" />
+</Root>

@@ -527,6 +527,11 @@ namespace EngineNS.Graphics.Pipeline.Shader
         public Vector3 GroundLightColor;
         [Editor.ShaderCompiler.TtShaderDefine(ShaderName = "GroundLightIntensity")]
         public float GroundLightIntensity;
+        [Editor.ShaderCompiler.TtShaderDefine(ShaderName = "LightChannels")]
+        public uint LightChannels;
+        public uint mDirPad0;
+        public uint mDirPad1;
+        public uint mDirPad2;
     }
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 16)]
     [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "FPointLight")]
@@ -536,6 +541,14 @@ namespace EngineNS.Graphics.Pipeline.Shader
         public Vector4 PositionAndRadius;
         [Editor.ShaderCompiler.TtShaderDefine(ShaderName = "ColorAndIntensity")]
         public Vector4 ColorAndIntensity;
+        // x = VirtualPageBase (>=0 valid, <0 none), y = ZNear, z = ZFar, w = ShadowBias
+        [Editor.ShaderCompiler.TtShaderDefine(ShaderName = "ShadowInfo")]
+        public Vector4 ShadowInfo;
+        [Editor.ShaderCompiler.TtShaderDefine(ShaderName = "LightChannels")]
+        public uint LightChannels;
+        public uint mPointPad0;
+        public uint mPointPad1;
+        public uint mPointPad2;
     }
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 16)]
     [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "FSpotLight")]
@@ -552,6 +565,11 @@ namespace EngineNS.Graphics.Pipeline.Shader
         // CPU precomputed cone bounding sphere for tighter culling
         [Editor.ShaderCompiler.TtShaderDefine(ShaderName = "BoundCenterAndBoundRadius")]
         public Vector4 BoundCenterAndBoundRadius;
+        [Editor.ShaderCompiler.TtShaderDefine(ShaderName = "LightChannels")]
+        public uint LightChannels;
+        public uint mSpotPad0;
+        public uint mSpotPad1;
+        public uint mSpotPad2;
     }
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 16)]
     [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "FGpuSceneDesc")]

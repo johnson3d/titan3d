@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.GamePlay.Scene.TtSceneAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="2">
+    <e_0 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="897d9eb1b538560ca7a225c6c0a26b38cc0a96e6f25e992db92260d478dc0f9a" />
+      <Path Type="System.String@Unknown" Value="tidemark.scene/tidemark.scene" />
+    </e_0>
+    <e_1 Type="EngineNS.IO.TtFileInfo@EngineCore">
+      <Hash Type="System.String@Unknown" Value="b053ed3215cb317051e850170616648770b31770aa28513a44121c3c2674a2b9" />
+      <Path Type="System.String@Unknown" Value="tidemark.scene/class_graph.dat" />
+    </e_1>
+  </AssetFiles>
+  <AssetId Type="System.Guid@Unknown" Value="c6745408-0ced-47af-97fd-38590fee63fd" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/tidemark.scene,c6745408-0ced-47af-97fd-38590fee63fd" />
+  <Description Type="System.String@Unknown" Value="Tidemark Vault 07 industrial floodgate showcase scene&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="7">
+    <e_0 Value="Game,tutorials/tidemark/mesh/chamber_shell.ums,f7e95a95-1799-4cb1-8e20-10af4804ce79" />
+    <e_1 Value="Game,tutorials/tidemark/mesh/vault_door.ums,776809cb-679b-4b52-8d7a-6ad245fd86fa" />
+    <e_2 Value="Game,tutorials/tidemark/mesh/console_unit.ums,6c90fb38-6a21-464b-aba4-145076d3f996" />
+    <e_3 Value="Game,tutorials/tidemark/mesh/handrails.ums,28f37fab-785e-404d-9b08-289b03997434" />
+    <e_4 Value="Game,tutorials/tidemark/mesh/pipe_walls.ums,1d730154-4989-4d4b-a6f7-185b03070311" />
+    <e_5 Value="Game,tutorials/tidemark/mesh/ceiling_pipes.ums,90b03c3c-dca5-4124-b940-aa15b257dc91" />
+    <e_6 Value="Game,tutorials/tidemark/mesh/light_shafts.ums,b3bc75f2-02c7-4ce4-a229-25130d17917e" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.GamePlay.Scene.TtScene@EngineCore" />
+</Root>

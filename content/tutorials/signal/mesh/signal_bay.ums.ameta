@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Mesh.TtMaterialMeshAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="586a630b-6723-4082-9c52-e3e98a9b30e7" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/signal/mesh/signal_bay.ums,586a630b-6723-4082-9c52-e3e98a9b30e7" />
+  <Description Type="System.String@Unknown" Value="Signal sci-fi portal character showcase bay&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="6">
+    <e_0 Value="Game,tutorials/signal/mesh/signal_bay.vms,c8b08a98-601e-402d-a7c9-b1e73f893e1f" />
+    <e_1 Value="Game,tutorials/signal/mat/scifi_panel.uminst,0a04746b-8c30-4a96-a75f-5772803c6d5a" />
+    <e_2 Value="Game,tutorials/signal/mat/scifi_dark.uminst,c0f71086-4d97-4d5e-9bcc-bbda50ab88ae" />
+    <e_3 Value="Game,tutorials/signal/mat/portal_dial.uminst,e04f2199-7c1e-4c28-a846-f112fd638006" />
+    <e_4 Value="Game,tutorials/signal/mat/glow_cyan.uminst,8063959f-b8e2-4d34-a058-50cb68d53de2" />
+    <e_5 Value="Game,tutorials/signal/mat/glow_amber.uminst,de7f0ef8-5a4e-472d-ad22-d22996fad10f" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Mesh.TtMaterialMesh@EngineCore" />
+</Root>

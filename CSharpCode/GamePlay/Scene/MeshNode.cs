@@ -72,6 +72,8 @@ namespace EngineNS.GamePlay.Scene
             public RName CollideName { get; set; }
             [Rtti.Meta("")]
             public EMeshCollisionMode CollisionMode { get; set; } = EMeshCollisionMode.Auto;
+            [Rtti.Meta("")]
+            public Graphics.Pipeline.Shader.TtMaterial.ELightChannels LightChannels { get; set; } = Graphics.Pipeline.Shader.TtMaterial.ELightChannels.Channel0;
             /// <summary>
             /// 为 null 表示"本节点不指定", 交由 TtRenderMesh.Initialize 按 .ums 上的 MdfQueueType
             /// 或资产内容 (骨骼 / morph) 自动选型 (见 CodingGuidelines.md §7.7)。
@@ -222,6 +224,18 @@ namespace EngineNS.GamePlay.Scene
                 mMesh.IsAcceptShadow = value;
             }
         }
+        [System.ComponentModel.Category("Option")]
+        public Graphics.Pipeline.Shader.TtMaterial.ELightChannels LightChannels
+        {
+            get => (NodeData as TtMeshNodeData)?.LightChannels ?? Graphics.Pipeline.Shader.TtMaterial.ELightChannels.Channel0;
+            set
+            {
+                if (NodeData is TtMeshNodeData meshData)
+                    meshData.LightChannels = value;
+                if (mMesh != null)
+                    mMesh.LightChannels = value;
+            }
+        }
         public static async Thread.Async.TtTask<TtMeshNode> AddMeshNode(GamePlay.TtWorld world, TtNode parent, TtNodeData data, Type placementType, Graphics.Mesh.TtRenderMesh mesh, DVector3 pos, Vector3 scale, Quaternion quat)
         {
             var scene = parent.GetNearestParentScene();
@@ -293,6 +307,7 @@ namespace EngineNS.GamePlay.Scene
                 {
                     BoundVolume.LocalAABB = mMesh.MaterialMesh.AABB;
                     mMesh.HostNode = this;
+                    mMesh.LightChannels = this.LightChannels;
                 }
                 else
                     BoundVolume.LocalAABB.InitEmptyBox();
@@ -514,6 +529,7 @@ namespace EngineNS.GamePlay.Scene
             else
             {
                 this.IsAcceptShadow = this.IsAcceptShadow;
+                this.LightChannels = this.LightChannels;
             }
         }
         #region Instancing

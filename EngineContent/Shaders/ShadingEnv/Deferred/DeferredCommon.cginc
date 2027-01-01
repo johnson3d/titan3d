@@ -44,6 +44,12 @@ struct FGBufferData : FGBufferDataBase
         return (RenderFlags_10Bit & ERenderFlags_AcceptShadow) != 0;
     }
 
+    uint GetLightChannels()
+    {
+        uint ch = RenderFlags_10Bit & ERenderFlags_LightChannelMask;
+        return (ch != 0) ? ch : ERenderFlags_LightChannel0;
+    }
+
 	// true = 处于烘焙阴影内 (base pass 在材质图 ShadowMask 采样值 < 0.5 时写入)
 	bool IsShadowMask()
 	{

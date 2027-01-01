@@ -238,6 +238,7 @@ namespace EngineNS.GamePlay
                 world.Root.ClearChildren();
                 world.Root.SetStyle(GamePlay.Scene.TtNode.ENodeStyles.VisibleAlways);
                 scene.Parent = world.Root;
+                scene.SceneData?.TryApplyCameraPose(viewport?.RenderPolicy?.DefaultCamera);
                 return scene;
             }
             return scene;
@@ -276,6 +277,7 @@ namespace EngineNS.GamePlay
             if (bSetToWorld)
                 SetSceneToWorld(scene);
 
+            scene.SceneData?.TryApplyCameraPose(WorldViewportSlate?.RenderPolicy?.DefaultCamera);
             return scene;
         }
         

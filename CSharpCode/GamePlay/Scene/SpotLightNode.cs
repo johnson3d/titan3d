@@ -42,6 +42,9 @@ namespace EngineNS.GamePlay.Scene
             [Rtti.Meta("")]
             [System.ComponentModel.Category("Option")]
             public float Radius { get; set; } = 10.0f;
+            [Rtti.Meta("")]
+            [System.ComponentModel.Category("Option")]
+            public Graphics.Pipeline.Shader.TtMaterial.ELightChannels LightChannels { get; set; } = Graphics.Pipeline.Shader.TtMaterial.ELightChannels.Channel0;
 
             float mInnerConeAngle = 25.0f;
             [Rtti.Meta("")]

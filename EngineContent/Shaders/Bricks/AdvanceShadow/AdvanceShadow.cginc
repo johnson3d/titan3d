@@ -2,10 +2,10 @@
 #define _AdvanceShadow_cginc_
 #include "../../Inc/GlobalDefine.cginc"
 #include "../../CBuffer/VarBase_PerCamera.cginc"
+#include "../../Inc/GpuSceneCommon.cginc"
 
 Texture2DArray GShadowMapArray DX_AUTOBIND;
 SamplerState Samp_GShadowMapArray DX_AUTOBIND;
-StructuredBuffer<FAdvShadowNodeData> QTreeNodeBuffer DX_AUTOBIND;
 
 // Virtual → physical page table (indexed by virtual page index)
 StructuredBuffer<FVSMPageTableEntry> VSMPageTable DX_AUTOBIND;
@@ -15,14 +15,6 @@ StructuredBuffer<FVSMClipmapPageData> ClipmapPageBuffer DX_AUTOBIND;
 
 cbuffer cbAdvanceShadow DX_AUTOBIND
 {
-    float2 BoxMin;
-    float2 BoxMax;
-    
-    int NodeCount;
-    int PageCount;
-    float MaxShadowDistance;
-    int MaxDeepLevel;
-    
     float EsmConstant;
     float MaxExp;
     float GaussSigma;
@@ -39,21 +31,19 @@ cbuffer cbAdvanceShadow DX_AUTOBIND
     int UseESM;
     int PcfRadius;        // PCF kernel half-size: 1=3x3, 2=5x5, 3=7x7, etc.
     float PcfDepthBias;   // depth bias for shadow comparison
-    float _cbPad0;
+    int LocalLightShadowValid;
 
-    // 1 = clipmap/QTree pages were actually rendered this frame.
+    // 1 = clipmap pages were actually rendered this frame.
     // 0 = AdvShadow node skipped rendering (disabled / no dirty pages):
     //     page table & depth array are stale, receivers must be treated as lit
     //     (stale pages contain uninitialized depth 0 -> would be full shadow).
     int ClipmapValid;
-    int QTreeValid;
+    int3 _cbPad0;
 
     // World-to-light-view rotation matrix (3x3 stored as 3 float4 rows, w unused)
     float4 WorldToLightViewRow0; // right axis
     float4 WorldToLightViewRow1; // up axis
     float4 WorldToLightViewRow2; // forward (light dir) axis
-
-    FAdvShadowLayerData LayerData[32];
 };
 
 // ---- Clipmap shadow lookup ----
@@ -82,29 +72,6 @@ int GetClipmapLevel(float2 lightViewXY)
     return -1;
 }
 
-// Get shadow value from clipmap for a world position.
-// ---- QTree shadow lookup (legacy / local lights) ----
-
-int GetPageNode(float2 pos)
-{
-    if (any(pos < BoxMin) || any(pos >= BoxMax))
-        return -1;
-    
-    float dist = length(pos - CameraPosition.xz);
-    if (dist > MaxShadowDistance)
-        return -1;
-    int level = (int) ((MaxShadowDistance - dist) * MaxDeepLevel / MaxShadowDistance);
-    float2 gridSize = LayerData[level].LayerGridSize;
-    
-    int2 sigment = (int2) ((pos - BoxMin) / gridSize);
-    int2 layer = LayerData[level].LayerStartAndSide;
-    int index = layer.x + (sigment.y * layer.y + sigment.x);
-    if (index >= NodeCount)
-        return -1;
-    
-    return index;
-}
-
 //https://blog.csdn.net/Jaihk662/article/details/127259797
 float GetESMValue(float sampleDepth, float near, float far)
 {
@@ -115,6 +82,87 @@ float GetESMValue(float sampleDepth, float near, float far)
     float esmValue = exp(safeInput);
     
     return esmValue;
+}
+
+// ---- Point light shadow lookup (6-face cube packed into shared VSM page pool) ----
+// Returns shadow attenuation (0=full shadow, 1=lit).
+float GetPointLightShadow(float3 worldPos, float3 worldNormal, FPointLight light)
+{
+    if (LocalLightShadowValid == 0)
+        return 1.0f;
+
+    int virtualBase = (int)(light.ShadowInfo.x + 0.5f);
+    if (virtualBase < 0)
+        return 1.0f;
+
+    float3 toReceiver = worldPos - light.PositionAndRadius.xyz;
+    float distSq = dot(toReceiver, toReceiver);
+    float zNear = light.ShadowInfo.y;
+    float zFar = light.ShadowInfo.z;
+    if (distSq <= zNear * zNear || distSq >= zFar * zFar)
+        return 1.0f;
+
+    // Normal-offset bias scaled by cube-face texel size at this distance to prevent self-shadowing on curved pipes/walls
+    float dist = sqrt(distSq);
+    float texelWorld = (2.0f * dist) / (float)max(ClipmapPageResolution, 1);
+    float3 lightDir = toReceiver / dist;
+    float sinTheta = sqrt(saturate(1.0f - pow(dot(worldNormal, -lightDir), 2.0f)));
+    float3 biasedPos = worldPos + worldNormal * (texelWorld * (0.75f + 1.0f * sinTheta));
+    toReceiver = biasedPos - light.PositionAndRadius.xyz;
+
+    float3 absD = abs(toReceiver);
+    int faceIdx;
+    float majorAxis;
+    float2 sc;
+    if (absD.x >= absD.y && absD.x >= absD.z)
+    {
+        faceIdx = (toReceiver.x >= 0.0f) ? 0 : 1;
+        majorAxis = absD.x;
+        sc = (toReceiver.x >= 0.0f) ? float2(-toReceiver.z, toReceiver.y) : float2(toReceiver.z, toReceiver.y);
+    }
+    else if (absD.y >= absD.x && absD.y >= absD.z)
+    {
+        faceIdx = (toReceiver.y >= 0.0f) ? 2 : 3;
+        majorAxis = absD.y;
+        sc = (toReceiver.y >= 0.0f) ? float2(toReceiver.x, -toReceiver.z) : float2(toReceiver.x, toReceiver.z);
+    }
+    else
+    {
+        faceIdx = (toReceiver.z >= 0.0f) ? 4 : 5;
+        majorAxis = absD.z;
+        sc = (toReceiver.z >= 0.0f) ? float2(toReceiver.x, toReceiver.y) : float2(-toReceiver.x, toReceiver.y);
+    }
+
+    FVSMPageTableEntry pageEntry = VSMPageTable[virtualBase + faceIdx];
+    if (pageEntry.PhysicalPageCoord.x < 0)
+        return 1.0f;
+
+    int sliceIndex = pageEntry.PhysicalPageCoord.y * PoolDimPages + pageEntry.PhysicalPageCoord.x;
+    float2 ndcXY = sc / majorAxis;
+    float2 shadowUV = float2(ndcXY.x * 0.5f + 0.5f, 0.5f - ndcXY.y * 0.5f);
+
+    float depthRange = max(zFar - zNear, 1e-4f);
+    float receiverNormDepth = saturate((majorAxis - zNear) / depthRange);
+    float normBias = (light.ShadowInfo.w + texelWorld * 0.5f) / depthRange;
+    float texelSize = 1.0f / (float)max(ClipmapPageResolution, 1);
+    float margin = texelSize * 0.5f;
+
+    float shadow = 0.0f;
+    float sampleCount = 0.0f;
+    int r = clamp(PcfRadius, 1, 3);
+    [unroll]
+    for (int oy = -1; oy <= 1; oy++)
+    {
+        [unroll]
+        for (int ox = -1; ox <= 1; ox++)
+        {
+            float2 offsetUV = clamp(shadowUV + float2(ox, oy) * (texelSize * (float)r * 0.5f), margin, 1.0f - margin);
+            float sampleNormDepth = GShadowMapArray.SampleLevel(Samp_GShadowMapArray, float3(offsetUV, sliceIndex), 0).r;
+            shadow += ((receiverNormDepth - normBias) <= sampleNormDepth) ? 1.0f : 0.0f;
+            sampleCount += 1.0f;
+        }
+    }
+    return shadow / max(sampleCount, 1.0f);
 }
 
 // ---- Clipmap shadow lookup (directional light) ----

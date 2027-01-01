@@ -2736,6 +2736,120 @@ namespace EngineNS.Editor
             return err ?? $"theme set to {preset}";
         }
 
+        // ---------- capture_viewport_png / set_camera ----------
+
+        static unsafe string ToolCaptureViewportPng(JsonElement args)
+        {
+            string sceneName = null;
+            string outPath = null;
+            bool saveSnap = false;
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("scene", out var s) && s.ValueKind == JsonValueKind.String)
+                    sceneName = s.GetString();
+                if (args.TryGetProperty("output", out var o) && o.ValueKind == JsonValueKind.String)
+                    outPath = o.GetString();
+                if (args.TryGetProperty("save_snap", out var ss) && ss.ValueKind == JsonValueKind.True)
+                    saveSnap = true;
+            }
+            if (string.IsNullOrWhiteSpace(outPath))
+                outPath = IO.TtFileManager.CombinePath(TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Cache), "mcp_viewport.png");
+
+            NxRHI.TtSrView srv = null;
+            RName snapAssetName = null;
+            IO.IAssetMeta snapMeta = null;
+            string err = RunOnMainAndWait(() =>
+            {
+                var se = FindSceneEditor(sceneName);
+                if (se == null) { err = "no open scene editor"; return; }
+                srv = se.PreviewViewport?.RenderPolicy?.GetFinalShowRSV();
+                if (srv == null) { err = "viewport final RSV is null"; return; }
+                if (saveSnap && se.AssetName != null)
+                {
+                    snapAssetName = se.AssetName;
+                    snapMeta = se.GetAsset()?.GetAMeta();
+                    TtSnapshot.Save(snapAssetName, snapMeta, srv);
+                }
+            }, 10000);
+            if (err != null)
+                return err;
+
+            IO.TtFileManager.SureDirectory(IO.TtFileManager.GetParentPathName(outPath));
+            var rc = TtEngine.Instance.GfxDevice.RenderContext;
+            var tex = srv.GetTexture();
+            var fenceDesc = new NxRHI.FFenceDesc();
+            fenceDesc.m_InitValue = 0;
+            var fence = rc.CreateFence(in fenceDesc, "mcp_capture");
+            var cpDraw = rc.CreateCopyDraw();
+            var readable = tex.CreateReadable(rc.mCoreObject, 0, cpDraw.mCoreObject);
+
+            TtEngine.Instance.GfxDevice.RenderQueue.QueueCmd((NxRHI.TtRCmdQueue queue, ref NxRHI.FRCmdInfo info) =>
+            {
+                using (var cmd = new NxRHI.FTransientCmd(NxRHI.EQueueType.QU_Default, "MCP.CaptureViewport"))
+                {
+                    cmd.CmdList.PushGpuDraw(cpDraw.mCoreObject);
+                }
+                rc.GpuQueue.IncreaseSignal(fence);
+                cpDraw.Dispose();
+                cpDraw = null;
+            }, "MCP Copy Viewport");
+
+            fence.Wait(1);
+            var done = new System.Threading.ManualResetEventSlim(false);
+            var gpuDataBlob = new Support.TtBlobObject();
+            var bufferData = new Support.TtBlobObject();
+            TtEngine.Instance.GfxDevice.RenderQueue.QueueCmd((NxRHI.TtRCmdQueue queue, ref NxRHI.FRCmdInfo info) =>
+            {
+                readable.FetchGpuData(rc.mCoreObject, 0, (IBlobObject)gpuDataBlob.mCoreObject);
+                readable.Dispose();
+                NxRHI.ITexture.BuildImage2DBlob((IBlobObject)bufferData.mCoreObject, (IBlobObject)gpuDataBlob.mCoreObject, tex.Desc);
+                done.Set();
+            }, "MCP Fetch Viewport");
+            if (!done.Wait(15000))
+                return "capture_viewport_png fetch timed out";
+
+            byte* pPixelData = (byte*)bufferData.mCoreObject.GetData();
+            if (pPixelData == (byte*)0)
+                return "capture_viewport_png returned empty pixel data";
+            var pBitmapDesc = (NxRHI.FPixelDesc*)pPixelData;
+            pPixelData += sizeof(NxRHI.FPixelDesc);
+            int w = (int)pBitmapDesc->Width;
+            int h = (int)pBitmapDesc->Height;
+            var image = StbImageSharp.TtMemImage.FromResult(pPixelData, w, h,
+                StbImageSharp.ColorComponents.RedGreenBlueAlpha, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
+            using (var fs = new System.IO.FileStream(outPath, System.IO.FileMode.Create, System.IO.FileAccess.Write))
+            {
+                var writer = new StbImageWriteSharp.ImageWriter();
+                writer.WritePng(image.Data, image.Width, image.Height, StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha, fs);
+            }
+            return $"captured {w}x{h} -> {outPath}";
+        }
+
+        static string ToolSetCamera(JsonElement args)
+        {
+            string sceneName = null;
+            DVector3 pos = new DVector3(0, 1.8, -2.5);
+            DVector3 lookAt = new DVector3(0, 2.0, 8.0);
+            if (args.ValueKind == JsonValueKind.Object)
+            {
+                if (args.TryGetProperty("scene", out var s) && s.ValueKind == JsonValueKind.String)
+                    sceneName = s.GetString();
+                if (args.TryGetProperty("pos", out var p) && p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 3)
+                    pos = new DVector3(p[0].GetDouble(), p[1].GetDouble(), p[2].GetDouble());
+                if (args.TryGetProperty("look_at", out var l) && l.ValueKind == JsonValueKind.Array && l.GetArrayLength() == 3)
+                    lookAt = new DVector3(l[0].GetDouble(), l[1].GetDouble(), l[2].GetDouble());
+            }
+            string result = null;
+            var err = RunOnMainAndWait(() =>
+            {
+                var se = FindSceneEditor(sceneName);
+                if (se == null) { result = "no open scene editor"; return; }
+                se.PreviewViewport?.CameraController?.Camera?.LookAtLH(in pos, in lookAt, in Vector3.Up);
+                result = $"camera set pos=({pos.X:F2},{pos.Y:F2},{pos.Z:F2}) lookAt=({lookAt.X:F2},{lookAt.Y:F2},{lookAt.Z:F2})";
+            }, 5000);
+            return err ?? result;
+        }
+
         public static void RegisterAndStartup()
         {
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("open_scene", ToolOpenScene);
@@ -2743,6 +2857,8 @@ namespace EngineNS.Editor
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("select_scene_node", ToolSelectSceneNode);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("focus_panel", ToolFocusPanel);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("set_theme", ToolSetTheme);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("capture_viewport_png", ToolCaptureViewportPng);
+            Bricks.AIGC.TtEngineMCPServer.RegisterTool("set_camera", ToolSetCamera);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("pie", ToolPie);
                         Bricks.AIGC.TtEngineMCPServer.RegisterTool("renderdoc_capture", ToolRenderDocCapture);
             Bricks.AIGC.TtEngineMCPServer.RegisterTool("goto_level", ToolGotoLevel);

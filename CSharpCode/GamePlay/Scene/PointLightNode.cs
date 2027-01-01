@@ -39,7 +39,22 @@ namespace EngineNS.GamePlay.Scene
             [Rtti.Meta("")]
             [System.ComponentModel.Category("Option")]
             public float Radius { get; set; }
+            [Rtti.Meta("")]
+            [Browsable(false)]
+            public bool CastShadow { get; set; } = false;
+            [Rtti.Meta("")]
+            [System.ComponentModel.Category("Shadow")]
+            public float ShadowBias { get; set; } = 0.015f;
+            [Rtti.Meta("")]
+            [System.ComponentModel.Category("Option")]
+            public Graphics.Pipeline.Shader.TtMaterial.ELightChannels LightChannels { get; set; } = Graphics.Pipeline.Shader.TtMaterial.ELightChannels.Channel0;
         }
+        internal int ShadowVirtualPageBase = -1;
+        internal float ShadowZNear = 0.08f;
+        internal float ShadowZFar = 0.0f;
+        internal DVector3 LastShadowPos = DVector3.Zero;
+        internal float LastShadowRadius = -1.0f;
+        internal bool ShadowDirty = true;
         protected override async Thread.Async.TtTask<bool> InitializeNode(GamePlay.TtWorld world, TtNodeData data, EBoundVolumeType bvType, Type placementType)
         {
             if (data == null)
@@ -233,15 +248,35 @@ namespace EngineNS.GamePlay.Scene
             }
         }
 
+        [System.ComponentModel.Category("Option")]
+        public Graphics.Pipeline.Shader.TtMaterial.ELightChannels LightChannels
+        {
+            get => LightData?.LightChannels ?? Graphics.Pipeline.Shader.TtMaterial.ELightChannels.Channel0;
+            set
+            {
+                if (LightData != null)
+                    LightData.LightChannels = value;
+            }
+        }
+        [ReadOnly(true)]
         public override bool IsAcceptShadow
         {
             get => false;
             set { }
         }
+        [Rtti.Meta("")]
+        [System.ComponentModel.Category("Shadow")]
         public override bool IsCastShadow
         {
-            get { return false; }
-            set { }
+            get => LightData?.CastShadow ?? false;
+            set
+            {
+                if (LightData != null)
+                {
+                    LightData.CastShadow = value;
+                    ShadowDirty = true;
+                }
+            }
         }
     }
 }

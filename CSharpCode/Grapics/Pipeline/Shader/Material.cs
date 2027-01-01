@@ -617,18 +617,41 @@ namespace EngineNS.Graphics.Pipeline.Shader
         public enum ERenderFlags : uint
         {
             None = 0,
-            //DisableEnvColor = 1,
-            // bit1~2: object flags (merged into GBuffer at encode time)
-            AcceptShadow = (1 << 1),
+            // bit0~2: LightChannels (contiguous 3-bit mask matching ELightChannels)
+            LightChannel0 = (1 << 0),
+            LightChannel1 = (1 << 1),
+            LightChannel2 = (1 << 2),
+            LightChannelMask = LightChannel0 | LightChannel1 | LightChannel2,
+            // bit3~5: shadow flags (merged into GBuffer at encode time)
+            AcceptShadow = (1 << 3),
             // ShadowMask: baked shadow mask 标记（rt3.b 的 RenderFlags_10Bit），解码端用 GBuffer.IsShadowMask() 读取
-            ShadowMask = (1 << 2),
+            ShadowMask = (1 << 4),
             // ShadowMaskValid: 材质图 Output 连了 ShadowMask pin (MTL_USE_SHADOWMASK) 时由 base pass 置位，
             // 用于区分"烘焙暗部 (有效但 ShadowMask 位=0)"与"没连 ShadowMask 的普通材质 (数据无效)"
-            ShadowMaskValid = (1 << 3),
-            // bit4~5 reserved for future flags
+            ShadowMaskValid = (1 << 5),
             // bit6~9: ShadingMode (4 bits, use EShadingMode enum)
             ShadingModeMask = 0x03C0, // (0xF << 6)
             ShadingModeMaskShift = 6,
+        }
+
+        [Flags]
+        public enum ELightChannels : uint
+        {
+            None = 0,
+            Channel0 = 1 << 0,
+            Channel1 = 1 << 1,
+            Channel2 = 1 << 2,
+            All = Channel0 | Channel1 | Channel2,
+        }
+
+        public static ERenderFlags LightChannelsToRenderFlags(ELightChannels channels)
+        {
+            return (ERenderFlags)((uint)channels & (uint)ERenderFlags.LightChannelMask);
+        }
+
+        public static ELightChannels RenderFlagsToLightChannels(ERenderFlags flags)
+        {
+            return (ELightChannels)((uint)flags & (uint)ERenderFlags.LightChannelMask);
         }
 
         [EngineNS.Editor.ShaderCompiler.TtShaderDefine(ShaderName = "EShadingMode")]

@@ -60,7 +60,12 @@ PS_OUTPUT PS_Main(PS_INPUT input)
 
     float2 uv = input.vUV;
 
-#if DISABLE_ESM == 1
+#if LINEARIZE_DEPTH == 1
+    // Normalized linear depth [0, 1] for perspective point light cube faces (uniform R16F precision)
+    float rawDepth = DepthBuffer.SampleLevel(Samp_DepthBuffer, uv, 0).r;
+    float linDepth = LinearFromDepth(rawDepth, ZNear, ZFar);
+    output.RT0.r = saturate((linDepth - ZNear) / max(ZFar - ZNear, 1e-4f));
+#elif DISABLE_ESM == 1
     // Direct depth copy (traditional depth comparison mode)
     output.RT0.r = DepthBuffer.SampleLevel(Samp_DepthBuffer, uv, 0).r;
 #else

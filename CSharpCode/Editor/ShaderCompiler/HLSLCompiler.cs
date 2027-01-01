@@ -345,38 +345,66 @@ namespace EngineNS.Editor.ShaderCompiler
                     return ".bin";
             }
         }
+        private static readonly object mShaderCacheLock = new object();
         public static void SaveShaderToCache(NxRHI.TtShaderDesc desc, Hash160 hash)
         {
             var path = GetShaderCachePath();
             IO.TtFileManager.SureDirectory(path);
             var lang = TtEngine.Instance.Config.ShaderLanguage;
             var file = path + hash.ToString() + GetShaderFileExtension(lang);
+            var tmpFile = file + "." + Environment.CurrentManagedThreadId + ".tmp";
             var xnd = new IO.TtXndHolder("TtShader", 0, 0);
             var node = xnd.RootNode.mCoreObject;
             unsafe
             {
                 desc.mCoreObject.SaveXnd(node);
             }
-            xnd.SaveXnd(file);
+            lock (mShaderCacheLock)
+            {
+                try
+                {
+                    xnd.SaveXnd(tmpFile);
+                    IO.TtRes2Memory.OnBeforeWriteFile(file.ToLower());
+                    System.IO.File.Move(tmpFile, file, true);
+                    IO.TtRes2Memory.OnAfterWriteFile(file.ToLower());
+                }
+                catch
+                {
+                    if (System.IO.File.Exists(tmpFile))
+                    {
+                        try { System.IO.File.Delete(tmpFile); } catch { }
+                    }
+                }
+            }
         }
         public static NxRHI.TtShaderDesc LoadShaderFromCache(Hash160 hash, NxRHI.EShaderType type)
         {
             var path = GetShaderCachePath();
             var lang = TtEngine.Instance.Config.ShaderLanguage;
             var file = path + hash.ToString() + GetShaderFileExtension(lang);
-            if (!IO.TtFileManager.FileExists(file))
-                return null;
-            using (var xnd = IO.TtXndHolder.LoadXnd(file))
+            lock (mShaderCacheLock)
             {
-                if (xnd == null)
+                if (!IO.TtFileManager.FileExists(file))
                     return null;
-                var desc = new NxRHI.TtShaderDesc(type);
-                unsafe
+                try
                 {
-                    if (desc.mCoreObject.LoadXnd(TtEngine.Instance.GfxDevice.RenderContext.mCoreObject, xnd.RootNode.mCoreObject) == false)
-                        return null;
+                    using (var xnd = IO.TtXndHolder.LoadXnd(file))
+                    {
+                        if (xnd == null)
+                            return null;
+                        var desc = new NxRHI.TtShaderDesc(type);
+                        unsafe
+                        {
+                            if (desc.mCoreObject.LoadXnd(TtEngine.Instance.GfxDevice.RenderContext.mCoreObject, xnd.RootNode.mCoreObject) == false)
+                                return null;
+                        }
+                        return desc;
+                    }
                 }
-                return desc;
+                catch
+                {
+                    return null;
+                }
             }
         }
         public static void DeleteShaderCache(Hash160 hash)
@@ -384,11 +412,14 @@ namespace EngineNS.Editor.ShaderCompiler
             var path = GetShaderCachePath();
             var hashStr = hash.ToString();
             string[] extensions = { ".dxbc", ".dxil", ".spirv", ".glsl", ".metal" };
-            foreach (var ext in extensions)
+            lock (mShaderCacheLock)
             {
-                var file = path + hashStr + ext;
-                if (IO.TtFileManager.FileExists(file))
-                    IO.TtFileManager.DeleteFile(file);
+                foreach (var ext in extensions)
+                {
+                    var file = path + hashStr + ext;
+                    if (IO.TtFileManager.FileExists(file))
+                        IO.TtFileManager.DeleteFile(file);
+                }
             }
         }
         public unsafe NxRHI.TtShaderDesc CompileShader(string shader, string entry, NxRHI.EShaderType type,

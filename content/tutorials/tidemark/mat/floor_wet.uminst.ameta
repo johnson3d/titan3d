@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstanceAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="29158b0d-a36d-4bfb-a844-b6d6f93c7c27" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mat/floor_wet.uminst,29158b0d-a36d-4bfb-a844-b6d6f93c7c27" />
+  <Description Type="System.String@Unknown" Value="Procedural PBR MaterialInstance&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="4">
+    <e_0 Value="Game,tutorials/tidemark/mat/pbr_wetfloor.material,88b20cb6-038e-4186-a25b-daf644f850ed" />
+    <e_1 Value="Game,tutorials/tidemark/tex/floor_wet_d.srv,0432ff01-bea8-499e-9697-5adcef4301d1" />
+    <e_2 Value="Game,tutorials/tidemark/tex/floor_wet_n.srv,8df04d0e-e3e3-41e5-823d-a837854d91c2" />
+    <e_3 Value="Game,tutorials/tidemark/tex/floor_wet_mra.srv,e1fe95f2-e0c5-4e65-9d54-f5fad44e8aaf" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstance@EngineCore" />
+</Root>

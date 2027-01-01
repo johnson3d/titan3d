@@ -61,11 +61,24 @@ namespace EngineNS.Graphics.Pipeline.Common
                     {
                         var lightData = pointLight.NodeData as GamePlay.Scene.TtPointLightNode.TtLightNodeData;
 
-                        Shader.FPointLight light;
+                        Shader.FPointLight light = default;
                         var pos = pointLight.Placement.AbsTransform.Position;
                         var localPos = pos.ToLocalPosition(world.CameraOffset);
                         light.PositionAndRadius = new Vector4(localPos, lightData.Radius);
                         light.ColorAndIntensity = new Vector4(lightData.Color.X, lightData.Color.Y, lightData.Color.Z, lightData.Intensity);
+                        if (lightData.CastShadow && pointLight.ShadowVirtualPageBase >= 0)
+                        {
+                            light.ShadowInfo = new Vector4(
+                                pointLight.ShadowVirtualPageBase,
+                                pointLight.ShadowZNear,
+                                pointLight.ShadowZFar,
+                                lightData.ShadowBias);
+                        }
+                        else
+                        {
+                            light.ShadowInfo = new Vector4(-1.0f, 0.08f, lightData.Radius, lightData.ShadowBias);
+                        }
+                        light.LightChannels = (uint)Shader.TtMaterial.LightChannelsToRenderFlags(lightData.LightChannels);
                         pointLight.IndexInGpuScene = PointLights.PushData(light);
                         continue;
                     }
@@ -75,7 +88,7 @@ namespace EngineNS.Graphics.Pipeline.Common
                     {
                         var spotData = spotLight.NodeData as GamePlay.Scene.TtSpotLightNode.TtSpotLightNodeData;
 
-                        Shader.FSpotLight sLight;
+                        Shader.FSpotLight sLight = default;
                         var pos = spotLight.Placement.AbsTransform.Position;
                         var posF = pos.ToLocalPosition(world.CameraOffset);
                         var dir = spotLight.GetDirection();
@@ -88,6 +101,7 @@ namespace EngineNS.Graphics.Pipeline.Common
                         sLight.DirectionAndInnerCos = new Vector4(dir.X, dir.Y, dir.Z, innerCos);
                         sLight.ColorAndIntensity = new Vector4(spotData.Color.X, spotData.Color.Y, spotData.Color.Z, spotData.Intensity);
                         sLight.OuterCosAndPad = new Vector4(outerCos, 0, 0, 0);
+                        sLight.LightChannels = (uint)Shader.TtMaterial.LightChannelsToRenderFlags(spotData.LightChannels);
 
                         // CPU precomputed cone bounding sphere (UE5 approach)
                         Vector3 boundCenter;

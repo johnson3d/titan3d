@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Mesh.TtMaterialMeshAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="6c90fb38-6a21-464b-aba4-145076d3f996" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mesh/console_unit.ums,6c90fb38-6a21-464b-aba4-145076d3f996" />
+  <Description Type="System.String@Unknown" Value="Tidemark industrial control console&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="8">
+    <e_0 Value="Game,tutorials/tidemark/mesh/console_unit.vms,1ae1d1cc-3386-429d-a639-686f8bbf7d44" />
+    <e_1 Value="Game,tutorials/tidemark/mat/console_yellow.uminst,3266f205-9895-40a1-9eaf-79eb9615619b" />
+    <e_2 Value="Game,tutorials/tidemark/mat/dark_iron.uminst,bd994cbc-4f50-4710-86e8-19d658ce0b2c" />
+    <e_3 Value="Game,tutorials/tidemark/mat/hazard_yellow.uminst,11c4a7b7-237e-4dbf-bd8b-499955931fe4" />
+    <e_4 Value="Game,tutorials/tidemark/mat/valve_red.uminst,0427771d-85f0-4d1f-b18a-0cf9c22930c0" />
+    <e_5 Value="Game,tutorials/tidemark/mat/gauge_dial.uminst,d80e0b71-8944-4dfc-94cf-5a2306f63a7d" />
+    <e_6 Value="Game,tutorials/tidemark/mat/emissive_amber.uminst,4af6cb29-61d5-45df-97b4-1a1463042561" />
+    <e_7 Value="Game,tutorials/tidemark/mat/emissive_red.uminst,0a58ee36-c38d-47df-a8e8-67b4b7af660b" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Mesh.TtMaterialMesh@EngineCore" />
+</Root>

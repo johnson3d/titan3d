@@ -126,6 +126,15 @@ namespace EngineNS.Graphics.Mesh
         NxRHI.TtCbView mPerMeshCBuffer;
         
         private Graphics.Pipeline.Shader.TtMaterial.ERenderFlags mMeshRenderFlags = Graphics.Pipeline.Shader.TtMaterial.ERenderFlags.None;
+        public Graphics.Pipeline.Shader.TtMaterial.ELightChannels LightChannels
+        {
+            get => Graphics.Pipeline.Shader.TtMaterial.RenderFlagsToLightChannels(mMeshRenderFlags);
+            set
+            {
+                var cleared = mMeshRenderFlags & ~Graphics.Pipeline.Shader.TtMaterial.ERenderFlags.LightChannelMask;
+                MeshRenderFlags = cleared | Graphics.Pipeline.Shader.TtMaterial.LightChannelsToRenderFlags(value);
+            }
+        }
         [Browsable(false)]
         public Graphics.Pipeline.Shader.TtMaterial.ERenderFlags MeshRenderFlags
         {

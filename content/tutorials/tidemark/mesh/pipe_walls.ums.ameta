@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Mesh.TtMaterialMeshAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="1d730154-4989-4d4b-a6f7-185b03070311" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/tidemark/mesh/pipe_walls.ums,1d730154-4989-4d4b-a6f7-185b03070311" />
+  <Description Type="System.String@Unknown" Value="Tidemark layered industrial pipe walls &amp; valves&#xA;" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="6">
+    <e_0 Value="Game,tutorials/tidemark/mesh/pipe_walls.vms,d73876ab-ac0e-4605-a8df-5f125259411e" />
+    <e_1 Value="Game,tutorials/tidemark/mat/pipe_rust.uminst,fab47f3c-0372-48b0-b1a8-46f250011d9a" />
+    <e_2 Value="Game,tutorials/tidemark/mat/pipe_teal.uminst,cf6d747d-9459-4d47-acc3-5478d0975d1f" />
+    <e_3 Value="Game,tutorials/tidemark/mat/pipe_white.uminst,c64543f6-d744-4d6c-976a-8f36e7635c02" />
+    <e_4 Value="Game,tutorials/tidemark/mat/dark_iron.uminst,bd994cbc-4f50-4710-86e8-19d658ce0b2c" />
+    <e_5 Value="Game,tutorials/tidemark/mat/valve_red.uminst,0427771d-85f0-4d1f-b18a-0cf9c22930c0" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Mesh.TtMaterialMesh@EngineCore" />
+</Root>
