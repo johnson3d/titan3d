@@ -91,7 +91,8 @@ namespace EngineNS.GamePlay.Scene
 
         public virtual void AddAssetReferences(IO.IAssetMeta ameta)
         {
-
+            if (BehaviorName != null)
+                ameta.AddReferenceAsset(BehaviorName);
         }
     }
 }

@@ -1349,7 +1349,15 @@ namespace EngineNS.Editor.Forms
             //ImGuiAPI.EndGroup();
             EGui.UIProxy.Toolbar.EndToolbar();
         }
-        void DrawShowFlagsDropdown(in Vector2 btSize)
+        static string GetShowFlagName(int i)
+        {
+            var type = (GamePlay.TtWorld.TtVisParameter.EVisCullFilter)(1 << i);
+            var name = type.ToString();
+            if (name == "FilterTypeCount")
+                name = GamePlay.TtWorld.TtVisParameter.FilterTypeCountAs;
+            return name;
+        }
+        unsafe void DrawShowFlagsDropdown(in Vector2 btSize)
         {
             const string showPopupId = "##SceneShowFlagsPopup";
             int filterCount = (int)GamePlay.TtWorld.TtVisParameter.EVisCullFilter.FilterTypeCount;
@@ -1360,6 +1368,21 @@ namespace EngineNS.Editor.Forms
                 if ((CullFilters & type) != 0)
                     enabledCount++;
             }
+
+            // 按实际内容宽度计算弹窗宽度，避免长选项文字被固定宽度裁掉
+            const float popupMinWidth = 224.0f;
+            const float quickBtnW = 42.0f;
+            const float totalQuickW = quickBtnW * 2.0f + 4.0f;
+            var headerLabel = EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Eye, TtLocalization.Tr("Show Flags"));
+            var style = ImGuiAPI.GetStyle();
+            var checkboxOverhead = ImGuiAPI.GetFrameHeight() + style->ItemInnerSpacing.X;
+            float contentWidth = ImGuiAPI.CalcTextSize(headerLabel, false, -1).X + totalQuickW;
+            for (int i = 0; i < filterCount; i++)
+            {
+                contentWidth = Math.Max(contentWidth, checkboxOverhead + ImGuiAPI.CalcTextSize(GetShowFlagName(i), false, -1).X);
+            }
+            var popupPadding = EGui.UIProxy.StyleConfig.Instance.PopupWindowsPadding;
+            var popupWidth = Math.Max(popupMinWidth, contentWidth + popupPadding.X * 2.0f + 2.0f);
 
             ImGuiAPI.SameLine(0, -1);
             bool popupOpen = ImGuiAPI.IsPopupOpen(showPopupId, ImGuiPopupFlags_.ImGuiPopupFlags_None);
@@ -1379,7 +1402,7 @@ namespace EngineNS.Editor.Forms
 
             var popupPos = new Vector2(btnMin.X, btnMax.Y + 5.0f);
             ImGuiAPI.SetNextWindowPos(in popupPos, ImGuiCond_.ImGuiCond_Always, in Vector2.Zero);
-            ImGuiAPI.SetNextWindowSize(new Vector2(224.0f, 0.0f), ImGuiCond_.ImGuiCond_Always);
+            ImGuiAPI.SetNextWindowSize(new Vector2(popupWidth, 0.0f), ImGuiCond_.ImGuiCond_Always);
             EGui.UIProxy.StyleConfig.Instance.PushPopupStyle();
             if (ImGuiAPI.BeginPopup(showPopupId,
                 ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar |
@@ -1387,11 +1410,9 @@ namespace EngineNS.Editor.Forms
                 ImGuiWindowFlags_.ImGuiWindowFlags_NoMove))
             {
                 ImGuiAPI.AlignTextToFramePadding();
-                ImGuiAPI.Text(EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Eye, TtLocalization.Tr("Show Flags")));
+                ImGuiAPI.Text(headerLabel);
                 ImGuiAPI.SameLine(0, 0);
                 var availX = ImGuiAPI.GetContentRegionAvail().X;
-                const float quickBtnW = 42.0f;
-                const float totalQuickW = quickBtnW * 2.0f + 4.0f;
                 if (availX > totalQuickW)
                     ImGuiAPI.SetCursorPosX(ImGuiAPI.GetCursorPosX() + availX - totalQuickW);
                 if (EGui.UIProxy.CustomButton.ToolButton(TtLocalization.Tr("All"), new Vector2(quickBtnW, 0.0f), false, "##ShowFlagsAll"))
@@ -1413,9 +1434,7 @@ namespace EngineNS.Editor.Forms
                 {
                     var type = (GamePlay.TtWorld.TtVisParameter.EVisCullFilter)(1 << i);
                     bool checkValue = (CullFilters & type) != 0;
-                    var name = type.ToString();
-                    if (name == "FilterTypeCount")
-                        name = GamePlay.TtWorld.TtVisParameter.FilterTypeCountAs;
+                    var name = GetShowFlagName(i);
                     if (ImGuiAPI.Checkbox($"{name}##ShowFlag_{i}", ref checkValue))
                     {
                         if (checkValue)

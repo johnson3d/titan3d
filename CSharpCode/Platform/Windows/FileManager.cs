@@ -36,6 +36,7 @@ namespace EngineNS.IO
             SetRoot(ERootDir.EngineSource, root);
             SetRoot(ERootDir.PluginSource, root + "Plugins/");
             SetRoot(ERootDir.GameSource, root);
+            SetRoot(ERootDir.CompileIntermediate, root + "intermediate/");
         }
     }
     public partial class TtOpenFileDialog

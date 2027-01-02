@@ -2009,10 +2009,50 @@ namespace EngineNS.Bricks.AssetImpExp
             }
         }
 
+        /// <summary>
+        /// 收集场景里所有蒙皮骨骼的节点名, 用来区分骨架根骨骼与普通场景物体节点
+        /// </summary>
+        private static HashSet<string> CollectBoneNodeNames(Assimp.Scene scene)
+        {
+            var names = new HashSet<string>();
+            if (scene?.Meshes == null)
+                return names;
+            foreach (var mesh in scene.Meshes)
+            {
+                if (mesh?.Bones == null)
+                    continue;
+                foreach (var bone in mesh.Bones)
+                {
+                    if (!string.IsNullOrEmpty(bone?.Name))
+                        names.Add(bone.Name);
+                }
+            }
+            return names;
+        }
+
+        /// <summary>
+        /// 是否骨架根骨骼: 节点是蒙皮骨骼, 且其有效父节点不是骨骼(骨骼根 / Assimp 根 / 带网格节点)。
+        /// 只对这类节点做水平位移复位, 避免把场景里普通物体的动画位移也改掉
+        /// </summary>
+        private static bool IsSkeletonRootBone(Assimp.Node node, Assimp.Scene scene, HashSet<string> boneNames)
+        {
+            if (node == null || boneNames == null || boneNames.Count == 0 || !boneNames.Contains(node.Name))
+                return false;
+            var parent = node.Parent;
+            while (parent != null && parent != scene.RootNode && parent.Name.Contains("_$AssimpFbx$_"))
+            {
+                parent = parent.Parent;
+            }
+            if (parent == null || parent == scene.RootNode)
+                return true;
+            return !boneNames.Contains(parent.Name);
+        }
+
         private static TtAnimationChunk GenerateNodeAnimation(RName assetName, Assimp.Animation aiAnim, Assimp.Scene aiScene, TtAssetImportOption_Animation importOption)
         {
             var animChunk = new EngineNS.Animation.Asset.TtAnimationChunk();
             animChunk.RescouceName = assetName;
+            var boneNames = CollectBoneNodeNames(aiScene);
             foreach (var element in aiAnim.NodeAnimationChannels)
             {
                 TtAnimatedObjectDescription objectBinding = new TtAnimatedObjectDescription();
@@ -2023,7 +2063,9 @@ namespace EngineNS.Bricks.AssetImpExp
                 {
                     var node = AssimpSceneUtil.FindNode(element.NodeName, aiScene);
                     System.Numerics.Matrix4x4.Decompose(AssimpSceneUtil.GetRowMajorMatrix(node.Transform), out var s, out var r, out var t);
-                    var curve = GeneratePositionCurve(element, aiAnim.TicksPerSecond, aiAnim, aiScene, importOption);
+                    // 骨架根骨骼的位移曲线做水平复位(基准 = rest 姿态的局部平移), 其余节点保持原样
+                    System.Numerics.Vector3? rootRestPos = IsSkeletonRootBone(node, aiScene, boneNames) ? new System.Numerics.Vector3(t.X, t.Y, t.Z) : null;
+                    var curve = GeneratePositionCurve(element, aiAnim.TicksPerSecond, aiAnim, aiScene, importOption, rootRestPos);
                     animChunk.AnimCurvesList.Add(curve.Id, curve);
 
                     TtAnimatedPropertyDescription propertyBinding = new TtAnimatedPropertyDescription();
@@ -2062,7 +2104,7 @@ namespace EngineNS.Bricks.AssetImpExp
             }
             return animChunk;
         }
-        private static TtVector3Curve GeneratePositionCurve(Assimp.NodeAnimationChannel animationChannel, double TicksPerSecond, Assimp.Animation aiAnim, Assimp.Scene aiScene, TtAssetImportOption_Animation importOption)
+        private static TtVector3Curve GeneratePositionCurve(Assimp.NodeAnimationChannel animationChannel, double TicksPerSecond, Assimp.Animation aiAnim, Assimp.Scene aiScene, TtAssetImportOption_Animation importOption, System.Numerics.Vector3? rootRestPos = null)
         {
             var node = AssimpSceneUtil.FindNode(animationChannel.NodeName, aiScene);
             List<Assimp.VectorKey> positionKeys = animationChannel.PositionKeys;
@@ -2071,6 +2113,8 @@ namespace EngineNS.Bricks.AssetImpExp
             vector3Curve.XTrack = new TtTrack();
             vector3Curve.YTrack = new TtTrack();
             vector3Curve.ZTrack = new TtTrack();
+
+            var samples = new List<(float Time, System.Numerics.Vector3 Pos, System.Numerics.Vector3 Scale)>(positionKeys.Count);
             for (int i = 0; i < positionKeys.Count; ++i)
             {
                 var posKey = positionKeys[i];
@@ -2092,19 +2136,38 @@ namespace EngineNS.Bricks.AssetImpExp
 
                 var finalPos = transition * finalScale;
                 float keyTime = (float)(posKey.Time / TicksPerSecond);
+                samples.Add((keyTime, finalPos, finalScale));
+            }
+
+            // 骨架根骨骼水平复位: 动画源(如 Tripo 产物)里根骨骼的水平位置常带一个固定偏移
+            // (例如某个动作整体偏出去半米), 播放时(尤其 RootMotionMode=Ignore)会把整个角色带离节点原点。
+            // 这里以 rest 姿态的局部平移为基准, 把首帧相对 rest 的水平偏差从所有关键帧上减去:
+            // 固定偏移被去掉, 关键帧之间的相对水平运动(root motion)保持不变, 垂直方向(起伏/下蹲)不受影响。
+            var rootOffset = System.Numerics.Vector3.Zero;
+            if (rootRestPos.HasValue && samples.Count > 0)
+            {
+                var restScaled = rootRestPos.Value * samples[0].Scale;
+                var first = samples[0].Pos;
+                rootOffset = new System.Numerics.Vector3(first.X - restScaled.X, 0, first.Z - restScaled.Z);
+            }
+
+            for (int i = 0; i < samples.Count; ++i)
+            {
+                var pos = samples[i].Pos - rootOffset;
+                float keyTime = samples[i].Time;
                 FKeyframe xKeyFrame = new FKeyframe();
                 xKeyFrame.Time = keyTime;
-                xKeyFrame.Value = finalPos.X;
+                xKeyFrame.Value = pos.X;
                 vector3Curve.XTrack.AddKeyframeBack(ref xKeyFrame);
 
                 FKeyframe yKeyFrame = new FKeyframe();
                 yKeyFrame.Time = keyTime;
-                yKeyFrame.Value = finalPos.Y;
+                yKeyFrame.Value = pos.Y;
                 vector3Curve.YTrack.AddKeyframeBack(ref yKeyFrame);
 
                 FKeyframe zKeyFrame = new FKeyframe();
                 zKeyFrame.Time = keyTime;
-                zKeyFrame.Value = finalPos.Z;
+                zKeyFrame.Value = pos.Z;
                 vector3Curve.ZTrack.AddKeyframeBack(ref zKeyFrame);
             }
             return vector3Curve;

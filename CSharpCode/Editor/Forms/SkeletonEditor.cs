@@ -110,6 +110,10 @@ namespace EngineNS.Editor.Forms
         Dictionary<int, TtRenderMesh> BoneMeshes = new();
         Dictionary<FBoneLine, TtRenderMesh> BoneLineMeshes = new();
         Dictionary<int, TtBoneHitProxy> BoneProxies = new();
+        // 骨骼显示尺寸按米计, 编辑器默认取景半径约 5m, 原 5mm 球 / 1mm 线在视口里只有几像素甚至亚像素, 基本看不见
+        const float BoneSphereRadius = 0.02f;
+        const float BoneSphereHighlightRadius = 0.03f;
+        const float BoneLineThickness = 0.01f;
 
         /// <summary>
         /// 查找与 HitProxy 拾取结果对应的 TtBoneHitProxy，用于外部处理骨骼选中
@@ -139,6 +143,9 @@ namespace EngineNS.Editor.Forms
             if (ShowMaterial == null)
             {
                 ShowMaterial = TtEngine.Instance.GfxDevice.MaterialInstanceManager.VtxColorMaterial;
+                // vfx_color 是顶点色调试材质, 默认 RL_Opaque 在 deferred 管线里不产生可绘制 drawcall,
+                // 改挂 RL_Gizmos 走 Gizmos pass(单 MRT + 独立深度) 才能显示
+                ShowMaterial.RenderLayer = Graphics.Pipeline.ERenderLayer.RL_Gizmos;
             }
             return ShowMaterial;
         }
@@ -167,7 +174,7 @@ namespace EngineNS.Editor.Forms
             {
                 var limb = SkeletonAsset.Skeleton.Limbs[i];
                 var index = limb.Index.Value;
-                var meshProvider = Graphics.Mesh.TtMeshDataProvider.MakeSphere(0.005f, 5, 5, BoneSphereColor.ToB8G8R8A8());
+                var meshProvider = Graphics.Mesh.TtMeshDataProvider.MakeSphere(BoneSphereRadius, 5, 5, BoneSphereColor.ToB8G8R8A8());
                 var mesh = meshProvider.ToDrawMesh(wireMat);
                 BoneMeshes.Add(index, mesh);
 
@@ -191,53 +198,39 @@ namespace EngineNS.Editor.Forms
             foreach (var child in limb.Children)
             {
                 var end = child.Index.Value;
-                var meshProvider = Graphics.Mesh.TtMeshDataProvider.MakeBox(0, -0.0005f, -0.0005f, 1, 0.001f, 0.001f, BoneLineColor.ToR8G8B8A8());
+                var meshProvider = Graphics.Mesh.TtMeshDataProvider.MakeBox(0, -BoneLineThickness * 0.5f, -BoneLineThickness * 0.5f, 1, BoneLineThickness, BoneLineThickness, BoneLineColor.ToR8G8B8A8());
                 var mesh = meshProvider.ToDrawMesh(GetBoneMaterial());
                 var boneLine = new FBoneLine() { Start = start, End = end };
                 BoneLineMeshes.Add(boneLine, mesh);
                 CreateBoneLineMesh(child);
             }
         }
-        void ShowBoneLineWhitInitMatrix(ILimb limb, TtWorld.TtVisParameter rp)
-        {
-            var startIndex = limb.Index.Value;
-            var startTranslation = limb.Desc.InitMatrix.Translation;
-            foreach (var child in limb.Children)
-            {
-                var endIndex = child.Index.Value;
-                var endTranslation = child.Desc.InitMatrix.Translation;
-                var dir = endTranslation - startTranslation;
-                var length = dir.Length();
-                dir.Normalize();
-                Quaternion rotation = Quaternion.GetQuaternion(Vector3.Right, dir);
-                var boneLine = new FBoneLine() { Start = startIndex, End = endIndex };
-                if (BoneLineMeshes.ContainsKey(boneLine))
-                {
-                    FTransform transfrom = FTransform.CreateTransform(startTranslation.AsDVector(), new Vector3(length, 1, 1), rotation);
-                    BoneLineMeshes[boneLine].SetWorldTransform(transfrom, rp.World, false);
-                    rp.AddVisibleMesh(BoneLineMeshes[boneLine]);
-                }
-                ShowBoneLineWhitInitMatrix(child, rp);
-            }
-        }
         void ShowBoneLine(ILimb limb, TtMeshSpaceRuntimePose runtimePose, TtWorld.TtVisParameter rp)
         {
             var startIndex = limb.Index.Value;
+            if (startIndex < 0 || startIndex >= runtimePose.Transforms.Count)
+                return;
             var startTransform = runtimePose.Transforms[startIndex];
             foreach(var child in limb.Children)
             {
                 var endIndex = child.Index.Value;
+                if (endIndex < 0 || endIndex >= runtimePose.Transforms.Count)
+                    continue;
                 var endTransform = runtimePose.Transforms[endIndex];
                 var dir = endTransform.Position.ToSingleVector3() - startTransform.Position.ToSingleVector3();
                 var length = dir.Length();
-                dir.Normalize();
-                Quaternion rotation = Quaternion.GetQuaternion(Vector3.Right, dir);
-                var boneLine = new FBoneLine() { Start = startIndex, End = endIndex };
-                if(BoneLineMeshes.ContainsKey(boneLine))
+                // 零长度段(子骨骼与父骨骼重合)没有方向, Normalize 会产生 NaN 导致整个 mesh 变换失效
+                if (length > 1e-4f)
                 {
-                    FTransform transfrom = FTransform.CreateTransform(startTransform.Position, new Vector3(length, 1, 1), rotation);
-                    BoneLineMeshes[boneLine].SetWorldTransform(transfrom, rp.World, false);
-                    rp.AddVisibleMesh(BoneLineMeshes[boneLine]);
+                    dir.Normalize();
+                    Quaternion rotation = Quaternion.GetQuaternion(Vector3.Right, dir);
+                    var boneLine = new FBoneLine() { Start = startIndex, End = endIndex };
+                    if(BoneLineMeshes.TryGetValue(boneLine, out var lineMesh))
+                    {
+                        FTransform transfrom = FTransform.CreateTransform(startTransform.Position, new Vector3(length, 1, 1), rotation);
+                        lineMesh.SetWorldTransform(transfrom, rp.World, false);
+                        rp.AddVisibleMesh(lineMesh);
+                    }
                 }
                 ShowBoneLine(child, runtimePose, rp);
             }
@@ -270,7 +263,7 @@ namespace EngineNS.Editor.Forms
             // 恢复旧的
             if (mHighlightedBoneIndex >= 0 && BoneMeshes.ContainsKey(mHighlightedBoneIndex))
             {
-                var mp = Graphics.Mesh.TtMeshDataProvider.MakeSphere(0.005f, 5, 5, BoneSphereColor.ToR8G8B8A8());
+                var mp = Graphics.Mesh.TtMeshDataProvider.MakeSphere(BoneSphereRadius, 5, 5, BoneSphereColor.ToR8G8B8A8());
                 BoneMeshes[mHighlightedBoneIndex] = mp.ToDrawMesh(mat);
                 // 同步更新 HitProxy 代理的网格引用
                 if (BoneProxies.TryGetValue(mHighlightedBoneIndex, out var oldProxy))
@@ -283,7 +276,7 @@ namespace EngineNS.Editor.Forms
             // 高亮新的
             if (newIndex >= 0 && BoneMeshes.ContainsKey(newIndex))
             {
-                var mp = Graphics.Mesh.TtMeshDataProvider.MakeSphere(0.01f, 8, 8, BoneSphereHighlightColor.ToR8G8B8A8());
+                var mp = Graphics.Mesh.TtMeshDataProvider.MakeSphere(BoneSphereHighlightRadius, 8, 8, BoneSphereHighlightColor.ToR8G8B8A8());
                 BoneMeshes[newIndex] = mp.ToDrawMesh(mat);
                 // 同步更新 HitProxy 代理的网格引用
                 if (BoneProxies.TryGetValue(newIndex, out var newProxy))
@@ -302,16 +295,22 @@ namespace EngineNS.Editor.Forms
             if (CurrentPose == null)
                 return;
 
+            // 骨骼位置必须用 mesh space 的运行时 pose(父子累积), 绑定姿势的 InitMatrix 是相对父骨骼的局部矩阵,
+            // 直接拿来当世界坐标会把整副骨架拆散摆错位置
             var runtimePose = TtRuntimePoseUtility.ConvetToMeshSpaceRuntimePose(CurrentPose);
-            foreach(var bone in SkeletonAsset.Skeleton.Limbs)
+            foreach (var bone in SkeletonAsset.Skeleton.Limbs)
             {
-                var translation = bone.Desc.InitMatrix.Translation;
-                var transfrom = FTransform.CreateTransform(translation.AsDVector(), Vector3.One, Quaternion.Identity);
-                BoneMeshes[bone.Index.Value].SetWorldTransform(in transfrom, rp.World, true);
-                rp.AddVisibleMesh(BoneMeshes[bone.Index.Value]);
+                var index = bone.Index.Value;
+                if (index < 0 || index >= runtimePose.Transforms.Count)
+                    continue;
+                if (!BoneMeshes.TryGetValue(index, out var mesh))
+                    continue;
+                var translation = runtimePose.Transforms[index].Position;
+                var transfrom = FTransform.CreateTransform(translation, Vector3.One, Quaternion.Identity);
+                mesh.SetWorldTransform(in transfrom, rp.World, true);
+                rp.AddVisibleMesh(mesh);
             }
-            //ShowBoneLine(SkeletonAsset.Skeleton.Root, runtimePose, rp);
-            ShowBoneLineWhitInitMatrix(SkeletonAsset.Skeleton.Root, rp);
+            ShowBoneLine(SkeletonAsset.Skeleton.Root, runtimePose, rp);
             base.OnGatherVisibleMeshes_OnRenderThread(rp);
         }
     }

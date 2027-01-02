@@ -197,22 +197,12 @@ namespace EngineNS.Plugins.DataCopyer
         {
             if (string.IsNullOrEmpty(filePath))
                 return false;
+            if (OpenFileWithVSCode(filePath, lineNumber))
+                return true;
+
             filePath = filePath.Replace('/', '\\');
             try
             {
-                var codeExe = FindVSCodeExecutable();
-                if (string.IsNullOrEmpty(codeExe) == false)
-                {
-                    // Code.exe / code.cmd 均支持 --goto "file:line"；用 ShellExecute 以兼容 .cmd shim。
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = codeExe,
-                        Arguments = $"--goto \"{filePath}:{lineNumber}\"",
-                        UseShellExecute = true,
-                    });
-                    return true;
-                }
-
                 // 回退：notepad 仅能打开文件，无法定位到行。
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
@@ -227,54 +217,6 @@ namespace EngineNS.Plugins.DataCopyer
                 Profiler.Log.WriteException(ex);
                 return false;
             }
-        }
-
-        // 定位 VSCode 可执行文件：先查常见安装路径（用户/系统/Insiders），再查 PATH 上的 code.cmd/code.exe。
-        static string FindVSCodeExecutable()
-        {
-            var candidates = new List<string>();
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            if (string.IsNullOrEmpty(local) == false)
-            {
-                candidates.Add(Path.Combine(local, "Programs\\Microsoft VS Code\\Code.exe"));
-                candidates.Add(Path.Combine(local, "Programs\\Microsoft VS Code Insiders\\Code - Insiders.exe"));
-            }
-            if (string.IsNullOrEmpty(pf) == false)
-                candidates.Add(Path.Combine(pf, "Microsoft VS Code\\Code.exe"));
-            if (string.IsNullOrEmpty(pfx86) == false)
-                candidates.Add(Path.Combine(pfx86, "Microsoft VS Code\\Code.exe"));
-
-            foreach (var c in candidates)
-            {
-                if (File.Exists(c))
-                    return c;
-            }
-
-            var pathEnv = Environment.GetEnvironmentVariable("PATH");
-            if (string.IsNullOrEmpty(pathEnv) == false)
-            {
-                foreach (var dir in pathEnv.Split(Path.PathSeparator))
-                {
-                    try
-                    {
-                        var d = dir.Trim();
-                        if (d.Length == 0)
-                            continue;
-                        var cmd = Path.Combine(d, "code.cmd");
-                        if (File.Exists(cmd))
-                            return cmd;
-                        var exe = Path.Combine(d, "code.exe");
-                        if (File.Exists(exe))
-                            return exe;
-                    }
-                    catch
-                    {
-                    }
-                }
-            }
-            return null;
         }
     }
 }

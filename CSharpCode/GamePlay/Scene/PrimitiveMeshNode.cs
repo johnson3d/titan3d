@@ -514,7 +514,7 @@ namespace EngineNS.GamePlay.Scene
 
         public override bool IsNoTick
         {
-            get => true;
+            get => (mBehaviorGetter != null || NodeData?.BehaviorName != null) ? HasStyle(ENodeStyles.NoTick) : true;
             set => base.IsNoTick = value;
         }
 
@@ -588,6 +588,7 @@ namespace EngineNS.GamePlay.Scene
 
         public override void AddAssetReferences(IO.IAssetMeta ameta)
         {
+            base.AddAssetReferences(ameta);
             var meshData = NodeData as TtPrimitiveMeshNodeData;
             if (meshData == null)
                 return;

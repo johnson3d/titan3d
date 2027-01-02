@@ -1282,6 +1282,21 @@ namespace ProjectCooker.Command
 
             var umsShafts = shafts.SaveAsAssets($"{root}/mesh/light_shafts", "Tidemark volumetric Tyndall light shafts\n");
 
+            // 2H. Industrial Hanging Pendant Lamp (pivot at ceiling mount (0,0,0) so rotation swings it like a pendulum)
+            var pendant = new MultiAtomMeshBuilder();
+            int plIron = pendant.AddMaterial(matDarkIron);
+            int plBulb = pendant.AddMaterial(matEmissiveAmber);
+            // Ceiling mount flange & swivel
+            pendant.AddCylinder(plIron, new Vector3(0.0f, 0.0f, 0.0f), new Vector3(0.0f, -0.06f, 0.0f), 0.18f, 0.16f, 18);
+            // Suspension rod
+            pendant.AddCylinder(plIron, new Vector3(0.0f, -0.06f, 0.0f), new Vector3(0.0f, -1.96f, 0.0f), 0.024f, 0.024f, 12);
+            // Socket cap + flared industrial shade
+            pendant.AddCylinder(plIron, new Vector3(0.0f, -1.96f, 0.0f), new Vector3(0.0f, -2.10f, 0.0f), 0.10f, 0.10f, 18);
+            pendant.AddCylinder(plIron, new Vector3(0.0f, -2.10f, 0.0f), new Vector3(0.0f, -2.32f, 0.0f), 0.12f, 0.44f, 24);
+            // Glowing warm bulb tucked inside the shade
+            pendant.AddSphere(plBulb, new Vector3(0.0f, -2.28f, 0.0f), 0.12f, 16, 12);
+            var umsPendant = pendant.SaveAsAssets($"{root}/mesh/pendant_lamp", "Tidemark hanging industrial pendant lamp\n");
+
             // 3. Assemble Native TtScene
             var sceneRName = RName.GetRName($"{root}/tidemark{TtScene.AssetExt}", RName.ERNameType.Game);
             TtFileManager.SureDirectory(sceneRName.Address);
@@ -1295,7 +1310,7 @@ namespace ProjectCooker.Command
             scene.SceneData.HasSavedCullFilters = true;
             scene.SceneData.SavedCullFilters = 0;
 
-            async TtTask SpawnMesh(string name, RName ums, DVector3 pos, Quaternion rot, Vector3 scale)
+            async TtTask<TtMeshNode> SpawnMesh(string name, RName ums, DVector3 pos, Quaternion rot, Vector3 scale)
             {
                 var md = new TtMeshNode.TtMeshNodeData();
                 md.Name = name;
@@ -1305,15 +1320,19 @@ namespace ProjectCooker.Command
                 nd.Placement.SetTransform(in pos, in scale, in rot);
                 nd.IsCastShadow = true;
                 nd.IsAcceptShadow = true;
+                return nd;
             }
 
             await SpawnMesh("ChamberShell", umsShell, DVector3.Zero, Quaternion.Identity, Vector3.One);
             await SpawnMesh("Vault07Door", umsVault, new DVector3(0.0, 2.48, 8.38), Quaternion.Identity, Vector3.One);
-            await SpawnMesh("ConsoleLeft", umsConsole, new DVector3(-2.45, 0.0, 1.85), Quaternion.RotationAxis(Vector3.UnitY, 0.16f), Vector3.One);
-            await SpawnMesh("ConsoleRight", umsConsole, new DVector3(2.45, 0.0, 3.05), Quaternion.RotationAxis(Vector3.UnitY, -0.18f), Vector3.One);
+            var consoleLeft = await SpawnMesh("ConsoleLeft", umsConsole, new DVector3(-2.45, 0.0, 1.85), Quaternion.RotationAxis(Vector3.UnitY, 0.16f), Vector3.One);
+            var consoleRight = await SpawnMesh("ConsoleRight", umsConsole, new DVector3(2.45, 0.0, 3.05), Quaternion.RotationAxis(Vector3.UnitY, -0.18f), Vector3.One);
             await SpawnMesh("Handrails", umsRails, DVector3.Zero, Quaternion.Identity, Vector3.One);
             await SpawnMesh("PipeWalls", umsPipes, DVector3.Zero, Quaternion.Identity, Vector3.One);
             await SpawnMesh("CeilingPipes", umsOverhead, DVector3.Zero, Quaternion.Identity, Vector3.One);
+
+            var pendantNode = await SpawnMesh("PendantLamp", umsPendant, new DVector3(0.0, 6.38, 3.25), Quaternion.Identity, Vector3.One);
+            pendantNode.BehaviorName = RName.GetRName("tutorials/tidemark/pendant_swing.cs", RName.ERNameType.Game);
 
             var shaftsData = new TtMeshNode.TtMeshNodeData { Name = "LightShafts", MeshName = umsShafts };
             var shaftsNode = await TtNode.SpawnNode<TtMeshNode>(scene, null, shaftsData, EBoundVolumeType.Box, typeof(TtPlacement));
@@ -1323,7 +1342,7 @@ namespace ProjectCooker.Command
             shaftsNode.LightChannels = TtMaterial.ELightChannels.Channel1;
 
             // Dramatic Teal & Orange Industrial Lighting
-            async TtTask SpawnPointLight(string name, DVector3 pos, Vector3 color, float intensity, float radius, bool castShadow = false)
+            async TtTask SpawnPointLight(string name, DVector3 pos, Vector3 color, float intensity, float radius, bool castShadow = false, TtNode parent = null)
             {
                 var ld = new TtPointLightNode.TtLightNodeData
                 {
@@ -1335,15 +1354,16 @@ namespace ProjectCooker.Command
                     ShadowBias = 0.025f,
                     LightChannels = TtMaterial.ELightChannels.Channel1,
                 };
-                await TtPointLightNode.AddPointLightNode(scene.World, scene, ld, pos);
+                await TtPointLightNode.AddPointLightNode(scene.World, parent ?? scene, ld, pos);
             }
 
             await SpawnPointLight("Light_OverheadFluorescent", new DVector3(0.1, 4.95, 6.85), new Vector3(0.86f, 0.95f, 1.00f), 38.0f, 15.0f);
             await SpawnPointLight("Light_VaultFaceFill", new DVector3(0.0, 2.55, 5.20), new Vector3(0.72f, 0.86f, 0.96f), 30.0f, 13.0f);
             await SpawnPointLight("Light_LeftSconceWarm", new DVector3(-3.15, 3.15, 7.05), new Vector3(1.00f, 0.54f, 0.18f), 24.0f, 11.5f, true);
             await SpawnPointLight("Light_RightSconceCyan", new DVector3(3.20, 3.15, 7.05), new Vector3(0.40f, 0.82f, 1.00f), 26.0f, 11.5f, true);
-            await SpawnPointLight("Light_ConsoleLeftAmber", new DVector3(-1.90, 2.75, 0.95), new Vector3(1.00f, 0.58f, 0.22f), 15.0f, 10.0f);
-            await SpawnPointLight("Light_ConsoleRightAmber", new DVector3(1.90, 2.75, 2.15), new Vector3(1.00f, 0.62f, 0.26f), 14.0f, 10.0f);
+            await SpawnPointLight("Light_ConsoleLeftAmber", new DVector3(0.05, 2.55, -0.18), new Vector3(1.00f, 0.58f, 0.22f), 15.0f, 10.0f, false, consoleLeft);
+            await SpawnPointLight("Light_ConsoleRightAmber", new DVector3(0.05, 2.55, -0.18), new Vector3(1.00f, 0.62f, 0.26f), 14.0f, 10.0f, false, consoleRight);
+            await SpawnPointLight("Light_PendantLamp", new DVector3(0.0, -2.46, 0.0), new Vector3(1.00f, 0.72f, 0.36f), 26.0f, 11.5f, true, pendantNode);
             await SpawnPointLight("Light_ForegroundAmberKey", new DVector3(-3.15, 3.55, -2.00), new Vector3(1.00f, 0.52f, 0.20f), 34.0f, 12.0f, true);
             await SpawnPointLight("Light_RightPipesTeal", new DVector3(3.15, 3.45, -1.20), new Vector3(0.34f, 0.76f, 0.98f), 32.0f, 12.0f, true);
             await SpawnPointLight("Light_FloorSheenWarm", new DVector3(-1.15, 1.55, -0.50), new Vector3(1.00f, 0.58f, 0.26f), 6.0f, 9.0f);

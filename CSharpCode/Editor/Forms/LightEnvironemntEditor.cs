@@ -30,7 +30,7 @@ namespace EngineNS.Editor.Forms
             var ok = arrowMesh.Initialize(arrowMaterialMesh);
             if (ok)
             {
-                mArrowMeshNode = await GamePlay.Scene.TtMeshNode.AddMeshNode(viewport.World, viewport.World.Root, new GamePlay.Scene.TtMeshNode.TtMeshNodeData(), typeof(GamePlay.TtPlacement), arrowMesh, DVector3.UnitX * 3, Vector3.One, Quaternion.Identity);
+                mArrowMeshNode = await GamePlay.Scene.TtMeshNode.AddMeshNode(viewport.World, viewport.World.Root, new GamePlay.Scene.TtMeshNode.TtMeshNodeData(), typeof(GamePlay.TtPlacement), arrowMesh, DVector3.UnitX * 3, new Vector3(Math.Min(mArrowRadius * 0.5f, 2.0f)), Quaternion.Identity);
                 mArrowMeshNode.HitproxyType = Graphics.Pipeline.TtHitProxy.EHitproxyType.Root;
                 mArrowMeshNode.NodeData.Name = "PreviewArrow";
                 mArrowMeshNode.IsAcceptShadow = false;
@@ -43,6 +43,8 @@ namespace EngineNS.Editor.Forms
         public virtual void TickLogic(float ellapse) { } 
         public virtual void TickRender(float ellapse) 
         {
+            if (mArrowMeshNode == null)
+                return;
             if (ImGuiAPI.IsMouseDragging(ImGuiMouseButton_.ImGuiMouseButton_Left, -1) || ImGuiAPI.IsMouseDragging(ImGuiMouseButton_.ImGuiMouseButton_Right, -1))
             {
                 if (TtEngine.Instance.InputSystem.IsKeyDown(EngineNS.Bricks.Input.Keycode.KEY_l))
@@ -57,13 +59,12 @@ namespace EngineNS.Editor.Forms
                     Roll += delta.Y * step;
                     ImGuiAPI.ResetMouseDragDelta(ImGuiMouseButton_.ImGuiMouseButton_Left);
                     ImGuiAPI.ResetMouseDragDelta(ImGuiMouseButton_.ImGuiMouseButton_Right);
-                    mArrowMeshNode.Placement.Scale = new Vector3(Math.Min(mArrowRadius * 0.5f, 2.0f));
                 }
             }
-            else
-            {
-                mArrowMeshNode.Placement.Scale = Vector3.One;
-            }
+
+            // 箭头大小与是否拖拽无关: 原先拖拽时缩到 min(radius*0.5, 2), 松手后跳回 1 倍,
+            // 小模型(radius 约 1)下松手会突然放大一倍挡住视线, 这里恒定按 mArrowRadius 缩放。
+            mArrowMeshNode.Placement.Scale = new Vector3(Math.Min(mArrowRadius * 0.5f, 2.0f));
 
             var quat = EngineNS.Quaternion.RotationYawPitchRoll(Yaw, 0, Roll);
             EnvDirLight.Direction = quat * Vector3.UnitX;

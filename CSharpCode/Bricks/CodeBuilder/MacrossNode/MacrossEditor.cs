@@ -832,7 +832,7 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
         }
         STToolButtonData[] mToolBtnDatas = new STToolButtonData[(int)EToolBarButton.Count];
         public Action<ImDrawList> DrawToolbarAction;
-        protected void DrawToolbar()
+        protected unsafe void DrawToolbar()
         {
             var drawList = ImGuiAPI.GetWindowDrawList();
             if(DrawToolbarAction != null)
@@ -843,84 +843,62 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
             var ameta = TtEngine.Instance.AssetMetaManager.GetAssetMeta(AssetName) as TtMacrossAMeta;
             if (ameta == null)
                 return;
-
-            var spacing = EGui.UIProxy.StyleConfig.Instance.ToolbarSeparatorThickness + EGui.UIProxy.StyleConfig.Instance.ItemSpacing.X * 2;
+        
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
             EGui.UIProxy.Toolbar.BeginToolbar(in drawList);
-
-            if(EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList, 
-                ref mToolBtnDatas[(int)EToolBarButton.Save].IsMouseDown, ref mToolBtnDatas[(int)EToolBarButton.Save].IsMouseHover, null, "  Save "))
+            var btSize = Vector2.Zero;
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Save, TtLocalization.Tr("Save"), in btSize, false, "##MacrossSave"))
             {
                 Save();
             }
-            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList, in Support.TtAnyPointer.Default);
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList,
-                ref mToolBtnDatas[(int)EToolBarButton.Undo].IsMouseDown, ref mToolBtnDatas[(int)EToolBarButton.Undo].IsMouseHover, null, "Undo", false, -1, 0, spacing))
-            {
-                mEditorHistory?.Undo();
-            }
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList,
-                ref mToolBtnDatas[(int)EToolBarButton.Redo].IsMouseDown, ref mToolBtnDatas[(int)EToolBarButton.Redo].IsMouseHover, null, "Redo", false, -1, 0, spacing))
-            {
-                mEditorHistory?.Redo();
-            }
-            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList, in Support.TtAnyPointer.Default);
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawCheckBox(in drawList, null, "EditorDebug", ref mCSCodeGen.IsEditorDebug))
-            {
-                
-            }
+            ImGuiAPI.SameLine(0, -1);
+            EngineNS.Editor.Infrastructure.EditorUndoUtils.DrawUndoRedoButtons(mEditorHistory);
+        
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+        
+            bool editorDebug = mCSCodeGen.IsEditorDebug;
+            EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.Terminal, TtLocalization.Tr("EditorDebug"), in btSize, ref editorDebug, "##MacrossEditorDebug");
+            mCSCodeGen.IsEditorDebug = editorDebug;
+        
+            ImGuiAPI.SameLine(0, 4);
             bool isDisable = ameta.IsDisable;
-            if (isDisable)
-                ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Text, EGui.UIProxy.StyleConfig.Instance.ErrorStringColor);
-            else
-                ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Text, EGui.UIProxy.StyleConfig.Instance.TextColor);
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawCheckBox(in drawList, null, "Disable", ref isDisable))
-            {
-                ameta.IsDisable = !ameta.IsDisable;
-                //TtEngine.Instance.MacrossManager.NeedRegenGameProject = true;
-            }
-            ImGuiAPI.PopStyleColor(1);
-            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList, in Support.TtAnyPointer.Default);
-            if(EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList,
-                ref mToolBtnDatas[(int)EToolBarButton.GenCode].IsMouseDown, ref mToolBtnDatas[(int)EToolBarButton.GenCode].IsMouseHover, null, "GenCode", false, -1, 0, spacing))
+            EGui.UIProxy.CustomButton.ToggleButton(EGui.UIProxy.EditorIcons.EyeSlash, TtLocalization.Tr("Disable"), in btSize, ref isDisable, "##MacrossDisable");
+            if (isDisable != ameta.IsDisable)
+                ameta.IsDisable = isDisable;
+        
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+        
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Bolt, TtLocalization.Tr("GenCode"), in btSize, false, "##MacrossGenCode"))
             {
                 GenerateCode();
                 CompileCode();
             }
-            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList, in Support.TtAnyPointer.Default);
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList,
-                ref mToolBtnDatas[(int)EToolBarButton.MethodCustum].IsMouseDown, ref mToolBtnDatas[(int)EToolBarButton.MethodCustum].IsMouseHover, null, "MethodCustum", false, -1, 0, spacing))
+            ImGuiAPI.SameLine(0, -1);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Code, TtLocalization.Tr("MethodCustum"), in btSize, false, "##MacrossMethodCustum"))
             {
                 if (CurrentTextoutMethod != null)
                     CurrentTextoutMethod.CustumCode = mCodeEditor.Text;
             }
-            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList, in Support.TtAnyPointer.Default);
-            if(EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList,
-                ref mToolBtnDatas[(int)EToolBarButton.ClassSettings].IsMouseDown, ref mToolBtnDatas[(int)EToolBarButton.ClassSettings].IsMouseHover, null, "ClassSettings", false, -1, 0, spacing))
+            ImGuiAPI.SameLine(0, -1);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Gear, TtLocalization.Tr("ClassSettings"), in btSize, false, "##MacrossClassSettings"))
             {
                 PGMember.Target = DefClass;
             }
-            // test ////////////////
-            //if(EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList, in Support.UAnyPointer.Default,
-            //    ref mToolBtnDatas[toolBarItemIdx].IsMouseDown, ref mToolBtnDatas[toolBarItemIdx].IsMouseHover, null, "DebugTest"))
-            //{
-            //    var result = TtEngine.Instance.EventPoster.Post(() =>
-            //    {
-            //        var tt = TtEngine.Instance.MacrossModule.NewInnerObject<Macross.UMacrossTestClass>(AssetName);
-            //        var methodInfo = tt.GetType().GetMethod("Method_0");
-            //        //tt.VirtualFunc3(5);
-            //        methodInfo?.Invoke(tt, null);
-
-            //        return true;
-            //    }, Thread.Async.EAsyncTarget.Logic);
-            //}
-            ////////////////////////
-            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList, in Support.TtAnyPointer.Default);
-            if (EGui.UIProxy.ToolbarIconButtonProxy.DrawButton(in drawList,
-                    ref mToolBtnDatas[(int)EToolBarButton.Run].IsMouseDown, ref mToolBtnDatas[(int)EToolBarButton.Run].IsMouseHover, null, "Run", false, -1, 0, spacing))
+        
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+        
+            if (EGui.UIProxy.CustomButton.AccentButton(
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Play, TtLocalization.Tr("Run")),
+                in btSize,
+                cfg.PGCreateButtonBGColor,
+                cfg.PGCreateButtonBGHoverColor,
+                cfg.PGCreateButtonBGActiveColor,
+                cfg.PassStringColor,
+                "##MacrossRun"))
             {
                 Macross.TtMacrossDebugger.Instance.Run();
             }
-                
+        
             EGui.UIProxy.Toolbar.EndToolbar();
         }
 
@@ -1500,6 +1478,7 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
                 method.VisibleInClassGraphTables = true;
                 // 编辑器级历史栈: 所有方法图共用, 跨图操作在同一栈里(命令闭包持有各自的graph引用)
                 method.HistoryHost = mEditorHistory;
+                method.GraphRenderer.DrawToolbarLeadingAction = DrawCurrentMethodEditModeCombo;
                 method.GraphRenderer.SetGraph(method);
                 mSettingCurrentFuncIndex = OpenFunctions.Count;
                 OpenFunctions.Add(method);
@@ -1583,47 +1562,78 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
             mCodeEditor.SetErrorMarkers(markers);
         }
 
-        void DrawCodeEditorToolbar()
+        unsafe void DrawCodeEditorToolbar()
         {
+            var drawList = ImGuiAPI.GetWindowDrawList();
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            EGui.UIProxy.Toolbar.BeginToolbar(in drawList);
+            var btSize = Vector2.Zero;
+
             var statusText = "Not compiled";
-            var statusColor = EGui.UIProxy.StyleConfig.Instance.TextDisableColor;
+            var statusIcon = EGui.UIProxy.EditorIcons.InfoCircle;
+            var statusColor = cfg.TextDisableColor;
             if (mLastCompileResult.IsInitialized)
             {
                 statusText = mLastCompileResult.Success ? "Compile Success" : "Compile Failed";
-                statusColor = mLastCompileResult.Success ? EGui.UIProxy.StyleConfig.Instance.PassStringColor : EGui.UIProxy.StyleConfig.Instance.ErrorStringColor;
+                statusIcon = mLastCompileResult.Success ? EGui.UIProxy.EditorIcons.CheckCircle : EGui.UIProxy.EditorIcons.ErrorCircle;
+                statusColor = mLastCompileResult.Success ? cfg.PassStringColor : cfg.ErrorStringColor;
             }
 
-            ImGuiAPI.PushStyleColor(ImGuiCol_.ImGuiCol_Text, statusColor);
-            ImGuiAPI.Text(statusText);
-            ImGuiAPI.PopStyleColor(1);
-            ImGuiAPI.SameLine(0, 12);
-            ImGuiAPI.Text(TextEditorTitle);
-            ImGuiAPI.SameLine(0, 16);
+            // 状态徽标: 与主状态栏一致的语义色胶囊
+            var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+            var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+            var statusLabel = EGui.UIProxy.EditorIcons.WithIcon(statusIcon, TtLocalization.Tr(statusText));
+            var statusSize = ImGuiAPI.CalcTextSize(statusLabel, false, -1);
+            var badgeH = barH - 10.0f;
+            var badgeMin = ImGuiAPI.GetCursorScreenPos();
+            badgeMin.Y = barTop + (barH - badgeH) * 0.5f;
+            var badgeMax = new Vector2(badgeMin.X + statusSize.X + 16.0f, badgeMin.Y + badgeH);
+            drawList.AddRectFilled(in badgeMin, in badgeMax, cfg.ToolbarButtonBg, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll);
+            drawList.AddRect(in badgeMin, in badgeMax, cfg.BorderColor, 4.0f, ImDrawFlags_.ImDrawFlags_RoundCornersAll, 1.0f);
+            var statusPos = new Vector2(badgeMin.X + 8.0f, badgeMin.Y + (badgeH - statusSize.Y) * 0.5f);
+            drawList.AddText(in statusPos, statusColor, statusLabel, null);
+            ImGuiAPI.SetCursorScreenPos(in badgeMin);
+            var badgeSize = badgeMax - badgeMin;
+            ImGuiAPI.Dummy(in badgeSize);
 
+            ImGuiAPI.SameLine(0, 10);
+            var titleCur = ImGuiAPI.GetCursorScreenPos();
+            ImGuiAPI.SetCursorScreenPos(new Vector2(titleCur.X, barTop + (barH - ImGuiAPI.GetTextLineHeight()) * 0.5f));
+            ImGuiAPI.AlignTextToFramePadding();
+            ImGuiAPI.Text(TextEditorTitle);
+
+            ImGuiAPI.SameLine(0, 6);
             bool readOnly = mCodeEditorReadOnly;
-            if (EGui.UIProxy.CheckBox.DrawCheckBox("Read Only", ref readOnly))
+            EGui.UIProxy.CustomButton.ToggleButton(
+                readOnly ? EGui.UIProxy.EditorIcons.Lock : EGui.UIProxy.EditorIcons.Unlock,
+                TtLocalization.Tr("Read Only"), in btSize, ref readOnly, "##MacrossCodeReadOnly");
+            if (readOnly != mCodeEditorReadOnly)
             {
                 mCodeEditorReadOnly = readOnly;
                 mCodeEditor.SetReadOnly(mCodeEditorReadOnly);
             }
 
-            ImGuiAPI.SameLine(0, 8);
-            if (ImGuiAPI.SmallButton(TtLocalization.Tr("Undo")))
+            ImGuiAPI.SameLine(0, 6);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Undo, TtLocalization.Tr("Undo"), in btSize, false, "##MacrossCodeUndo"))
                 mCodeEditor.Undo();
-            ImGuiAPI.SameLine(0, 4);
-            if (ImGuiAPI.SmallButton(TtLocalization.Tr("Redo")))
+            ImGuiAPI.SameLine(0, -1);
+            if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Redo, TtLocalization.Tr("Redo"), in btSize, false, "##MacrossCodeRedo"))
                 mCodeEditor.Redo();
             ImGuiAPI.SameLine(0, 4);
-            if (ImGuiAPI.SmallButton(TtLocalization.Tr("Copy")))
+            if (EGui.UIProxy.CustomButton.ToolButton(TtLocalization.Tr("Copy"), in btSize, false, "##MacrossCodeCopy"))
                 mCodeEditor.Copy();
             ImGuiAPI.SameLine(0, 4);
-            if (ImGuiAPI.SmallButton(TtLocalization.Tr("Paste")))
+            if (EGui.UIProxy.CustomButton.ToolButton(TtLocalization.Tr("Paste"), in btSize, false, "##MacrossCodePaste"))
                 mCodeEditor.Paste();
             ImGuiAPI.SameLine(0, 4);
-            if (ImGuiAPI.SmallButton(TtLocalization.Tr("Select All")))
+            if (EGui.UIProxy.CustomButton.ToolButton(TtLocalization.Tr("Select All"), in btSize, false, "##MacrossCodeSelectAll"))
                 mCodeEditor.SelectAll();
 
-            ImGuiAPI.SameLine(0, 10);
+            EGui.UIProxy.ToolbarSeparator.DrawSeparator(in drawList);
+
+            var comboH = ImGuiAPI.GetFrameHeight();
+            var comboCur = ImGuiAPI.GetCursorScreenPos();
+            ImGuiAPI.SetCursorScreenPos(new Vector2(comboCur.X, barTop + MathF.Max(0.0f, (barH - comboH) * 0.5f)));
             if (EGui.UIProxy.ComboBox.BeginCombo("##CodePalette", mCodeEditorViewStyle.ToString(), 100))
             {
                 foreach (EGui.ECodeEditorViewStyle style in Enum.GetValues(typeof(EGui.ECodeEditorViewStyle)))
@@ -1637,7 +1647,7 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
                 }
                 EGui.UIProxy.ComboBox.EndCombo();
             }
-            ImGuiAPI.Separator();
+            EGui.UIProxy.Toolbar.EndToolbar();
         }
 
         protected unsafe void DrawTextEditor()
@@ -1693,7 +1703,13 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
                 // reporter
                 if(ImGuiAPI.Begin(reporterWinName, ref open, ImGuiWindowFlags_.ImGuiWindowFlags_None))
                 {
-                    EGui.UIProxy.CheckBox.DrawCheckBox("Show self only", ref mReporterShowSelfOnly);
+                    var reporterDrawList = ImGuiAPI.GetWindowDrawList();
+                    EGui.UIProxy.Toolbar.BeginToolbar(in reporterDrawList);
+                    var reporterBtSize = Vector2.Zero;
+                    EGui.UIProxy.CustomButton.ToggleButton(
+                        EGui.UIProxy.EditorIcons.Filter, TtLocalization.Tr("Show self only"),
+                        in reporterBtSize, ref mReporterShowSelfOnly, "##MacrossReportSelfOnly");
+                    EGui.UIProxy.Toolbar.EndToolbar();
                     if (ImGuiAPI.BeginChild(reporterWinName + "child", Vector2.Zero, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar))
                     {
                         if (mLastCompileResult.IsInitialized)
@@ -1839,8 +1855,8 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
 
                         if (tabItemResult)
                         {
-                            DrawFunctionGraph(func, sz);
                             CurrentOpenMethod = func;
+                            DrawFunctionGraph(func, sz);
 
                             ImGuiAPI.EndTabItem();
                         }
@@ -1860,38 +1876,63 @@ namespace EngineNS.Bricks.CodeBuilder.MacrossNode
             EGui.UIProxy.DockProxy.EndPanel(show);
         }
 
-        public unsafe void DrawFunctionGraph(TtMacrossMethodGraph func, Vector2 size)
+        void DrawCurrentMethodEditModeCombo(ImDrawList drawList)
         {
-            // Mode switch toolbar
-            var modeLabel = func.MethodEditMode == TtMacrossMethodGraph.EMethodEditMode.Graph ? "Graph" : "CSharp";
-            ImGuiAPI.Text(TtLocalization.Tr("Mode:"));
-            ImGuiAPI.SameLine(0, 4);
-            ImGuiAPI.SetNextItemWidth(80);
+            if (CurrentOpenMethod != null)
+                DrawMethodEditModeCombo(CurrentOpenMethod);
+        }
+        void DrawMethodEditModeCombo(TtMacrossMethodGraph func)
+        {
+            var barTop = EGui.UIProxy.Toolbar.RectMin.Y;
+            var barH = EGui.UIProxy.Toolbar.RectMax.Y - barTop;
+            var comboH = ImGuiAPI.GetFrameHeight();
+            var centeredY = barTop + MathF.Max(0.0f, (barH - comboH) * 0.5f);
+            var cur = ImGuiAPI.GetCursorScreenPos();
+            ImGuiAPI.SetCursorScreenPos(new Vector2(cur.X, centeredY));
+            ImGuiAPI.AlignTextToFramePadding();
+            var muted = EGui.UIProxy.StyleConfig.ToColor4(EGui.UIProxy.StyleConfig.Instance.TextSecondaryColor);
+            ImGuiAPI.TextColored(in muted, TtLocalization.Tr("Mode:"));
+            ImGuiAPI.SameLine(0, -1);
+            var comboPos = new Vector2(ImGuiAPI.GetCursorScreenPos().X, centeredY);
+            ImGuiAPI.SetCursorScreenPos(in comboPos);
+            var graphLabel = TtLocalization.Tr("Graph");
+            var csharpLabel = TtLocalization.Tr("CSharp");
+            var modeLabel = func.MethodEditMode == TtMacrossMethodGraph.EMethodEditMode.Graph ? graphLabel : csharpLabel;
+            // 宽度按当前字体(含 DPI 缩放)算: 取两个选项里较宽的文本 + 下拉箭头按钮宽 + 两侧留白.
+            // 硬编码 90 在高 DPI 下比字体还窄, 预览文字被裁且下拉弹窗比框宽.
+            var previewW = MathF.Max(ImGuiAPI.CalcTextSize(graphLabel, false, -1).X, ImGuiAPI.CalcTextSize(csharpLabel, false, -1).X);
+            ImGuiAPI.SetNextItemWidth(previewW + ImGuiAPI.GetFrameHeight() + 12.0f);
             if (ImGuiAPI.BeginCombo("##EditMode" + func.KeyName, modeLabel, ImGuiComboFlags_.ImGuiComboFlags_None))
             {
-                if (ImGuiAPI.Selectable(TtLocalization.Tr("Graph"), func.MethodEditMode == TtMacrossMethodGraph.EMethodEditMode.Graph, ImGuiSelectableFlags_.ImGuiSelectableFlags_None, in Vector2.Zero))
+                if (ImGuiAPI.Selectable(graphLabel, func.MethodEditMode == TtMacrossMethodGraph.EMethodEditMode.Graph, ImGuiSelectableFlags_.ImGuiSelectableFlags_None, in Vector2.Zero))
                     func.MethodEditMode = TtMacrossMethodGraph.EMethodEditMode.Graph;
-                if (ImGuiAPI.Selectable(TtLocalization.Tr("CSharp"), func.MethodEditMode == TtMacrossMethodGraph.EMethodEditMode.CSharp, ImGuiSelectableFlags_.ImGuiSelectableFlags_None, in Vector2.Zero))
+                if (ImGuiAPI.Selectable(csharpLabel, func.MethodEditMode == TtMacrossMethodGraph.EMethodEditMode.CSharp, ImGuiSelectableFlags_.ImGuiSelectableFlags_None, in Vector2.Zero))
                     func.MethodEditMode = TtMacrossMethodGraph.EMethodEditMode.CSharp;
                 ImGuiAPI.EndCombo();
             }
-            var toolbarHeight = ImGuiAPI.GetItemRectSize().Y + ImGuiAPI.GetStyle()->ItemSpacing.Y;
-            var contentSize = new Vector2(size.X, size.Y - toolbarHeight);
-
+        }
+        public unsafe void DrawFunctionGraph(TtMacrossMethodGraph func, Vector2 size)
+        {
             if (func.MethodEditMode == TtMacrossMethodGraph.EMethodEditMode.CSharp)
             {
+                var drawList = ImGuiAPI.GetWindowDrawList();
+                EGui.UIProxy.Toolbar.BeginToolbar(in drawList);
+                DrawMethodEditModeCombo(func);
+                EGui.UIProxy.Toolbar.EndToolbar();
+                var csharpSize = new Vector2(size.X, size.Y - EGui.UIProxy.StyleConfig.Instance.ToolbarHeight);
                 // CSharp script editing mode: show full function code editor
                 func.EnsureScriptEditor();
-                if (ImGuiAPI.BeginChild("ScriptEditor", in contentSize, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_None))
+                if (ImGuiAPI.BeginChild("ScriptEditor", in csharpSize, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_None))
                 {
-                    func.ScriptEditor.Render("##ScriptCode", in contentSize, false);
+                    func.ScriptEditor.Render("##ScriptCode", in csharpSize, false);
                     func.SyncScriptCodeFromEditor();
                 }
                 ImGuiAPI.EndChild();
             }
             else
             {
-                if (ImGuiAPI.BeginChild("Function", in contentSize, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_NoMove | ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollbar))
+                // Graph 模式下模式切换已合并进 GraphRenderer 工具栏, 不再单独占一行
+                if (ImGuiAPI.BeginChild("Function", in size, ImGuiChildFlags_.ImGuiChildFlags_None, ImGuiWindowFlags_.ImGuiWindowFlags_NoMove | ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollbar))
                 {
                     ((TtMacrossMethodGraph)(func.GraphRenderer.Graph)).UpdateSelectPG();
                     func.GraphRenderer.OnDraw();                
@@ -2054,18 +2095,6 @@ namespace EngineNS.Macross
             public List<string> CompileFiles = new List<string>();
         }
 
-        static string FindRepositoryRoot(string startDir)
-        {
-            var dir = startDir;
-            while (dir != null)
-            {
-                if (File.Exists(Path.Combine(dir, "global.json")))
-                    return dir;
-                dir = Path.GetDirectoryName(dir);
-            }
-            return startDir;
-        }
-
         /// <summary>
         /// 用 dotnet msbuild 求值工程输入：-getItem:Reference 取引用（HintPath 已含求值后的
         /// TFM/平台表达式，如 $(TitanEngineAssemblyPath) 按宿主平台选引擎 dll），
@@ -2085,17 +2114,25 @@ namespace EngineNS.Macross
                     return cached.Inputs;
             }
             var projectPath = Path.GetDirectoryName(projectFile);
-            var inputsFile = Path.Combine(Path.GetTempPath(), $"titan-compile-inputs-{Guid.NewGuid():N}.txt");
+            var fileManager = TtEngine.Instance.FileManager;
+            var repoRoot = fileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
+            // msbuild 子进程需要在 TEMP 下创建 MSBuildTemp* 目录：部分宿主环境(如 IDE 沙箱启动的编辑器)
+            // 继承的 %TEMP% 对子进程不可写会报 MSB1025，这里统一把临时目录指向 ERootDir.CompileIntermediate 下的可写目录。
+            var msbuildTemp = Path.Combine(fileManager.GetRoot(IO.TtFileManager.ERootDir.CompileIntermediate), "msbuild_temp");
+            Directory.CreateDirectory(msbuildTemp);
+            var inputsFile = Path.Combine(msbuildTemp, $"titan-compile-inputs-{Guid.NewGuid():N}.txt");
 
             var psi = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "dotnet",
-                WorkingDirectory = FindRepositoryRoot(projectPath),
+                WorkingDirectory = repoRoot,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
             };
+            psi.EnvironmentVariables["TEMP"] = msbuildTemp;
+            psi.EnvironmentVariables["TMP"] = msbuildTemp;
             psi.ArgumentList.Add("msbuild");
             psi.ArgumentList.Add(projectFile);
             psi.ArgumentList.Add("-t:TitanDumpCompileInputs");
@@ -2112,8 +2149,11 @@ namespace EngineNS.Macross
                 try
                 {
                     if (proc.ExitCode != 0)
-                        throw new InvalidOperationException(
-                            $"dotnet msbuild 求值工程输入失败({proc.ExitCode}): {projectFile}\n{stderr}");
+                    {
+                        var message = $"dotnet msbuild 求值工程输入失败({proc.ExitCode}): {projectFile}\n{stderr}\n{stdout}";
+                        EngineNS.Profiler.Log.WriteLine<EngineNS.Profiler.TtIOCategory>(EngineNS.Profiler.ELogTag.Error, message);
+                        throw new InvalidOperationException(message);
+                    }
 
                     var inputs = new TitanProjectInputs();
                     var jsonStart = stdout.IndexOf('{');
@@ -2186,7 +2226,7 @@ namespace EngineNS.Macross
                   .Append(fi.LastWriteTimeUtc.Ticks).Append('|').Append(fi.Length).Append(';');
             }
             AppendFile(projectFile);
-            var repoRoot = FindRepositoryRoot(Path.GetDirectoryName(projectFile));
+            var repoRoot = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.EngineSource);
             var dir = Path.GetDirectoryName(projectFile);
             while (dir != null)
             {
@@ -2285,7 +2325,9 @@ namespace EngineNS.Rtti
                 arguments.Add(EngineNS.CodeCompiler.CSharpCompiler.GetCommandArguments(EngineNS.CodeCompiler.CSharpCompiler.enCommandType.RefAssemblyFile, reference));
             }
 
-            var pluginDir = TtEngine.Instance.FileManager.BinariesDir + "/plugins/";
+            // 插件 dll 统一部署在 ERootDir.Plugin (binaries/Plugins/)；不能用 BinariesDir(当前工作目录，
+            // 平台化后是 binaries/<tfm>/)，否则 Roslyn 引用会指向不存在的 plugins 目录。
+            var pluginDir = TtEngine.Instance.FileManager.GetRoot(IO.TtFileManager.ERootDir.Plugin);
             foreach (var i in TtEngine.Instance.Config.Plugins)
             {
                 var plugin = TtEngine.Instance.PluginModuleManager.GetPluginModule(i);

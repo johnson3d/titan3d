@@ -69,6 +69,7 @@ native 库，连 `engine.jscfg` 都不读。因此它不受“工作目录必须
 | `TextureToRawSource` | one-shot | 把老格式 `.srv`（PngMips/DxtMips/HdrMips）就地升级为新格式（RawSource），并按当前平台 cook |
 | `svtile` | one-shot | 把 cooked `.dxt` 的 BC 块按 (tileSize,border) 切成 `cache/cookedassets/svtile/{AssetId}.svtile`，供 SVT 按页 seek |
 | `AudioAssets` | one-shot | 把 `content/tutorials/audio/source` 里的音效源导入为 `.soundwave`/`.soundcue`/`.soundattenuation`（含 `.ameta`） |
+| `ImportMesh` | one-shot | 把外部模型源（glb/gltf/fbx 等）headless 导入为 `.vms`/`.ums`/`.uminst`/`.srv`（含 `.ameta`），与编辑器 ContentBrowser 导入同链路 |
 | `CookServer` | service | 常驻 cook worker，从 stdin 收 `[TITAN-COOK]` 指令逐 job 干活并向 stdout 回报进度（供编辑器 CookManager 派活） |
 | `CookAudit` | one-shot | 只体检不干活：打印 asset-type 表与每个类型扫到的资产数（与 `Cook` / 编辑器菜单同一枚举逻辑） |
 | `RunTests` | one-shot | 运行引擎单元测试并输出 JUnit 报告 |
@@ -438,6 +439,44 @@ ExeCmd=AudioAssets [Source=tutorials/audio/source/kenney_interface-sounds/]
 
 可重复执行：已存在的 `.ameta` 复用原 `AssetId`，内容与引用关系重新写盘；结束后逐个回读校验
 （wave 帧数/总线/衰减引用、cue 变体与引用文件、attenuation 曲线取值），有任一失败返回 1。
+
+### ImportMesh
+
+把外部模型源文件（glb/gltf/fbx 等 Assimp 支持的格式）headless 导入为引擎资产，走与编辑器
+ContentBrowser 导入相同的 `TtMeshPrimitives.ImportAttribute.ImportAndSaveMesh` 链路：
+
+- 产出 `.vms`（MeshPrimitive）+ `.ums`（MaterialMesh，含 `MdfQueueType` 自描述）；
+- 按 Assimp 场景材质创建 `.uminst`（基材质 = `TtMeshPrimitiveEditorConfig.ImportBaseMaterial`，默认
+  `material/pbr.material`），内嵌贴图经 `TtSrView.ImportImage` 落盘为 `.srv`（`TexDiffuse`/`TexNormal`/`TexMRA`）；
+- 每个产物同时写 `.ameta` 并注册进 `AssetMetaManager`；
+- 结束后回读校验（`.ums` 可加载、材质引用的每个 `.srv` 实际存在、材质 `.ameta` 存在），任一失败返回 1。
+
+```bat
+TitanCMD.exe CookCfg=..\..\content\config\engineconfig_windows_cook.jscfg ExeCmd=ImportMesh ^
+    Source=D:\abs\path\model.glb Dir=tutorials/common/character/ Name=model
+```
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `Source=` | — | 必填，源文件绝对路径 |
+| `Dir=` | — | 必填，目标目录 RName（相对 Game root，自动转小写并补尾部 `/`） |
+| `Name=` | 源文件纯名 | 资产名（决定 `.vms`/`.ums` 文件名） |
+| `UnitScale=` | `1.0` | 导入单位缩放（米） |
+| `AsStatic=` | `1` | 静态网格（`1`）还是带骨架网格（`0`，源文件含骨骼时生成 Skeleton 引用） |
+| `Merge=` | `1` | 合并场景内所有 mesh 节点为单个 MeshPrimitive |
+| `ApplyTransform=` | `1` | 把节点变换烘进顶点 |
+| `JoinIdentical=` | `1` | 焊接重复顶点（以 Assimp `JoinIdenticalVertices` 重新导入） |
+| `GenerateUMS=` | `1` | 生成 `.ums`（`0` 时只产 `.vms`，也就没有材质/贴图阶段与回读校验） |
+| `Anim=` | `0` | `1` = 把源文件里的动画逐条存成 `.animclip`（需 `AsStatic=0`；多条动画时资产名加 `<Name>_` 前缀），并回读校验时长/通道数 |
+| `AnimOnly=` | `0` | `1` = 跳过网格导入，只导入动画（需配合 `Anim=1`；此时单条动画资产名取源文件纯名，用于单独替换 `.animclip` 而不重写 `.vms`/`.ums`/贴图） |
+
+默认参数与 BlenderImporter 插件的 `ApplySceneImportDefaults` 对齐。重复执行幂等：内容没变时不重写文件。
+导入出的贴图为新格式 `.srv`，之后按需用 [Cook](#cook) 的 `Asset=` 逐个或 `AssetType=SrView` 批量 cook。
+
+带蒙皮/动画的模型（如 Tripo 绑骨产出的 glb）必须传 `AsStatic=0 Merge=0`：合并路径不携带蒙皮权重，
+非合并路径产出 `.skt` + 蒙皮版 `.vms/.ums`（`MdfQueueType=TtMdfSkinMesh`，`Skeleton` 指向同名 `.skt`）。
+`Merge=0` 时引擎以 Assimp mesh 节点名作 `.vms/.ums` 资产名，只有一个 mesh 节点时命令会先把它改成 `Name=` 保
+持资产名可控；`Anim=1` 时动画单位缩放跟随 `UnitScale`（不采用导入对话框的 0.01 默认值）。
 
 ### RunTests
 

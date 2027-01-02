@@ -67,6 +67,7 @@ namespace EngineNS.Bricks.NodeGraph
         }
         protected Vector2 GraphSize;
         public bool DrawInherit = true;
+        public Action<ImDrawList> DrawToolbarLeadingAction = null;
         public void OnDraw()
         {
             if (mGraph == null)
@@ -76,8 +77,16 @@ namespace EngineNS.Bricks.NodeGraph
             EGui.UIProxy.Toolbar.BeginToolbar(toolbarDrawList);
             var btSize = Vector2.Zero;
             bool hasLeading = false;
+            if (DrawToolbarLeadingAction != null)
+            {
+                DrawToolbarLeadingAction.Invoke(toolbarDrawList);
+                hasLeading = true;
+                EGui.UIProxy.ToolbarSeparator.DrawSeparator(in toolbarDrawList);
+            }
             if (mGraph.AssetName != null)
             {
+                if (hasLeading)
+                    ImGuiAPI.SameLine(0, 4);
                 if (EGui.UIProxy.CustomButton.ToolButton(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Snapshot"), in btSize, false, "##GraphSnap"))
                 {
                     var presentWindow = ImGuiAPI.GetWindowViewportData();
@@ -1012,6 +1021,15 @@ namespace EngineNS.Bricks.NodeGraph
         bool mCanvasMenuFilterFocused = false;
         List<Rect> mMouseInvalidAreas = new List<Rect>();
         public string CanvasMenuFilterStr = "";
+        // 节点创建菜单(Canvas 菜单)自管尺寸与右下角拖拽状态:
+        // 之前 child 用 ResizeX/ResizeY + popup 用 AlwaysAutoResize, 拖完 popup 自动尺寸滞后反馈,
+        // 宽度涨不上去且背后残留一层旧窗口, 改为自己记录尺寸并绘制拖拽手柄.
+        const float CanvasMenuMinWidth = 320.0f;
+        const float CanvasMenuMinHeight = 400.0f;
+        Vector2 mCanvasMenuSize = new Vector2(CanvasMenuMinWidth, CanvasMenuMinHeight);
+        bool mCanvasMenuResizing = false;
+        Vector2 mCanvasMenuDragStartMouse;
+        Vector2 mCanvasMenuDragStartSize;
 
         // "Find Node" 弹窗状态: 按名字(Name/Label)模糊过滤, 点击结果 FocusToNode 居中+选中。
         bool mFindNodeOpen = false;
@@ -1090,8 +1108,11 @@ namespace EngineNS.Bricks.NodeGraph
                 return;
 
             var styles = UNodeGraphStyles.DefaultStyles;
-            if(ImGuiAPI.IsMouseDown(ImGuiMouseButton_.ImGuiMouseButton_Left) ||
-               ImGuiAPI.IsMouseDown(ImGuiMouseButton_.ImGuiMouseButton_Right))
+            // 只在"新按下"的点击落到菜单外时关闭菜单。
+            // 不能用 IsMouseDown: 拖动菜单右下角/右边缘调整大小时, 鼠标移出上一帧
+            // 的弹窗矩形就会判定为点到外面, 菜单被关掉且后续拖拽落到 graph 上。
+            if (ImGuiAPI.IsMouseClicked(ImGuiMouseButton_.ImGuiMouseButton_Left, false) ||
+                ImGuiAPI.IsMouseClicked(ImGuiMouseButton_.ImGuiMouseButton_Right, false))
             {
                 var pos = ImGuiAPI.GetMousePos();
                 bool contain = false;
@@ -1109,12 +1130,23 @@ namespace EngineNS.Bricks.NodeGraph
             //if (ImGuiAPI.BeginPopupContextWindow(null, ImGuiPopupFlags_.ImGuiPopupFlags_MouseButtonLeft) ||
             //    ImGuiAPI.BeginPopupContextWindow(null, ImGuiPopupFlags_.ImGuiPopupFlags_MouseButtonRight))
             ImGuiAPI.OpenPopup("GraphContextMenu", ImGuiPopupFlags_.ImGuiPopupFlags_None);
-            if(ImGuiAPI.BeginPopup("GraphContextMenu",
-                ImGuiWindowFlags_.ImGuiWindowFlags_AlwaysAutoResize |
-                ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar | 
-                ImGuiWindowFlags_.ImGuiWindowFlags_NoSavedSettings | 
+            bool isCanvasMenu = mGraph.CurMenuType == TtNodeGraph.EGraphMenu.Canvas;
+            if (isCanvasMenu)
+            {
+                // Canvas 菜单尺寸由 mCanvasMenuSize 托管(最小 320x400), 允许拖右下角放大/缩小.
+                ImGuiAPI.SetNextWindowSize(in mCanvasMenuSize, ImGuiCond_.ImGuiCond_Always);
+            }
+            var popupFlags = ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar |
+                ImGuiWindowFlags_.ImGuiWindowFlags_NoSavedSettings |
                 ImGuiWindowFlags_.ImGuiWindowFlags_NoScrollbar |
-                ImGuiWindowFlags_.ImGuiWindowFlags_NoNav))
+                ImGuiWindowFlags_.ImGuiWindowFlags_NoNav;
+            if (isCanvasMenu)
+                // NoMove: 拖右下角手柄改尺寸时鼠标落在 popup 背景上, 不加会触发 ImGui 自带的拖窗口移动,
+                // 表现为一边变大一边跟着鼠标跑.
+                popupFlags |= ImGuiWindowFlags_.ImGuiWindowFlags_NoResize | ImGuiWindowFlags_.ImGuiWindowFlags_NoMove;
+            else
+                popupFlags |= ImGuiWindowFlags_.ImGuiWindowFlags_AlwaysAutoResize;
+            if(ImGuiAPI.BeginPopup("GraphContextMenu", popupFlags))
             {
                 mGraph.OnBeforeDrawMenu(styles);
 
@@ -1145,15 +1177,15 @@ namespace EngineNS.Bricks.NodeGraph
                                     ImGuiAPI.SetKeyboardFocusHere(0);
                                     mGraph.CanvasMenus.SetIsExpanded(false, true);
                                     CanvasMenuFilterStr = "";
+                                    mCanvasMenuResizing = false;
                                 }
 
                                 EGui.UIProxy.SearchBarProxy.OnDraw(ref mCanvasMenuFilterFocused, in drawList, "search item", ref CanvasMenuFilterStr, width);
-                                // 菜单宽度: 硬编码 200 太窄, "Deferred"/"ClearMF" 这类分类名会被裁掉,
-                                // 给一个能容纳两层缩进的下限宽度, 超高度的部分由 child 自己滚动.
-                                Vector2 wsize = new Vector2(width < 320.0f ? 320.0f : (float)width, 400);
+                                // 菜单尺寸由 mCanvasMenuSize 托管(最小 320x400), popup 侧 SetNextWindowSize 在拖拽后下一帧生效.
+                                // 内部 child 只负责占满内容区并滚动(超出部分横向/纵向滚动条), 不再使用 ImGui 自带的 ResizeX/ResizeY.
                                 var id = ImGuiAPI.GetID("GraphContextMenu");
-                                if(ImGuiAPI.BeginChild(id, wsize, ImGuiChildFlags_.ImGuiChildFlags_None, 
-                                    ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar | 
+                                if(ImGuiAPI.BeginChild(id, Vector2.Zero, ImGuiChildFlags_.ImGuiChildFlags_Borders,
+                                    ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar |
                                     ImGuiWindowFlags_.ImGuiWindowFlags_NoSavedSettings |
                                     ImGuiWindowFlags_.ImGuiWindowFlags_HorizontalScrollbar))
                                 {
@@ -1168,6 +1200,39 @@ namespace EngineNS.Bricks.NodeGraph
                                         TtMenuItem.Draw(mGraph.CanvasMenus.SubMenuItems[childIdx], this, mGraph.PopMenuPressObject, CanvasMenuFilterStr.ToLower(), in cmdList, ref mSelectQuickMenuIdx, ref mCurrentQuickMenuIdx, MenuPostAction);
                                 }
                                 ImGuiAPI.EndChild();
+
+                                // 右下角拖拽手柄: 手动调整菜单尺寸, 最小锁定初始值.
+                                const float gripSize = 16.0f;
+                                var gripMax = pos + size;
+                                var gripMin = gripMax - new Vector2(gripSize, gripSize);
+                                bool gripHovered = ImGuiAPI.IsMouseHoveringRect(in gripMin, in gripMax, false);
+                                if (gripHovered && ImGuiAPI.IsMouseClicked(ImGuiMouseButton_.ImGuiMouseButton_Left, false))
+                                {
+                                    mCanvasMenuResizing = true;
+                                    mCanvasMenuDragStartMouse = ImGuiAPI.GetMousePos();
+                                    mCanvasMenuDragStartSize = mCanvasMenuSize;
+                                }
+                                if (mCanvasMenuResizing)
+                                {
+                                    if (ImGuiAPI.IsMouseDown(ImGuiMouseButton_.ImGuiMouseButton_Left))
+                                    {
+                                        var delta = ImGuiAPI.GetMousePos() - mCanvasMenuDragStartMouse;
+                                        mCanvasMenuSize = new Vector2(MathF.Max(CanvasMenuMinWidth, mCanvasMenuDragStartSize.X + delta.X),
+                                            MathF.Max(CanvasMenuMinHeight, mCanvasMenuDragStartSize.Y + delta.Y));
+                                    }
+                                    else
+                                    {
+                                        mCanvasMenuResizing = false;
+                                    }
+                                }
+                                var cfg = EGui.UIProxy.StyleConfig.Instance;
+                                var gripColor = (mCanvasMenuResizing || gripHovered) ? cfg.AccentHoveredColor : cfg.TextDisableColor;
+                                for (int i = 0; i < 3; i++)
+                                {
+                                    float off = 4.0f + i * 4.0f;
+                                    drawList.AddLine(new Vector2(gripMax.X - gripSize + off, gripMax.Y - 3.0f),
+                                        new Vector2(gripMax.X - 3.0f, gripMax.Y - gripSize + off), gripColor, 1.5f);
+                                }
                             }
                         }
                         break;

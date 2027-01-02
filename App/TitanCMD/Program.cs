@@ -125,6 +125,9 @@ namespace ProjectCooker
                 case "AudioAssets":
                     // 导入 tutorials 音频源 -> .soundwave/.soundcue/.soundattenuation (+.ameta)
                     return await new Command.TtAudioAssets().ExecuteCommand(args);
+                case "ImportMesh":
+                    // headless 导入外部模型源 (glb/gltf/fbx) -> .vms/.ums/.uminst/.srv (+.ameta)
+                    return await new Command.TtImportMesh().ExecuteCommand(args);
                 case "Bake":
                     // TitanBaker 端到端：落盘 scene/request -> 拉起独立 worker -> 读回校验 result
                     return await new Command.TtBaker().ExecuteCommand(args);

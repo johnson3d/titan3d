@@ -697,6 +697,10 @@ namespace EngineNS.IO
         {
             return true;
         }
+        public virtual bool OnOpenAsset()
+        {
+            return false;
+        }
 
         #region UI
         protected EGui.UIProxy.MenuItemProxy.MenuState mExplorerToMenuState = new EGui.UIProxy.MenuItemProxy.MenuState();

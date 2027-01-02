@@ -265,7 +265,7 @@ namespace EngineNS.GamePlay.Scene
             set { }
         }
         [Rtti.Meta("")]
-        [System.ComponentModel.Category("Shadow")]
+        [System.ComponentModel.Category("Option")]
         public override bool IsCastShadow
         {
             get => LightData?.CastShadow ?? false;

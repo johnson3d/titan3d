@@ -8,6 +8,7 @@ namespace EngineNS.GamePlay.Scene
 {
     public class TtBehaviorAMeta : IO.IAssetMeta
     {
+        EGui.UIProxy.MenuItemProxy.MenuState mOpenIdeMenuState = new EGui.UIProxy.MenuItemProxy.MenuState();
         public override string TypeExt
         {
             get => TtBehavior.AssetExt;
@@ -23,6 +24,23 @@ namespace EngineNS.GamePlay.Scene
         }
         public override bool CanRefAssetType(IO.IAssetMeta ameta)
         {
+            return false;
+        }
+        public override bool OnOpenAsset()
+        {
+            var filePath = GetAssetName()?.Address;
+            if (string.IsNullOrEmpty(filePath))
+                return false;
+            return Bricks.DevIDE.TtDevIDEPlugin.OpenFileInIDE(filePath, 1, preferVSCode: true);
+        }
+        protected override bool OnDrawContextMenu(ref ImDrawList cmdlist)
+        {
+            Support.TtAnyPointer menuData = new Support.TtAnyPointer();
+            if (EGui.UIProxy.MenuItemProxy.MenuItem(TtLocalization.Tr("Goto Source"), null, false, null, in cmdlist, in menuData, ref mOpenIdeMenuState))
+            {
+                OnOpenAsset();
+                return true;
+            }
             return false;
         }
     }
@@ -151,7 +169,7 @@ namespace EngineNS.GamePlay.Scene
                 var creator = new TtCodeWriter();
                 creator.AddLine($"//This is a flag, Please keep it!", code);
                 creator.AddLine($"using System;", code);
-                creator.AddLine($"System.Collections.Generic;", code);
+                creator.AddLine($"using System.Collections.Generic;", code);
                 creator.AddLine($"using EngineNS;", code);
                 creator.AddLine($"using EngineNS.GamePlay;", code);
                 creator.AddLine($"using EngineNS.GamePlay.Scene;", code);
@@ -257,12 +275,16 @@ namespace EngineNS.GamePlay.Scene
         public const string NodeExt = ".node";
         public class TtBehaviorGetter
         {
-            public uint Version = 0;
+            public uint Version = uint.MaxValue;
             public TtBehavior mBehavior;
             public RName BehaviorName;
             public TtBehavior Get(TtNode node)
             {
-                if (TtEngine.Instance.MacrossModule.Version != Version || BehaviorName != node.BehaviorName)
+                var macrossModule = TtEngine.Instance?.MacrossModule;
+                if (macrossModule == null || node?.BehaviorName == null)
+                    return null;
+                var curVersion = macrossModule.Version;
+                if (curVersion != Version || BehaviorName != node.BehaviorName)
                 {
                     var save = mBehavior;
                     mBehavior = null;
@@ -271,7 +293,7 @@ namespace EngineNS.GamePlay.Scene
                     {
                         return null;
                     }
-                    var assm = TtEngine.Instance.MacrossModule.TryGetAssembly();
+                    var assm = macrossModule.TryGetAssembly();
                     if (assm != null)
                     {
                         var ns = "TtBehavior_" + ameta.AssetId.ToString().Replace('-', '_');
@@ -290,11 +312,11 @@ namespace EngineNS.GamePlay.Scene
                                         meta.CopyObjectMetaField(mBehavior, save);
                                     }
                                 }
-                                BehaviorName = node.BehaviorName;
-                                Version = TtEngine.Instance.MacrossModule.Version;
                                 break;
                             }
                         }
+                        BehaviorName = node.BehaviorName;
+                        Version = curVersion;
                     }
                 }
                 return mBehavior;
@@ -309,7 +331,9 @@ namespace EngineNS.GamePlay.Scene
             {
                 if (mBehaviorGetter == null)
                 {
-                    return null;
+                    if (NodeData?.BehaviorName == null)
+                        return null;
+                    mBehaviorGetter = new TtBehaviorGetter();
                 }
                 return mBehaviorGetter.Get(this);
             }

@@ -647,7 +647,7 @@ namespace EngineNS.GamePlay.Scene
         {
             get
             {
-                if (HasSkin && RenderMesh.MdfQueue is TtMdfSkinMesh mdfSkin)
+                if ((HasSkin && RenderMesh?.MdfQueue is TtMdfSkinMesh) || mBehaviorGetter != null || NodeData?.BehaviorName != null)
                 {
                     return HasStyle(ENodeStyles.NoTick);
                 }
@@ -695,7 +695,7 @@ namespace EngineNS.GamePlay.Scene
                 }
             }
 
-            return true;
+            return base.OnTickLogic(args);
         }
 
         Graphics.Mesh.TtMeshDataProvider[] mMeshDataProviders = Array.Empty<Graphics.Mesh.TtMeshDataProvider>();
@@ -817,6 +817,7 @@ namespace EngineNS.GamePlay.Scene
 
         public override void AddAssetReferences(IO.IAssetMeta ameta)
         {
+            base.AddAssetReferences(ameta);
             if (MeshName != null)
                 ameta.AddReferenceAsset(MeshName);
             if (CollideName != null)

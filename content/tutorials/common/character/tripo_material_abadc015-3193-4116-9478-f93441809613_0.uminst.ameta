@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Type="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstanceAMeta@EngineCore">
+  <AssetFiles Type="System.Collections.Generic.List&lt;EngineNS.IO.TtFileInfo@EngineCore,&gt;@Unknown" Count="0" />
+  <AssetId Type="System.Guid@Unknown" Value="54d50ad2-3056-4212-99e0-d9542c8dd6a6" />
+  <AssetName Type="EngineNS.RName@EngineCore" Value="Game,tutorials/common/character/tripo_material_abadc015-3193-4116-9478-f93441809613_0.uminst,54d50ad2-3056-4212-99e0-d9542c8dd6a6" />
+  <Description Type="System.String@Unknown" Value="This is a Asset" />
+  <Icon Type="EngineNS.EGui.TtUVAnim@EngineCore">
+    <Color Type="System.UInt32@Unknown" Value="4294967295" />
+    <Duration Type="System.Single@Unknown" Value="1000" />
+    <FrameUVs Type="System.Collections.Generic.List&lt;EngineNS.Vector4@EngineCore,&gt;@Unknown" Count="1">
+      <e_0 Value="0,0,1,1" />
+    </FrameUVs>
+    <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
+  </Icon>
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="4">
+    <e_0 Value="Engine,material/pbr.material,95d0c6ba-5ec5-497b-8738-03c2d2965cba" />
+    <e_1 Value="Game,tutorials/common/character/color_abadc015-3193-4116-9478-f93441809613_texdiffuse.srv,47624959-4555-41ac-8b45-e7139930fafa" />
+    <e_2 Value="Game,tutorials/common/character/normalgl_abadc015-3193-4116-9478-f93441809613_texnormal.srv,e97cea7c-f533-4aec-80c4-c7d0783c3bff" />
+    <e_3 Value="Game,tutorials/common/character/orm_abadc015-3193-4116-9478-f93441809613_texmra.srv,5eaf5ccd-4065-4df4-a0ac-033ff5cf74bc" />
+  </RefAssetRNames>
+  <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
+  <TypeStr Type="System.String@Unknown" Value="EngineNS.Graphics.Pipeline.Shader.TtMaterialInstance@EngineCore" />
+</Root>

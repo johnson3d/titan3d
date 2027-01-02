@@ -130,7 +130,7 @@ namespace EngineNS.Bricks.AdvanceShadow
 
         [Rtti.Meta("")]
         [System.ComponentModel.Category("LocalShadow")]
-        public int MaxLocalShadowFacesPerFrame { get; set; } = 24;
+        public int MaxLocalShadowFacesPerFrame { get; set; } = 36;
 
         /// <summary>
         /// Enable Exponential Shadow Maps. When false, uses traditional depth comparison.
@@ -576,6 +576,7 @@ namespace EngineNS.Bricks.AdvanceShadow
         private List<GamePlay.Scene.TtPointLightNode> mShadowPointLights = new List<GamePlay.Scene.TtPointLightNode>();
         private TtCamera[] mPointFaceCameras;
         private readonly Dictionary<int, int> mLightCasterHashes = new Dictionary<int, int>();
+        private int mPointShadowLightCursor = 0;
 
         private static readonly Vector3[] sCubeFaceDirs = new Vector3[]
         {
@@ -1084,15 +1085,18 @@ namespace EngineNS.Bricks.AdvanceShadow
 
             var gpuScene = policy.FindFirstNode<Graphics.Pipeline.Common.TtGpuSceneNode>();
             bool gpuSceneUpdated = false;
+            int startLight = maxLights > 0 ? (mPointShadowLightCursor % maxLights) : 0;
+            int nextCursor = startLight;
 
-            for (int li = 0; li < mShadowPointLights.Count; li++)
+            for (int li = maxLights; li < mShadowPointLights.Count; li++)
             {
+                mShadowPointLights[li].ShadowVirtualPageBase = -1;
+            }
+
+            for (int step = 0; step < maxLights; step++)
+            {
+                int li = (startLight + step) % maxLights;
                 var pl = mShadowPointLights[li];
-                if (li >= maxLights)
-                {
-                    pl.ShadowVirtualPageBase = -1;
-                    continue;
-                }
 
                 int vBase = LocalLightVirtualPageOffset + li * 6;
                 var lightPos = pl.Placement.AbsTransform.Position;
@@ -1138,6 +1142,7 @@ namespace EngineNS.Bricks.AdvanceShadow
                 }
 
                 var posLocal = lightPos - renderOffset;
+                bool hitFaceBudget = false;
 
                 for (int face = 0; face < 6; face++)
                 {
@@ -1146,8 +1151,13 @@ namespace EngineNS.Bricks.AdvanceShadow
                     if (physIndex < 0 || physIndex >= mRtViews.Length)
                         continue;
 
-                    if (PagePool.NeedsRendering(vPage) && facesRendered < faceBudget)
+                    if (PagePool.NeedsRendering(vPage))
                     {
+                        if (facesRendered >= faceBudget)
+                        {
+                            hitFaceBudget = true;
+                            goto CheckPageMapped;
+                        }
                         var faceCam = GetPointFaceCamera(facesRendered++);
                         faceCam.PerspectiveFovLH((float)(Math.PI * 0.5), 1.0f, 1.0f, zNear, zFar);
                         var lookAt = posLocal + sCubeFaceDirs[face].AsDVector();
@@ -1184,8 +1194,13 @@ namespace EngineNS.Bricks.AdvanceShadow
                         PagePool.MarkPageCached(vPage);
                     }
 
+                CheckPageMapped:
                     if (PagePool.IsPageMapped(vPage))
                         anyValid = true;
+                }
+                if (hitFaceBudget && nextCursor == startLight)
+                {
+                    nextCursor = li;
                 }
 
                 if (gpuScene != null && pl.IndexInGpuScene >= 0 && pl.IndexInGpuScene < gpuScene.PointLights.DataArray.Count)
@@ -1196,6 +1211,7 @@ namespace EngineNS.Bricks.AdvanceShadow
                     gpuSceneUpdated = true;
                 }
             }
+            mPointShadowLightCursor = nextCursor;
 
             if (gpuSceneUpdated)
                 gpuScene.PointLights.Flush2GPU(null);

@@ -258,6 +258,7 @@ namespace EngineNS.IO
             Cloud,
             Plugin,
             Execute,
+            CompileIntermediate, // 必须排在 EngineSource 之前: GetRootDirType 按枚举顺序取首个前缀匹配, 而 EngineSource 的根就是仓库根
             EngineSource,
             PluginSource,
             GameSource,

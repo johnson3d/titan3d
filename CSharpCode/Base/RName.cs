@@ -58,6 +58,9 @@ namespace EngineNS
             if (assetMeta == null)
                 return;
 
+            if (assetMeta.OnOpenAsset())
+                return;
+
             var typeDesc = TtTypeDesc.TypeOf(assetMeta.TypeStr);
             var type = typeDesc?.SystemType;
             if (type == null)

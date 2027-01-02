@@ -27,6 +27,9 @@ namespace EngineNS.Animation.Asset
         public float UnitScale { get; set; } = 0.01f;
         [System.ComponentModel.Category("ImportSetting")]
         public bool IgnoreScale { get; set; } = true;
+        /// <summary>资产名前缀(可选), 拼在最终动画资产名之前, 用于给同目录多份动作加角色名前缀。</summary>
+        [System.ComponentModel.Category("ImportSetting"), Browsable(false)]
+        public string NamePrefix { get; set; } = "";
         [System.ComponentModel.Category("ImportSetting"), Browsable(false)]
         public TtAssetImporter AssetImporter = null;
 
@@ -191,6 +194,7 @@ namespace EngineNS.Animation.Asset
                     {
                         animName = anim.Name;
                     }
+                    animName = animImprotSetting.NamePrefix + animName;
                     var rn = RName.GetRName(mDir.Name + animName + TtAnimationClip.AssetExt);
                     var importSetting = new TtAssetImportOption_Animation();
                     importSetting.Scale = animImprotSetting.UnitScale;

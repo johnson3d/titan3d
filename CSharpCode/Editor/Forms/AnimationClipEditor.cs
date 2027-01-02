@@ -545,6 +545,13 @@ namespace EngineNS.Editor.Forms
             mCurrentMeshNode = meshNode;
             mPreviewStartPosition = meshNode.Placement.Position;
 
+            // 建棚时只用了占位包围盒(3m 立方体), 地板落在 -1.5m; 用实际网格包围盒把地板挪到脚底并取景
+            var assetBounds = materialMesh.AABB;
+            if (assetBounds.Maximum.Y > assetBounds.Minimum.Y)
+            {
+                PreviewViewport.AlignStudioToAssetBounds(in assetBounds);
+            }
+
             //await EngineNS.Animation.SceneNode.TtAnimStateMachinePlayNode.Add(PreviewViewport.World, mCurrentMeshNode, new GamePlay.Scene.UNodeData(),
             //                EngineNS.GamePlay.Scene.EBoundVolumeType.Box, typeof(EngineNS.GamePlay.UIdentityPlacement));
 

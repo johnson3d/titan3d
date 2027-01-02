@@ -21,9 +21,10 @@
     </FrameUVs>
     <Size Type="EngineNS.Vector2@EngineCore" Value="50,50" />
   </Icon>
-  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="2">
+  <RefAssetRNames Type="System.Collections.Generic.List&lt;EngineNS.RName@EngineCore,&gt;@Unknown" Count="3">
     <e_0 Value="Game,tutorials/signal/mesh/signal_bay.ums,586a630b-6723-4082-9c52-e3e98a9b30e7" />
-    <e_1 Value="Game,project_factory/belica/belica.ums,9835cb5f-f384-48c3-8a9c-f2e6f86ff3d5" />
+    <e_1 Value="Game,tutorials/common/character/titan_soldier.ums,16109d7b-92a1-473a-afdf-3a7d97d275b1" />
+    <e_2 Value="Engine,material/gridline.material,fe431749-ed31-45b1-93d8-34462bd00922" />
   </RefAssetRNames>
   <SnapshotStorage Type="EngineNS.IO.ESnapshotStorage@EngineCore" Value="Default" />
   <TypeStr Type="System.String@Unknown" Value="EngineNS.GamePlay.Scene.TtScene@EngineCore" />

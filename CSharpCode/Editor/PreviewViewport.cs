@@ -250,6 +250,35 @@ namespace EngineNS.Editor
             sphere.Radius = MathHelper.Max(assetBounds.GetMaxSide() * padding, 1.0f);
             RenderPolicy.DefaultCamera.AutoZoom(in sphere, zoomTimeInSecond);
         }
+        /// <summary>
+        /// 用实际资产包围盒重新对齐预览棚: 地板/网格落到资产脚底(assetBounds.Minimum.Y), 相机重新取景。
+        /// 建棚时调用方常只用一个占位包围盒(比如 3m 立方体), floorY 会算成 -1.5m, 而骨骼网格
+        /// 通常脚底就在原点, 结果预览时角色整体悬空; 预览网格加载完再调用这里修正。
+        /// </summary>
+        public void AlignStudioToAssetBounds(in BoundingBox assetBounds)
+        {
+            if (assetBounds.Maximum.Y <= assetBounds.Minimum.Y)
+                return;
+
+            var floorY = assetBounds.Minimum.Y - 0.001f;
+            var studioContext = StudioContext;
+            if (studioContext != null)
+            {
+                studioContext.AssetBounds = assetBounds;
+                studioContext.FloorY = floorY;
+                if (studioContext.FloorNode != null)
+                {
+                    var pos = studioContext.FloorNode.Placement.Position;
+                    studioContext.FloorNode.Placement.Position = new DVector3(pos.X, floorY, pos.Z);
+                }
+                if (studioContext.GridNode != null)
+                {
+                    var cfg = EditorConfig;
+                    studioContext.GridNode.GridHeight = floorY + (cfg?.StudioGridHeightOffset ?? 0.006f);
+                }
+            }
+            FrameStudioCamera(in assetBounds);
+        }
         public override bool FocusViewport()
         {
             if (StudioContext != null)

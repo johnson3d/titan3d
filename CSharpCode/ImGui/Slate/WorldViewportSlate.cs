@@ -315,7 +315,7 @@ namespace EngineNS.EGui.Slate
 
                 var popupPos = new Vector2(camBtnMin.X, camBtnMax.Y + 5.0f);
                 ImGuiAPI.SetNextWindowPos(in popupPos, ImGuiCond_.ImGuiCond_Always, in Vector2.Zero);
-                ImGuiAPI.SetNextWindowSize(new Vector2(256.0f, 0.0f), ImGuiCond_.ImGuiCond_Always);
+                ImGuiAPI.SetNextWindowSize(new Vector2(CalcCameraSettingsPopupWidth(), 0.0f), ImGuiCond_.ImGuiCond_Always);
                 EGui.UIProxy.StyleConfig.Instance.PushPopupStyle();
                 if (ImGuiAPI.BeginPopup(cameraPopupId, ImGuiWindowFlags_.ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_.ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_.ImGuiWindowFlags_NoMove))
                 {
@@ -335,6 +335,39 @@ namespace EngineNS.EGui.Slate
 
             return totalUsedSize;
         }
+        static readonly float[] sCameraPresetValues = { 0.25f, 0.5f, 1.0f, 2.0f, 5.0f };
+        static readonly string[] sCameraPresetLabels = { "0.25x", "0.5x", "1x", "2x", "5x" };
+        static float CalcCameraSpeedLabelColumnWidth()
+        {
+            float maxW = 0.0f;
+            maxW = MathF.Max(maxW, ImGuiAPI.CalcTextSize(TtLocalization.Tr("Move Speed"), false, -1).X);
+            maxW = MathF.Max(maxW, ImGuiAPI.CalcTextSize(TtLocalization.Tr("Wheel Speed"), false, -1).X);
+            maxW = MathF.Max(maxW, ImGuiAPI.CalcTextSize(TtLocalization.Tr("Rot Speed"), false, -1).X);
+            return maxW + 10.0f;
+        }
+        static float CalcCameraPresetMinWidth(string label)
+        {
+            return MathF.Max(36.0f, ImGuiAPI.CalcTextSize(label, false, -1).X + 16.0f);
+        }
+        static float CalcCameraSettingsPopupWidth()
+        {
+            var cfg = EGui.UIProxy.StyleConfig.Instance;
+            // 按内容实际宽度计算, 避免固定宽度裁剪标签与按钮文本
+            var headerW = ImGuiAPI.CalcTextSize(
+                EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Camera Settings")), false, -1).X
+                + 6.0f + 24.0f;
+            var rowW = CalcCameraSpeedLabelColumnWidth() + 4.0f
+                + MathF.Max(96.0f, ImGuiAPI.CalcTextSize("100.00", false, -1).X + 20.0f);
+            float presetW = 0.0f;
+            for (int i = 0; i < sCameraPresetLabels.Length; i++)
+            {
+                if (i > 0)
+                    presetW += 4.0f;
+                presetW += CalcCameraPresetMinWidth(sCameraPresetLabels[i]);
+            }
+            float contentW = MathF.Max(headerW, MathF.Max(rowW, presetW));
+            return MathF.Max(224.0f, contentW + cfg.PopupWindowsPadding.X * 2.0f + 2.0f);
+        }
         void DrawCameraSettingsPopupContent()
         {
             var cfg = EGui.UIProxy.StyleConfig.Instance;
@@ -342,7 +375,7 @@ namespace EngineNS.EGui.Slate
 
             ImGuiAPI.AlignTextToFramePadding();
             ImGuiAPI.Text(EGui.UIProxy.EditorIcons.WithIcon(EGui.UIProxy.EditorIcons.Camera, TtLocalization.Tr("Camera Settings")));
-            ImGuiAPI.SameLine(0, 0);
+            ImGuiAPI.SameLine(0, 6);
             var resetLabel = EGui.UIProxy.EditorIcons.Reload;
             var availX = ImGuiAPI.GetContentRegionAvail().X;
             var resetBtnW = 24.0f;
@@ -360,34 +393,41 @@ namespace EngineNS.EGui.Slate
             ImGuiAPI.Separator();
             ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 2.0f);
 
-            DrawCameraSpeedRow(TtLocalization.Tr("Move Speed"), "##CamMoveSpeed", ref mCameraMoveSpeed, 0.05f, 0.01f, 100.0f, in muted);
-            DrawCameraSpeedRow(TtLocalization.Tr("Wheel Speed"), "##CamWheelSpeed", ref mCameraMouseWheelSpeed, 0.05f, 0.01f, 100.0f, in muted);
-            DrawCameraSpeedRow(TtLocalization.Tr("Rot Speed"), "##CamRotSpeed", ref mCameraMouseRotSpeed, 0.02f, 0.05f, 20.0f, in muted);
+            var labelColW = CalcCameraSpeedLabelColumnWidth();
+            DrawCameraSpeedRow(TtLocalization.Tr("Move Speed"), "##CamMoveSpeed", ref mCameraMoveSpeed, 0.05f, 0.01f, 100.0f, labelColW, in muted);
+            DrawCameraSpeedRow(TtLocalization.Tr("Wheel Speed"), "##CamWheelSpeed", ref mCameraMouseWheelSpeed, 0.05f, 0.01f, 100.0f, labelColW, in muted);
+            DrawCameraSpeedRow(TtLocalization.Tr("Rot Speed"), "##CamRotSpeed", ref mCameraMouseRotSpeed, 0.02f, 0.05f, 20.0f, labelColW, in muted);
 
             ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 3.0f);
             ImGuiAPI.Separator();
             ImGuiAPI.SetCursorPosY(ImGuiAPI.GetCursorPosY() + 3.0f);
 
-            float[] presets = { 0.25f, 0.5f, 1.0f, 2.0f, 5.0f };
-            string[] labels = { "0.25x", "0.5x", "1x", "2x", "5x" };
+            const float presetGap = 4.0f;
+            int presetCount = sCameraPresetValues.Length;
             float totalW = ImGuiAPI.GetContentRegionAvail().X;
-            float presetW = MathF.Max(36.0f, (totalW - 4.0f * (presets.Length - 1)) / presets.Length);
-            var presetSz = new Vector2(presetW, 0.0f);
-            for (int i = 0; i < presets.Length; i++)
+            float sumMinW = 0.0f;
+            for (int i = 0; i < presetCount; i++)
             {
                 if (i > 0)
-                    ImGuiAPI.SameLine(0, 4);
-                bool active = MathF.Abs(mCameraMoveSpeed - presets[i]) < 0.01f;
-                if (EGui.UIProxy.CustomButton.ToggleButton(labels[i], in presetSz, ref active, $"##CamPreset_{i}"))
+                    sumMinW += presetGap;
+                sumMinW += CalcCameraPresetMinWidth(sCameraPresetLabels[i]);
+            }
+            float extra = MathF.Max(0.0f, (totalW - sumMinW) / presetCount);
+            for (int i = 0; i < presetCount; i++)
+            {
+                if (i > 0)
+                    ImGuiAPI.SameLine(0, presetGap);
+                var presetSz = new Vector2(CalcCameraPresetMinWidth(sCameraPresetLabels[i]) + extra, 0.0f);
+                bool active = MathF.Abs(mCameraMoveSpeed - sCameraPresetValues[i]) < 0.01f;
+                if (EGui.UIProxy.CustomButton.ToggleButton(sCameraPresetLabels[i], in presetSz, ref active, $"##CamPreset_{i}"))
                 {
-                    mCameraMoveSpeed = presets[i];
-                    mCameraMouseWheelSpeed = presets[i];
+                    mCameraMoveSpeed = sCameraPresetValues[i];
+                    mCameraMouseWheelSpeed = sCameraPresetValues[i];
                 }
             }
         }
-        static void DrawCameraSpeedRow(string label, string id, ref float value, float dragSpeed, float minVal, float maxVal, in Vector4 mutedColor)
+        static void DrawCameraSpeedRow(string label, string id, ref float value, float dragSpeed, float minVal, float maxVal, float labelColW, in Vector4 mutedColor)
         {
-            const float labelColW = 98.0f;
             var rowStartX = ImGuiAPI.GetCursorPosX();
             ImGuiAPI.AlignTextToFramePadding();
             ImGuiAPI.TextColored(in mutedColor, label);
